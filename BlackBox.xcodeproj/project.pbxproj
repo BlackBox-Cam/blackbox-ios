@@ -6,14 +6,31 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		98C9E5862F7DAC35008147E4 /* AGENTS.md in Resources */ = {isa = PBXBuildFile; fileRef = 98C9E5852F7DAC35008147E4 /* AGENTS.md */; };
+		98C9E5882F7DAC69008147E4 /* CLAUDE.md in Resources */ = {isa = PBXBuildFile; fileRef = 98C9E5872F7DAC69008147E4 /* CLAUDE.md */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		98C9E3972F7D7EBD008147E4 /* BlackBox.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlackBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		98C9E5852F7DAC35008147E4 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
+		98C9E5872F7DAC69008147E4 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		98C9E3992F7D7EBD008147E4 /* BlackBox */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = BlackBox;
+			sourceTree = "<group>";
+		};
+		98C9E3A52F7DA9ED008147E4 /* skills */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = skills;
+			sourceTree = "<group>";
+		};
+		98C9E5892F7DAD0F008147E4 /* files */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = files;
 			sourceTree = "<group>";
 		};
 /* End PBXFileSystemSynchronizedRootGroup section */
@@ -32,8 +49,12 @@
 		98C9E38E2F7D7EBC008147E4 = {
 			isa = PBXGroup;
 			children = (
+				98C9E5892F7DAD0F008147E4 /* files */,
+				98C9E3A52F7DA9ED008147E4 /* skills */,
 				98C9E3992F7D7EBD008147E4 /* BlackBox */,
 				98C9E3982F7D7EBD008147E4 /* Products */,
+				98C9E5852F7DAC35008147E4 /* AGENTS.md */,
+				98C9E5872F7DAC69008147E4 /* CLAUDE.md */,
 			);
 			sourceTree = "<group>";
 		};
@@ -62,6 +83,8 @@
 			);
 			fileSystemSynchronizedGroups = (
 				98C9E3992F7D7EBD008147E4 /* BlackBox */,
+				98C9E3A52F7DA9ED008147E4 /* skills */,
+				98C9E5892F7DAD0F008147E4 /* files */,
 			);
 			name = BlackBox;
 			packageProductDependencies = (
@@ -109,6 +132,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				98C9E5882F7DAC69008147E4 /* CLAUDE.md in Resources */,
+				98C9E5862F7DAC35008147E4 /* AGENTS.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
