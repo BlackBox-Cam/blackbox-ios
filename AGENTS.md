@@ -69,7 +69,7 @@ DON'T:
 - Use codebase-indexer skill unless maintaining docs after changes
 
 DO:
-- Start every session reading `docs/architecture.md` and `docs/implementation.md`
+- Start every session reading `docs/architecture.md`
 - Use targeted Glob/Grep ONLY to find specific files (e.g., you know the filename pattern)
 - Check the docs first before jumping into code exploration
 - Update docs after every feature/bugfix so future sessions can use them
@@ -78,7 +78,7 @@ DO:
 1. Run `git diff HEAD~1 --name-only` to identify changed files.
 2. Re-scan only the changed files and their direct neighbors (same package/directory).
 3. Update the relevant doc files using targeted edits (do not rewrite unaffected sections):
-   - New module/package → update `docs/architecture.md`, `docs/implementation.md`
+   - New module/package → update `docs/architecture.md`
    - Renamed files/folders → update `docs/architecture.md`, `docs/patterns.md`
    - New dependency → update `docs/architecture.md`
    - New naming/code pattern → update `docs/patterns.md`

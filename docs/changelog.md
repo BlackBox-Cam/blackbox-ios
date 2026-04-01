@@ -8,6 +8,7 @@ All notable changes to this project will be documented in this file.
 - Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
 - Added GRDB models: `Session`, `LocationPoint`, `VideoChunk`, `EditedClip`, plus `Loadable<Value>`.
 - Added database layer: `DatabaseManagerProtocol` and `DatabaseManager` (async GRDB I/O via `Task.detached`).
+- Added `DependencyContainer` (`@MainActor`, not `@Observable`) to hold shared services.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
