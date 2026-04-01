@@ -6,16 +6,83 @@
 	objectVersion = 77;
 	objects = {
 
-/* Begin PBXBuildFile section */
-		98C9E5862F7DAC35008147E4 /* AGENTS.md in Resources */ = {isa = PBXBuildFile; fileRef = 98C9E5852F7DAC35008147E4 /* AGENTS.md */; };
-		98C9E5882F7DAC69008147E4 /* CLAUDE.md in Resources */ = {isa = PBXBuildFile; fileRef = 98C9E5872F7DAC69008147E4 /* CLAUDE.md */; };
-/* End PBXBuildFile section */
-
 /* Begin PBXFileReference section */
 		98C9E3972F7D7EBD008147E4 /* BlackBox.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlackBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		98C9E5852F7DAC35008147E4 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
 		98C9E5872F7DAC69008147E4 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
 /* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		98C9E70D2F7DD5E1008147E4 /* Exceptions for "skills" folder in "BlackBox" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				".agents/skills/update-swiftui-apis/references/scan-manifest.md",
+				".agents/skills/update-swiftui-apis/SKILL.md",
+				"swift-architecture-skill/references/clean-architecture.md",
+				"swift-architecture-skill/references/coordinator.md",
+				"swift-architecture-skill/references/mvi.md",
+				"swift-architecture-skill/references/mvp.md",
+				"swift-architecture-skill/references/mvvm.md",
+				"swift-architecture-skill/references/reactive.md",
+				"swift-architecture-skill/references/selection-guide.md",
+				"swift-architecture-skill/references/tca.md",
+				"swift-architecture-skill/references/viper.md",
+				"swift-architecture-skill/SKILL.md",
+				"swift-concurrency/references/_index.md",
+				"swift-concurrency/references/actors.md",
+				"swift-concurrency/references/async-algorithms.md",
+				"swift-concurrency/references/async-await-basics.md",
+				"swift-concurrency/references/async-sequences.md",
+				"swift-concurrency/references/core-data.md",
+				"swift-concurrency/references/glossary.md",
+				"swift-concurrency/references/linting.md",
+				"swift-concurrency/references/memory-management.md",
+				"swift-concurrency/references/migration.md",
+				"swift-concurrency/references/performance.md",
+				"swift-concurrency/references/sendable.md",
+				"swift-concurrency/references/tasks.md",
+				"swift-concurrency/references/testing.md",
+				"swift-concurrency/references/threading.md",
+				"swift-concurrency/SKILL.md",
+				"swift-patterns/references/code-review-refactoring.md",
+				"swift-patterns/references/concurrency.md",
+				"swift-patterns/references/lists-collections.md",
+				"swift-patterns/references/modern-swiftui-apis.md",
+				"swift-patterns/references/navigation.md",
+				"swift-patterns/references/patterns.md",
+				"swift-patterns/references/performance.md",
+				"swift-patterns/references/refactor-playbooks.md",
+				"swift-patterns/references/scrolling.md",
+				"swift-patterns/references/state.md",
+				"swift-patterns/references/testing-di.md",
+				"swift-patterns/references/view-composition.md",
+				"swift-patterns/references/workflows-refactor.md",
+				"swift-patterns/references/workflows-review.md",
+				"swift-patterns/SKILL.md",
+				"swiftui-expert-skill/references/accessibility-patterns.md",
+				"swiftui-expert-skill/references/animation-advanced.md",
+				"swiftui-expert-skill/references/animation-basics.md",
+				"swiftui-expert-skill/references/animation-transitions.md",
+				"swiftui-expert-skill/references/charts-accessibility.md",
+				"swiftui-expert-skill/references/charts.md",
+				"swiftui-expert-skill/references/image-optimization.md",
+				"swiftui-expert-skill/references/latest-apis.md",
+				"swiftui-expert-skill/references/layout-best-practices.md",
+				"swiftui-expert-skill/references/liquid-glass.md",
+				"swiftui-expert-skill/references/list-patterns.md",
+				"swiftui-expert-skill/references/macos-scenes.md",
+				"swiftui-expert-skill/references/macos-views.md",
+				"swiftui-expert-skill/references/macos-window-styling.md",
+				"swiftui-expert-skill/references/performance-patterns.md",
+				"swiftui-expert-skill/references/scroll-patterns.md",
+				"swiftui-expert-skill/references/sheet-navigation-patterns.md",
+				"swiftui-expert-skill/references/state-management.md",
+				"swiftui-expert-skill/references/view-structure.md",
+				"swiftui-expert-skill/SKILL.md",
+			);
+			target = 98C9E3962F7D7EBC008147E4 /* BlackBox */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
 		98C9E3992F7D7EBD008147E4 /* BlackBox */ = {
@@ -25,6 +92,9 @@
 		};
 		98C9E3A52F7DA9ED008147E4 /* skills */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				98C9E70D2F7DD5E1008147E4 /* Exceptions for "skills" folder in "BlackBox" target */,
+			);
 			path = skills;
 			sourceTree = "<group>";
 		};
@@ -132,8 +202,6 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				98C9E5882F7DAC69008147E4 /* CLAUDE.md in Resources */,
-				98C9E5862F7DAC35008147E4 /* AGENTS.md in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -202,7 +270,7 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = INCLUDE_SOURCE;
 				MTL_FAST_MATH = YES;
@@ -210,6 +278,7 @@
 				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG $(inherited)";
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_STRICT_CONCURRENCY = complete;
 			};
 			name = Debug;
 		};
@@ -259,12 +328,13 @@
 				GCC_WARN_UNINITIALIZED_AUTOS = YES_AGGRESSIVE;
 				GCC_WARN_UNUSED_FUNCTION = YES;
 				GCC_WARN_UNUSED_VARIABLE = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 26.2;
+				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
 				LOCALIZATION_PREFERS_STRING_CATALOGS = YES;
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				VALIDATE_PRODUCT = YES;
 			};
 			name = Release;
@@ -276,13 +346,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 46ZCWG7KFN;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -294,6 +365,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -307,13 +379,14 @@
 				ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME = AccentColor;
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 46ZCWG7KFN;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
-				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight";
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
+				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
 				LD_RUNPATH_SEARCH_PATHS = (
 					"$(inherited)",
 					"@executable_path/Frameworks",
@@ -325,6 +398,7 @@
 				SWIFT_APPROACHABLE_CONCURRENCY = YES;
 				SWIFT_DEFAULT_ACTOR_ISOLATION = MainActor;
 				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_STRICT_CONCURRENCY = complete;
 				SWIFT_UPCOMING_FEATURE_MEMBER_IMPORT_VISIBILITY = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";

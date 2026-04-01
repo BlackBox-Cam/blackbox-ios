@@ -1,0 +1,20 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## Unreleased (2026-04-01)
+
+### Added
+- Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
+
+### Changed
+- Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
+- Moved the initial SwiftUI root view to `BlackBox/BlackBox/UI/ContentView.swift`.
+- Updated `BlackBox.xcodeproj/project.pbxproj` to:
+  - Target iOS 18.0 (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`).
+  - Enable strict concurrency (`SWIFT_STRICT_CONCURRENCY = complete`).
+  - Lock orientation to portrait only (generated Info.plist orientation keys).
+
+### Notes
+- Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
+
