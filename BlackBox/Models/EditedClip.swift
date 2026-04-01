@@ -16,6 +16,6 @@ struct EditedClip: Codable, Identifiable, Sendable {
     var createdAt: Date = Date()
 }
 
-extension EditedClip: FetchableRecord, PersistableRecord {
+nonisolated extension EditedClip: FetchableRecord, PersistableRecord {
     static let databaseTableName = "editedClip"
 }

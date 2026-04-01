@@ -12,6 +12,6 @@ struct VideoChunk: Codable, Identifiable, Sendable {
     var resolution: String // e.g. "1920x1080" or "1280x720"
 }
 
-extension VideoChunk: FetchableRecord, PersistableRecord {
+nonisolated extension VideoChunk: FetchableRecord, PersistableRecord {
     static let databaseTableName = "videoChunk"
 }

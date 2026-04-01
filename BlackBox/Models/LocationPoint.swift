@@ -13,6 +13,6 @@ struct LocationPoint: Codable, Identifiable, Sendable {
     var isEstimated: Bool = false
 }
 
-extension LocationPoint: FetchableRecord, PersistableRecord {
+nonisolated extension LocationPoint: FetchableRecord, PersistableRecord {
     static let databaseTableName = "locationPoint"
 }

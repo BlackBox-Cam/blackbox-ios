@@ -12,6 +12,6 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var totalFileSizeBytes: Int64 = 0
 }
 
-extension Session: FetchableRecord, PersistableRecord {
+nonisolated extension Session: FetchableRecord, PersistableRecord {
     static let databaseTableName = "session"
 }
