@@ -89,6 +89,11 @@
 /* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
 
 /* Begin PBXFileSystemSynchronizedRootGroup section */
+		983BAF862F7DE18F00A15270 /* docs */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			path = docs;
+			sourceTree = "<group>";
+		};
 		98C9E3992F7D7EBD008147E4 /* BlackBox */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
 			path = BlackBox;
@@ -124,6 +129,7 @@
 		98C9E38E2F7D7EBC008147E4 = {
 			isa = PBXGroup;
 			children = (
+				983BAF862F7DE18F00A15270 /* docs */,
 				98C9E5892F7DAD0F008147E4 /* files */,
 				98C9E3A52F7DA9ED008147E4 /* skills */,
 				98C9E3992F7D7EBD008147E4 /* BlackBox */,
