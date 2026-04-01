@@ -6,6 +6,10 @@
 	objectVersion = 77;
 	objects = {
 
+/* Begin PBXBuildFile section */
+		983BAF802F7DDE3500A15270 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 983BAF7F2F7DDE3500A15270 /* GRDB */; };
+/* End PBXBuildFile section */
+
 /* Begin PBXFileReference section */
 		98C9E3972F7D7EBD008147E4 /* BlackBox.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlackBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		98C9E5852F7DAC35008147E4 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
@@ -110,6 +114,7 @@
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				983BAF802F7DDE3500A15270 /* GRDB in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -158,6 +163,7 @@
 			);
 			name = BlackBox;
 			packageProductDependencies = (
+				983BAF7F2F7DDE3500A15270 /* GRDB */,
 			);
 			productName = BlackBox;
 			productReference = 98C9E3972F7D7EBD008147E4 /* BlackBox.app */;
@@ -187,6 +193,9 @@
 			);
 			mainGroup = 98C9E38E2F7D7EBC008147E4;
 			minimizedProjectReferenceProxies = 1;
+			packageReferences = (
+				983BAF7E2F7DDE3500A15270 /* XCRemoteSwiftPackageReference "GRDB" */,
+			);
 			preferredProjectObjectVersion = 77;
 			productRefGroup = 98C9E3982F7D7EBD008147E4 /* Products */;
 			projectDirPath = "";
@@ -427,6 +436,25 @@
 			defaultConfigurationName = Release;
 		};
 /* End XCConfigurationList section */
+
+/* Begin XCRemoteSwiftPackageReference section */
+		983BAF7E2F7DDE3500A15270 /* XCRemoteSwiftPackageReference "GRDB" */ = {
+			isa = XCRemoteSwiftPackageReference;
+			repositoryURL = "https://github.com/groue/GRDB.swift";
+			requirement = {
+				kind = upToNextMajorVersion;
+				minimumVersion = 6.0.0;
+			};
+		};
+/* End XCRemoteSwiftPackageReference section */
+
+/* Begin XCSwiftPackageProductDependency section */
+		983BAF7F2F7DDE3500A15270 /* GRDB */ = {
+			isa = XCSwiftPackageProductDependency;
+			package = 983BAF7E2F7DDE3500A15270 /* XCRemoteSwiftPackageReference "GRDB" */;
+			productName = GRDB;
+		};
+/* End XCSwiftPackageProductDependency section */
 	};
 	rootObject = 98C9E38F2F7D7EBC008147E4 /* Project object */;
 }
