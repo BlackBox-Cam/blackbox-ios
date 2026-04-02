@@ -52,3 +52,4 @@ M2 defaults/decisions:
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state and delegating to CaptureEngine)
+- `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
