@@ -1,0 +1,35 @@
+import SwiftUI
+
+struct HomeTabView: View {
+    @State private var coordinator = RecordingCoordinator()
+    let container: DependencyContainer
+
+    var body: some View {
+        NavigationStack(path: $coordinator.path) {
+            HomeView(onStartRecording: { coordinator.startSession() })
+                .navigationDestination(for: RecordingDestination.self) { destination in
+                    switch destination {
+                    case .activeSession:
+                        ActiveSessionView(onStopSession: { sessionId in
+                            coordinator.showSummary(sessionId: sessionId)
+                        })
+                    case .sessionSummary(let sessionId):
+                        SessionSummaryView(sessionId: sessionId, onPlay: { id in
+                            coordinator.showPlayer(sessionId: id)
+                        })
+                    case .videoPlayer(let sessionId):
+                        VideoPlayerView(sessionId: sessionId)
+                    }
+                }
+        }
+        .sheet(item: $coordinator.sheet) { sheet in
+            switch sheet {
+            case .trim(let sessionId):
+                Text("Trim \(sessionId) — placeholder")
+            case .shareConfirmation(let fileURL, let fileSize):
+                Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
+            }
+        }
+    }
+}
+

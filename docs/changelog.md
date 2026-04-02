@@ -10,6 +10,7 @@ All notable changes to this project will be documented in this file.
 - Added database layer: `DatabaseManagerProtocol` and `DatabaseManager` (async GRDB I/O via `Task.detached`).
 - Added `DependencyContainer` (`@MainActor`, not `@Observable`) to hold shared services.
 - Added service protocols: `CameraServiceProtocol`, `LocationServiceProtocol`, `SpeedServiceProtocol`, `StorageServiceProtocol`, `ThermalMonitorProtocol`.
+- Scaffolded navigation: `RecordingCoordinator` + `HistoryCoordinator`, destination enums, `MainTabView`, and placeholder screens.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
@@ -21,4 +22,3 @@ All notable changes to this project will be documented in this file.
 
 ### Notes
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
-
