@@ -13,6 +13,8 @@ All notable changes to this project will be documented in this file.
 - Scaffolded navigation: `RecordingCoordinator` + `HistoryCoordinator`, destination enums, `MainTabView`, and placeholder screens.
 - Added Info.plist permission strings (camera, microphone, location, photo library) and background modes (audio, location).
 - Updated `BlackBoxApp` to use `.task`-based startup with error handling and launch-time container initialization.
+- Added `docs/implementation.md` as a codebase index for ongoing work.
+- Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

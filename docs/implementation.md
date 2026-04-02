@@ -1,0 +1,46 @@
+# BlackBox — Implementation Notes
+
+**Last updated:** 2026-04-02
+
+This document is a lightweight “where things live” index for the current codebase. It complements `docs/architecture.md` (design) by pointing to the concrete implementation files.
+
+## M1 — Project Setup (Current)
+
+- **App entry + startup container**
+  - `BlackBox/App/BlackBoxApp.swift`
+  - `BlackBox/App/DependencyContainer.swift`
+- **Models**
+  - `BlackBox/Models/Session.swift`
+  - `BlackBox/Models/LocationPoint.swift`
+  - `BlackBox/Models/VideoChunk.swift`
+  - `BlackBox/Models/EditedClip.swift`
+  - `BlackBox/Models/Loadable.swift`
+- **Database**
+  - `BlackBox/Protocols/DatabaseManagerProtocol.swift`
+  - `BlackBox/Services/DatabaseManager.swift`
+- **Service protocols**
+  - `BlackBox/Protocols/CameraServiceProtocol.swift`
+  - `BlackBox/Protocols/LocationServiceProtocol.swift`
+  - `BlackBox/Protocols/SpeedServiceProtocol.swift`
+  - `BlackBox/Protocols/StorageServiceProtocol.swift`
+  - `BlackBox/Protocols/ThermalMonitorProtocol.swift`
+- **Navigation scaffold**
+  - `BlackBox/UI/MainTabView.swift`
+  - `BlackBox/UI/HomeTabView.swift`
+  - `BlackBox/UI/HistoryTabView.swift`
+  - `BlackBox/UI/ClipsTabView.swift`
+  - `BlackBox/UI/SettingsTabView.swift`
+  - `BlackBox/Features/Recording/RecordingCoordinator.swift`
+  - `BlackBox/Features/Recording/RecordingDestination.swift`
+  - `BlackBox/Features/History/HistoryCoordinator.swift`
+  - `BlackBox/Features/History/HistoryDestination.swift`
+- **Shared UI**
+  - `BlackBox/UI/CardStyle.swift`
+
+## Next (M2)
+
+Camera capture + recording pipeline will be implemented under:
+
+- `BlackBox/Services/` (CaptureEngine, CameraService, RecordingEngine)
+- `BlackBox/Features/Recording/` (ActiveSessionViewModel, CameraPreviewRepresentable)
+
