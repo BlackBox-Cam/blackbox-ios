@@ -16,6 +16,7 @@ All notable changes to this project will be documented in this file.
 - Added `docs/implementation.md` as a codebase index for ongoing work.
 - Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
 - Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
+- Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

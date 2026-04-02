@@ -102,4 +102,30 @@ final class CaptureEngine: @unchecked Sendable {
             completion()
         }
     }
+
+    nonisolated func toggleCamera(completion: @escaping @Sendable (AVCaptureDevice.Position) -> Void) {
+        sessionQueue.async { [self] in
+            let newPosition: AVCaptureDevice.Position = (currentPosition == .back) ? .front : .back
+
+            guard let newCamera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPosition),
+                  let newInput = try? AVCaptureDeviceInput(device: newCamera)
+            else {
+                return
+            }
+
+            captureSession.beginConfiguration()
+            if let oldInput = videoInput {
+                captureSession.removeInput(oldInput)
+            }
+
+            if captureSession.canAddInput(newInput) {
+                captureSession.addInput(newInput)
+                videoInput = newInput
+                currentPosition = newPosition
+            }
+
+            captureSession.commitConfiguration()
+            completion(currentPosition)
+        }
+    }
 }
