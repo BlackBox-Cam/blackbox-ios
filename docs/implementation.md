@@ -53,6 +53,7 @@ M2 defaults/decisions:
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state and delegating to CaptureEngine)
+- `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
 - `BlackBox/Features/Recording/ActiveSessionViewModel.swift` (recording screen state + lifecycle `.task` entrypoint)
 - `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD + controls)
