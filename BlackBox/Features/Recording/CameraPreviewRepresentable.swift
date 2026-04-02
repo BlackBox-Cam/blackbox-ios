@@ -22,8 +22,9 @@ final class PreviewView: UIView {
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
     var previewLayer: AVCaptureVideoPreviewLayer {
-        // Safe by construction due to `layerClass`.
-        layer as! AVCaptureVideoPreviewLayer
+        guard let previewLayer = layer as? AVCaptureVideoPreviewLayer else {
+            fatalError("PreviewView.layer is expected to be an AVCaptureVideoPreviewLayer")
+        }
+        return previewLayer
     }
 }
-

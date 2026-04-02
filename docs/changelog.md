@@ -18,6 +18,7 @@ All notable changes to this project will be documented in this file.
 - Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
 - Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
 - Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
+- Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

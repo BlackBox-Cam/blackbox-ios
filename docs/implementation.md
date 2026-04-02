@@ -54,3 +54,8 @@ M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state and delegating to CaptureEngine)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
+- `BlackBox/Features/Recording/ActiveSessionViewModel.swift` (recording screen state + lifecycle `.task` entrypoint)
+- `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD + controls)
+- `BlackBox/Features/Recording/RecordingTopHUD.swift`
+- `BlackBox/Features/Recording/SpeedDisplay.swift` (placeholder `0` until M3)
+- `BlackBox/Features/Recording/RecordingBottomControls.swift`
