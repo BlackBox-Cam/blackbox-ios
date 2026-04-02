@@ -1,0 +1,41 @@
+//
+//  BlackBoxApp.swift
+//  BlackBox
+//
+//  Created by Alexander Boakye on 01/04/2026.
+//
+
+import SwiftUI
+
+@main
+struct BlackBoxApp: App {
+    @State private var container: DependencyContainer?
+    @State private var launchError: Error?
+
+    var body: some Scene {
+        WindowGroup {
+            if let container {
+                MainTabView(container: container)
+                    .preferredColorScheme(.dark)
+            } else if let launchError {
+                ContentUnavailableView(
+                    "Unable to Start",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(launchError.localizedDescription)
+                )
+            } else {
+                ProgressView("Starting BlackBox…")
+                    .task { await initContainer() }
+            }
+        }
+    }
+
+    @MainActor
+    private func initContainer() async {
+        do {
+            container = try DependencyContainer()
+        } catch {
+            launchError = error
+        }
+    }
+}

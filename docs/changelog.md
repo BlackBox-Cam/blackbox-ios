@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project will be documented in this file.
+
+## Unreleased (2026-04-01)
+
+### Added
+- Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
+- Added GRDB models: `Session`, `LocationPoint`, `VideoChunk`, `EditedClip`, plus `Loadable<Value>`.
+- Added database layer: `DatabaseManagerProtocol` and `DatabaseManager` (async GRDB I/O via `Task.detached`).
+- Added `DependencyContainer` (`@MainActor`, not `@Observable`) to hold shared services.
+- Added service protocols: `CameraServiceProtocol`, `LocationServiceProtocol`, `SpeedServiceProtocol`, `StorageServiceProtocol`, `ThermalMonitorProtocol`.
+- Scaffolded navigation: `RecordingCoordinator` + `HistoryCoordinator`, destination enums, `MainTabView`, and placeholder screens.
+- Added Info.plist permission strings (camera, microphone, location, photo library) and background modes (audio, location).
+- Updated `BlackBoxApp` to use `.task`-based startup with error handling and launch-time container initialization.
+- Added `docs/implementation.md` as a codebase index for ongoing work.
+- Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
+
+### Changed
+- Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
+- Moved the initial SwiftUI root view to `BlackBox/BlackBox/UI/ContentView.swift`.
+- Updated `BlackBox.xcodeproj/project.pbxproj` to:
+  - Target iOS 18.0 (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`).
+  - Enable strict concurrency (`SWIFT_STRICT_CONCURRENCY = complete`).
+  - Lock orientation to portrait only (generated Info.plist orientation keys).
+
+### Notes
+- Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.

@@ -1,0 +1,831 @@
+# BlackBox — Architecture Document
+
+**Version 1.0 — March 2026**
+
+This document describes the complete software architecture of the BlackBox iOS dashcam application. It covers the high-level pattern, every layer and component, data flow, concurrency model, navigation design, data model, file storage layout, and key architectural decisions with their rationale.
+
+---
+
+## 1. Architecture Overview
+
+BlackBox follows **MVVM-C** (Model–View–ViewModel with Coordinators), chosen for its fit with SwiftUI, low ceremony for a solo developer, and clean separation between UI, business logic, and long-lived services.
+
+```
+┌─────────────────────────────────────────────────────────────┐
+│                        SwiftUI Views                        │
+│  HomeView · ActiveSessionView · SessionSummaryView · ...    │
+├──────────────┬──────────────────────────┬───────────────────┤
+│ Coordinators │       ViewModels         │   UIKit Bridges   │
+│ (navigation) │  (screen business logic) │  (camera, player) │
+├──────────────┴──────────────────────────┴───────────────────┤
+│                      Service Layer                          │
+│  CameraService · LocationService · SpeedService · ...       │
+├─────────────────────────────────────────────────────────────┤
+│                     Engine Layer                            │
+│  CaptureEngine · RecordingEngine (AVFoundation, GCD)        │
+├─────────────────────────────────────────────────────────────┤
+│                      Data Layer                             │
+│  DatabaseManager (GRDB/SQLite) · File System (video chunks) │
+└─────────────────────────────────────────────────────────────┘
+```
+
+### 1.1 Why MVVM-C
+
+| Factor | Value | Implication |
+|--------|-------|-------------|
+| UI stack | SwiftUI + two UIKit bridges | `@Observable` ViewModels bind cleanly; UIKit bridges are isolated wrappers |
+| State complexity | Medium — session state machine, long-running background recording | Explicit state enums in ViewModels handle this well |
+| Navigation | 3 distinct flows, mixed presentation (push, sheets, full-screen covers) | Coordinators own navigation state as value types |
+| Team | Solo developer | MVVM's minimal ceremony keeps velocity high |
+| Effect orchestration | Camera, GPS, audio, thermal — all long-lived | Services outlive screens; ViewModels orchestrate per-screen effects |
+
+Alternatives considered and rejected: TCA (too much boilerplate for scope), Clean Architecture (over-engineered for solo project), VIPER (UIKit-native, poor SwiftUI fit).
+
+---
+
+## 2. Layer Breakdown
+
+### 2.1 Views
+
+All screens are SwiftUI. Views are pure renderers of ViewModel state. They never call services directly.
+
+| Rule | Detail |
+|------|--------|
+| Async work | `.task` modifier, never `.onAppear` |
+| State binding | `@State` for owned ViewModels, `@Bindable` for injected `@Observable` objects needing bindings |
+| Navigation | Views receive closures for navigation events — they never reference coordinator types |
+| UIKit bridges | `CameraPreviewRepresentable` (`UIViewRepresentable`), `VideoPlayerRepresentable` (`UIViewControllerRepresentable`) |
+| View extraction | Complex `body` content extracted into separate `View` structs, never computed properties |
+
+#### Screen Inventory
+
+| Screen | View | ViewModel | Feature Folder |
+|--------|------|-----------|----------------|
+| Home / Dashboard | `HomeView` | `HomeViewModel` | `Features/Home/` |
+| Active Session | `ActiveSessionView` | `ActiveSessionViewModel` | `Features/Recording/` |
+| Session Summary | `SessionSummaryView` | `SessionSummaryViewModel` | `Features/SessionSummary/` |
+| Session History | `SessionHistoryView` | `SessionHistoryViewModel` | `Features/History/` |
+| Video Player | `VideoPlayerView` | `VideoPlayerViewModel` | `Features/Player/` |
+| Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
+| Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
+| Settings | `SettingsView` | — (`@AppStorage` directly) | `Features/Settings/` |
+
+### 2.2 ViewModels
+
+Every ViewModel follows the same pattern:
+
+```swift
+@MainActor
+@Observable
+final class SomeViewModel {
+    // Published state — private(set) for read-only external access
+    private(set) var state: Loadable<SomeData> = .idle
+
+    // Protocol-injected dependencies
+    private let database: DatabaseManagerProtocol
+    private let someService: SomeServiceProtocol
+
+    // Effect management
+    private var loadTask: Task<Void, Never>?
+
+    init(database: DatabaseManagerProtocol, someService: SomeServiceProtocol) {
+        self.database = database
+        self.someService = someService
+    }
+
+    func onAppear() { /* load data */ }
+
+    deinit { loadTask?.cancel() }
+}
+```
+
+**Invariants enforced on all ViewModels:**
+
+- `@MainActor` — all properties drive SwiftUI views (UI-bound state)
+- `@Observable` — SwiftUI observes property changes automatically
+- `final class` — no inheritance; composition via protocols
+- `private(set)` — Views read state but never mutate it directly
+- Explicit state enums (`SessionState`, `Loadable<T>`) — no boolean flag soup
+- Stored `Task` references use `[weak self]` — prevents retain cycles
+- `deinit` cancels all stored tasks — prevents leaked work
+- `Task.isCancelled` checked in all loops — prevents swallowing cancellation
+
+#### State Modelling
+
+```swift
+// Session lifecycle
+enum SessionState: Equatable {
+    case idle
+    case recording
+    case paused
+    case completed(Session)
+}
+
+// Async data loading
+enum Loadable<Value: Equatable>: Equatable {
+    case idle
+    case loading
+    case loaded(Value)
+    case failed(String)
+}
+```
+
+### 2.3 Coordinators
+
+Coordinators are `@MainActor @Observable` classes that own navigation state as value types. Each tab gets its own coordinator.
+
+```swift
+@MainActor
+@Observable
+final class RecordingCoordinator {
+    var path: [RecordingDestination] = []
+    var sheet: RecordingSheet?
+
+    func startSession()                       { path.append(.activeSession) }
+    func showSummary(sessionId: String)       { path.append(.sessionSummary(sessionId: sessionId)) }
+    func showPlayer(sessionId: String)        { path.append(.videoPlayer(sessionId: sessionId)) }
+    func showTrim(sessionId: String)          { sheet = .trim(sessionId: sessionId) }
+    func popToRoot()                          { path.removeAll() }
+    func dismissSheet()                       { sheet = nil }
+}
+```
+
+**Navigation destinations** are `Hashable` enums. **Sheets** are `Identifiable` enums. Views bind to coordinator state via `NavigationStack(path: $coordinator.path)` and `.sheet(item: $coordinator.sheet)`.
+
+| Coordinator | Flow | Presentation |
+|-------------|------|-------------|
+| `RecordingCoordinator` | Home → ActiveSession → SessionSummary → VideoPlayer | Push stack + sheets for trim/share |
+| `HistoryCoordinator` | SessionHistory → SessionDetail → VideoPlayer | Push stack |
+| `EditingCoordinator` | SavedClips → VideoPlayer, TrimView, MergeView | Push + sheets |
+
+```
+// Destination enums
+enum RecordingDestination: Hashable {
+    case activeSession
+    case sessionSummary(sessionId: String)
+    case videoPlayer(sessionId: String)
+}
+
+enum RecordingSheet: Identifiable {
+    case trim(sessionId: String)
+    case shareConfirmation(fileURL: URL, fileSize: Int64)
+    var id: String { "\(self)" }
+}
+```
+
+### 2.4 Service Layer
+
+Services are long-lived singleton-style objects. They outlive any individual screen. Each service exposes a protocol for testability and is created once in `DependencyContainer`.
+
+| Service | Isolation | Protocol | Responsibility |
+|---------|-----------|----------|---------------|
+| `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`. |
+| `LocationService` | `@MainActor @Observable` | `LocationServiceProtocol` | Wraps `CLLocationManager`. Publishes `currentLocation`, `authorizationStatus`. |
+| `SpeedService` | `@MainActor @Observable` | `SpeedServiceProtocol` | Converts raw GPS speed to km/h or mph. Publishes `currentSpeedFormatted`, `topSpeedKmh`. |
+| `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`. |
+| `DatabaseManager` | `Sendable` | `DatabaseManagerProtocol` | All methods `async`. Blocking GRDB I/O via `Task.detached`. |
+| `StorageService` | `@MainActor` | `StorageServiceProtocol` | File system layout, storage calculation, auto-cleanup. File I/O runs off main actor. |
+| `ShareService` | `@MainActor` | — | Presents `UIActivityViewController` and `UIDocumentPickerViewController`. |
+
+### 2.5 Engine Layer
+
+Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not** `@Observable` — SwiftUI never touches them directly. The service layer bridges engine state to `@MainActor` for the UI.
+
+| Engine | Isolation | Responsibility |
+|--------|-----------|---------------|
+| `CaptureEngine` | `@unchecked Sendable` | Owns `AVCaptureSession`, camera inputs, data outputs. All mutable state on `sessionQueue`. |
+| `RecordingEngine` | `@unchecked Sendable` | Owns `AVAssetWriter`. Uses `Mutex<Bool>` for `isRecording`/`isMuted` flags. HEVC primary codec; H.264 fallback. |
+| `VideoCompositionBuilder` | Static enum | Builds `AVMutableComposition` from chunk URLs. Runs off main actor (CPU work). |
+
+**CaptureEngine safety invariant:** All mutable state is accessed exclusively on `sessionQueue`. This invariant must hold for the `@unchecked Sendable` conformance to be correct. AVFoundation requires a serial GCD queue because `AVCaptureSession.startRunning()` blocks the calling thread, which is illegal on an actor's executor.
+
+### 2.6 Data Layer
+
+| Component | Technology | Responsibility |
+|-----------|-----------|---------------|
+| `DatabaseManager` | GRDB.swift (SQLite) | Structured data: sessions, location points, video chunks, edited clips |
+| File system | iOS Documents directory | Video chunk files, edited clip files, cached thumbnails |
+
+---
+
+## 3. Dependency Injection
+
+`DependencyContainer` is a `@MainActor` class (not `@Observable`) that creates all services once and provides factory methods for ViewModels.
+
+```swift
+@MainActor
+final class DependencyContainer {
+    let database: DatabaseManager
+    let cameraService: CameraService
+    let locationService: LocationService
+    let speedService: SpeedService
+    let thermalMonitor: ThermalMonitor
+    let storageService: StorageService
+    let shareService: ShareService
+
+    init() throws {
+        self.database = try DatabaseManager()
+        self.cameraService = CameraService()
+        self.locationService = LocationService()
+        self.speedService = SpeedService()
+        self.thermalMonitor = ThermalMonitor()
+        self.storageService = StorageService(database: database)
+        self.shareService = ShareService()
+    }
+
+    // Factory methods produce ViewModels with injected protocols
+    func makeActiveSessionViewModel() -> ActiveSessionViewModel {
+        ActiveSessionViewModel(
+            cameraService: cameraService,
+            locationService: locationService,
+            speedService: speedService,
+            database: database
+        )
+    }
+
+    func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel {
+        SessionSummaryViewModel(sessionId: sessionId, database: database)
+    }
+
+    func makeSessionHistoryViewModel() -> SessionHistoryViewModel {
+        SessionHistoryViewModel(database: database)
+    }
+
+    func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(sessionId: sessionId, database: database)
+    }
+
+    func makeTrimViewModel(sessionId: String) -> TrimViewModel {
+        TrimViewModel(sessionId: sessionId, database: database)
+    }
+
+    func makeSavedClipsViewModel() -> SavedClipsViewModel {
+        SavedClipsViewModel(database: database)
+    }
+
+    func makeHomeViewModel() -> HomeViewModel {
+        HomeViewModel(database: database)
+    }
+}
+```
+
+**Design decisions:**
+- Not `@Observable` because it holds services — it does not publish state changes.
+- `@MainActor` because it is created and accessed from the UI layer.
+- Factory methods inject protocols, not concrete types, for testability.
+- Created once in `BlackBoxApp` via `.task` with error handling (never `try!`).
+
+---
+
+## 4. Concurrency Architecture
+
+The project compiles with `SWIFT_STRICT_CONCURRENCY = complete` from day one, targeting zero data races.
+
+### 4.1 Isolation Boundaries
+
+```
+@MainActor                              Background Queues
+┌────────────────────────────┐    ┌──────────────────────────────┐
+│ Views                      │    │ CaptureEngine (sessionQueue)  │
+│ ViewModels                 │    │ RecordingEngine (writerQueue)  │
+│ Coordinators               │    │ DatabaseManager (Task.detached)│
+│ CameraService              │◄──►│ VideoCompositionBuilder       │
+│ LocationService             │    │ StorageService (file I/O)     │
+│ SpeedService               │    │ Thumbnail generation          │
+│ ThermalMonitor             │    └──────────────────────────────┘
+│ DependencyContainer        │
+└────────────────────────────┘
+         ▲
+         │ Mutex<Bool> for cross-boundary flags
+         │ (isRecording, isMuted, hudSpeedText)
+```
+
+### 4.2 How Each Boundary Is Crossed
+
+| Crossing | Mechanism | Example |
+|----------|-----------|---------|
+| Engine → Service | `Task { @MainActor in }` callback | `CaptureEngine` notifies `CameraService` that recording started |
+| System delegate → Service | `nonisolated` delegate + `Task { @MainActor [weak self] in }` | `CLLocationManagerDelegate.didUpdateLocations` bridges to `LocationService.currentLocation` |
+| ViewModel → Database | `async` method (internally `Task.detached`) | `viewModel.stopSession()` calls `await database.saveSession()` |
+| ViewModel → Engine | Dispatch to engine's GCD queue | `cameraService.captureEngine.applyThermalThrottle()` dispatches to `sessionQueue` |
+| Engine ↔ Engine | `Mutex` for shared flags | `RecordingEngine.isRecording` read by `CaptureEngine`'s sample buffer callback |
+| ViewModel → HUD renderer | `Mutex<String>` | `hudSpeedText` written on `@MainActor`, read on `dataOutputQueue` |
+
+### 4.3 Task Lifecycle Rules
+
+Every stored `Task` in the project follows these rules without exception:
+
+1. **`[weak self]` in closure** — prevents retain cycles since the owner stores the task reference.
+2. **`Task.isCancelled` checked in loops** — cooperative cancellation; prevents zombie work.
+3. **Cancelled in `deinit`** — ensures work stops when the owner is deallocated.
+4. **No `Timer.publish`** — all timers are `Task`-based loops with `Task.sleep(for:)`.
+
+```swift
+// Canonical pattern for a long-running task
+private var timerTask: Task<Void, Never>?
+
+func startTimer() {
+    timerTask?.cancel()
+    timerTask = Task { [weak self] in
+        while let self, !Task.isCancelled {
+            try? await Task.sleep(for: .seconds(1))
+            guard !Task.isCancelled else { break }
+            self.elapsedSeconds += 1
+        }
+    }
+}
+
+deinit { timerTask?.cancel() }
+```
+
+### 4.4 Concurrency Tools
+
+| Tool | When Used |
+|------|-----------|
+| `@MainActor` | All UI-bound state (ViewModels, UI-facing services, coordinators) |
+| `@unchecked Sendable` | AVFoundation wrappers with documented GCD queue invariant |
+| `Mutex` (from `Synchronization`) | Cross-thread flags (`isRecording`, `isMuted`, `hudSpeedText`) |
+| `Task.detached` | Running blocking GRDB I/O off `@MainActor`; capturing only `Sendable` values |
+| `nonisolated` | System delegate callbacks that arrive on arbitrary threads |
+| `async/await` | All database methods, composition building, export operations |
+
+---
+
+## 5. Data Flow
+
+### 5.1 View ↔ ViewModel ↔ Service
+
+```
+View                    ViewModel                   Service
+  │                         │                          │
+  │── .task ───────────────▶│                          │
+  │                         │── await onAppear() ─────▶│
+  │                         │◀── @Observable state ────│
+  │◀── @Observable state ──│                          │
+  │                         │                          │
+  │── button tap ──────────▶│                          │
+  │                         │── startRecording() ─────▶│
+  │                         │◀── isRunning = true ─────│
+  │◀── UI updates ─────────│                          │
+```
+
+### 5.2 Recording Data Flow
+
+This is the most complex flow in the app, spanning all layers:
+
+```
+User taps Start
+    │
+    ▼
+ActiveSessionViewModel.startSession()
+    │
+    ├── CameraService.start()
+    │       └── CaptureEngine.start() [on sessionQueue]
+    │               └── AVCaptureSession.startRunning()
+    │
+    ├── LocationService.startUpdating()
+    │       └── CLLocationManager.startUpdatingLocation()
+    │
+    ├── Start elapsed timer (Task-based loop)
+    │
+    └── Start location logging (Task-based loop, every 2 minutes)
+            └── database.saveLocationPoint() [async, off main actor]
+
+Every 5 minutes (segment rotation):
+    RecordingEngine #1 ── finishWriting() ──▶ save VideoChunk to DB
+    RecordingEngine #2 ── startWriting()     (atomic swap via Mutex)
+
+Each video frame:
+    CaptureEngine.dataOutputQueue
+        └── RecordingEngine.appendSampleBuffer()
+                └── AVAssetWriter.write() [HEVC or H.264]
+                └── HUD overlay renderer reads hudSpeedText via Mutex
+
+User taps Stop
+    │
+    ▼
+ActiveSessionViewModel.stopSession()
+    ├── Cancel timer and location logging tasks
+    ├── CameraService.stop()
+    ├── Log final location point
+    ├── Calculate average speed (from DB, excluding < 2 km/h)
+    ├── Calculate total distance (from consecutive GPS points)
+    ├── Update Session record in DB
+    └── Navigate to SessionSummary via coordinator
+```
+
+### 5.3 Thermal Data Flow
+
+```
+iOS thermal notification
+    │
+    ▼
+ThermalMonitor (for await NotificationCenter.notifications)
+    │ Updates thermalState, shouldThrottle, shouldWarn
+    ▼
+ActiveSessionViewModel observes thermalMonitor
+    │
+    ├── shouldThrottle == true
+    │       └── CaptureEngine.applyThermalThrottle(enable: true)
+    │               └── [on sessionQueue] switch to 720p/24fps
+    │
+    ├── shouldWarn == true
+    │       └── Show SwiftUI alert recommending session end
+    │
+    └── shouldThrottle == false (recovery)
+            └── CaptureEngine.applyThermalThrottle(enable: false)
+                    └── [on sessionQueue] restore 1080p/30fps
+```
+
+### 5.4 Playback and Editing Data Flow
+
+```
+User opens VideoPlayerView
+    │
+    ▼
+VideoPlayerViewModel.onAppear() [via .task]
+    ├── Fetch VideoChunk records from DB
+    ├── VideoCompositionBuilder.build(from: chunkURLs) [off main actor]
+    │       └── AVMutableComposition concatenates chunk timelines
+    ├── Create AVPlayer with composition
+    └── playerState = .loaded(player)
+
+User taps Trim
+    │
+    ▼
+TrimViewModel
+    ├── User adjusts start/end markers
+    ├── exportTrimmedClip()
+    │       ├── Try AVAssetExportSession with .passthrough (fast, no quality loss)
+    │       ├── If passthrough fails → fallback to .presetHighestQuality (re-encode)
+    │       ├── Progress polling via Task loop (200ms interval)
+    │       └── Save EditedClip record to DB
+    └── Navigate back
+
+User taps Merge (from SavedClips)
+    │
+    ▼
+SavedClipsViewModel
+    ├── Multi-select clips
+    ├── mergeSelectedClips()
+    │       ├── Build AVMutableComposition from clip URLs
+    │       ├── Same codec/resolution → .passthrough
+    │       ├── Mismatched formats → .presetHighestQuality
+    │       ├── Progress polling via Task loop
+    │       └── Save merged EditedClip to DB
+    └── Refresh clips list
+```
+
+---
+
+## 6. Data Model
+
+All model structs are value types conforming to `Codable`, `Identifiable`, `Sendable`, `FetchableRecord`, and `PersistableRecord` (GRDB).
+
+### 6.1 Entity Relationship
+
+```
+Session (1) ──────┬──── (*) LocationPoint
+                  │
+                  └──── (*) VideoChunk
+
+EditedClip ──── references Session IDs and Chunk IDs via JSON arrays
+```
+
+### 6.2 Session
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `String` (UUID) | Primary key |
+| `startTime` | `Date` | When recording started |
+| `endTime` | `Date?` | When recording ended |
+| `status` | `String` | `"active"`, `"paused"`, or `"completed"` |
+| `totalDistanceMetres` | `Double` | Sum of GPS point-to-point distances |
+| `averageSpeedKmh` | `Double` | Mean speed excluding stationary (< 2 km/h) |
+| `topSpeedKmh` | `Double` | Highest recorded speed |
+| `totalFileSizeBytes` | `Int64` | Sum of all chunk file sizes |
+
+### 6.3 LocationPoint
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `String` (UUID) | Primary key |
+| `sessionId` | `String` (FK) | Parent session |
+| `latitude` | `Double` | GPS latitude |
+| `longitude` | `Double` | GPS longitude |
+| `altitudeMetres` | `Double?` | Altitude |
+| `speedKmh` | `Double` | Speed at recording (converted from m/s) |
+| `accuracyMetres` | `Double` | Horizontal accuracy |
+| `timestamp` | `Date` | When recorded |
+| `isEstimated` | `Bool` | True if GPS was unavailable (`horizontalAccuracy < 0`) |
+
+### 6.4 VideoChunk
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `String` (UUID) | Primary key |
+| `sessionId` | `String` (FK) | Parent session |
+| `filePath` | `String` | Relative path to MP4 file |
+| `startTime` | `Date` | Chunk start time |
+| `endTime` | `Date` | Chunk end time |
+| `fileSizeBytes` | `Int64` | Compressed file size |
+| `codec` | `String` | `"hevc"` or `"h264"` |
+| `resolution` | `String` | e.g., `"1920x1080"` |
+
+### 6.5 EditedClip
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `id` | `String` (UUID) | Primary key |
+| `sourceSessionIds` | `String` (JSON) | Session IDs the clip derives from |
+| `sourceChunkIds` | `String` (JSON) | Chunk IDs used |
+| `filePath` | `String` | Relative path to clip file |
+| `clipType` | `String` | `"trimmed"` or `"merged"` |
+| `startTime` | `Date` | Clip content start |
+| `endTime` | `Date` | Clip content end |
+| `durationSeconds` | `Double` | Total duration |
+| `fileSizeBytes` | `Int64` | File size |
+| `codec` | `String` | Codec used |
+| `resolution` | `String` | Resolution |
+| `createdAt` | `Date` | When the clip was created |
+
+---
+
+## 7. File Storage Layout
+
+All video data lives under the app's Documents directory:
+
+```
+Documents/
+  BlackBox/
+    sessions/
+      {session-id}/
+        chunks/
+          {chunk-id}.mp4        ← 5-minute HEVC segments
+          {chunk-id}.mp4
+    clips/
+      {clip-id}.mp4             ← trimmed or merged clips
+    thumbnails/
+      {clip-id}.jpg             ← cached clip thumbnails
+```
+
+**Storage management:**
+- Home screen displays total storage consumed and estimated remaining recording time.
+- Users configure a storage cap (5 GB, 10 GB, 20 GB) in Settings.
+- `StorageService.enforceStorageCap()` runs after each chunk is finalised, deleting the oldest session when over cap.
+- Warning banner at < 500 MB free. Auto-pause recording at < 100 MB.
+- Deletion cascades: removing a session deletes its chunk files, location points, and database records.
+
+**Non-destructive editing:** All trim and merge operations produce new files in `clips/`. Original session recordings are never modified.
+
+---
+
+## 8. Navigation Architecture
+
+### 8.1 Tab Structure
+
+```swift
+TabView {
+    Tab("Home", systemImage: "house.fill")     → HomeTab (RecordingCoordinator)
+    Tab("History", systemImage: "clock.fill")   → HistoryTab (HistoryCoordinator)
+    Tab("Clips", systemImage: "film.stack.fill") → ClipsTab (EditingCoordinator)
+    Tab("Settings", systemImage: "gearshape.fill") → SettingsView
+}
+```
+
+Each tab owns its own `NavigationStack` with a coordinator-managed path. Dark mode is the default; a light mode toggle is available in Settings.
+
+### 8.2 Navigation Flows
+
+```
+Recording Flow (RecordingCoordinator):
+  Home ──[Start]──▶ ActiveSession ──[Stop]──▶ SessionSummary ──[Play]──▶ VideoPlayer
+                                                    │
+                                                    ├──[Trim]──▶ TrimView (sheet)
+                                                    └──[Share]──▶ ShareConfirmation (sheet)
+
+History Flow (HistoryCoordinator):
+  SessionHistory ──[Tap]──▶ SessionDetail ──[Play]──▶ VideoPlayer
+
+Editing Flow (EditingCoordinator):
+  SavedClips ──[Tap]──▶ VideoPlayer
+             ──[Merge]──▶ MergeView
+```
+
+### 8.3 Design Principles
+
+- Views receive navigation closures — they never reference coordinator types directly.
+- Navigation destinations are `Hashable` enums, sheets are `Identifiable` enums.
+- Coordinators are `@MainActor @Observable` so SwiftUI can bind to their path/sheet state.
+- `$coordinator.path` provides bindings directly since coordinators are owned via `@State`.
+
+---
+
+## 9. Video Pipeline Architecture
+
+The video pipeline is the most architecturally significant subsystem. It uses a two-layer design to satisfy both AVFoundation's threading requirements and Swift's concurrency model.
+
+### 9.1 Two-Layer Design
+
+```
+@MainActor                           GCD Serial Queue
+┌─────────────────────┐        ┌──────────────────────────┐
+│    CameraService    │        │     CaptureEngine        │
+│  (@Observable)      │───────▶│  (@unchecked Sendable)   │
+│                     │        │                          │
+│  isRunning          │◀───────│  AVCaptureSession        │
+│  currentPosition    │  Task  │  sessionQueue             │
+│                     │@MainActor│  dataOutputQueue         │
+└─────────────────────┘        └──────────┬───────────────┘
+                                          │
+                                          │ sample buffers
+                                          ▼
+                               ┌──────────────────────────┐
+                               │    RecordingEngine       │
+                               │  (@unchecked Sendable)   │
+                               │                          │
+                               │  AVAssetWriter           │
+                               │  Mutex<Bool> isRecording │
+                               │  Mutex<Bool> isMuted     │
+                               └──────────────────────────┘
+```
+
+**Why GCD, not actors:** `AVCaptureSession.startRunning()` blocks the calling thread. Blocking on an actor's cooperative executor is illegal — it would deadlock the cooperative thread pool. The serial GCD queue must stay.
+
+**Why `@unchecked Sendable`:** The compiler cannot verify that all mutable state is accessed exclusively on `sessionQueue`. The developer documents this invariant as a comment. Any violation will be caught by Thread Sanitiser.
+
+### 9.2 Segment Rotation
+
+Sessions are divided into 5-minute MP4 segments for crash resilience (at most 5 minutes of footage lost on unexpected termination). Rotation uses `Mutex` to atomically swap the active `RecordingEngine`:
+
+```
+Time: 0:00                    5:00                    10:00
+       │── RecordingEngine A ──│── RecordingEngine B ──│── RecordingEngine A ──▶
+                               ▲
+                               │ Mutex-protected atomic swap
+                               │ Engine A finalises, Engine B starts
+```
+
+Each segment is finalised with its moov atom written, making it immediately playable even if the app crashes before the next segment starts.
+
+### 9.3 Codec Selection
+
+- **Primary:** HEVC (H.265) — better compression, ~250 MB/hour at 1080p/30fps
+- **Fallback:** H.264 — detected at startup if HEVC hardware encoder is unavailable
+- **Thermal throttle:** 720p/24fps when thermal state reaches `.serious`
+
+### 9.4 HUD Overlay
+
+The HUD renderer burns timestamp, speed, and recording indicator into each video frame on the `dataOutputQueue`. Speed text crosses the `@MainActor` → `dataOutputQueue` boundary via `Mutex<String>`, written by the ViewModel after each `SpeedService` update and read by the renderer on each frame.
+
+---
+
+## 10. Background Execution
+
+BlackBox continues recording when the app is backgrounded or the screen is locked.
+
+| Mechanism | Purpose |
+|-----------|---------|
+| Audio background mode | Keeps the app alive via `AVAudioSession` with `.playAndRecord` |
+| Location background mode | Enables continuous GPS updates |
+| Background task assertion | Additional protection against suspension |
+
+**Phone call handling:** On interruption notification, mute audio (continue video). On call end, restore audio. State changes dispatched to `@MainActor`.
+
+**Crash recovery:** On launch, check the database for sessions with `status = "active"` or `"paused"`. Mark them as `"completed"` with data up to the last finalised segment.
+
+---
+
+## 11. Permissions
+
+| Permission | Usage Description | Background Mode |
+|------------|------------------|----------------|
+| Camera | "BlackBox needs the camera to record video of your journeys." | — |
+| Microphone | "BlackBox records audio with your video. You can mute it anytime." | — |
+| Location (Always + When In Use) | "BlackBox tracks your location to measure speed and distance while recording." | Location updates |
+| Photo Library (Additions) | "BlackBox saves video clips to your photo library when you export." | — |
+| — | — | Audio, AirPlay, and Picture in Picture |
+
+---
+
+## 12. Project Structure
+
+```
+BlackBox/
+  App/
+    BlackBoxApp.swift                  ← Entry point, .task-based init
+    DependencyContainer.swift          ← Service creation, ViewModel factories
+  Models/
+    Session.swift                      ← GRDB record
+    LocationPoint.swift                ← GRDB record
+    VideoChunk.swift                   ← GRDB record
+    EditedClip.swift                   ← GRDB record
+    Loadable.swift                     ← Generic async state enum
+  Protocols/
+    CameraServiceProtocol.swift
+    LocationServiceProtocol.swift
+    SpeedServiceProtocol.swift
+    DatabaseManagerProtocol.swift
+    StorageServiceProtocol.swift
+    ThermalMonitorProtocol.swift
+  Services/
+    CaptureEngine.swift                ← @unchecked Sendable, AVCaptureSession
+    CameraService.swift                ← @MainActor @Observable, UI-facing
+    RecordingEngine.swift              ← @unchecked Sendable, AVAssetWriter
+    LocationService.swift              ← @MainActor @Observable, CLLocationManager
+    SpeedService.swift                 ← @MainActor @Observable, speed conversion
+    DatabaseManager.swift              ← Sendable, async GRDB wrapper
+    StorageService.swift               ← File system, auto-cleanup
+    VideoCompositionBuilder.swift      ← Static, builds AVMutableComposition
+    VideoEditorService.swift           ← Trim/merge operations
+    ShareService.swift                 ← UIActivityViewController
+    ThermalMonitor.swift               ← @MainActor @Observable, notification observer
+  Features/
+    Home/
+      HomeView.swift
+      HomeViewModel.swift
+    Recording/
+      ActiveSessionView.swift
+      ActiveSessionViewModel.swift
+      RecordingCoordinator.swift
+      CameraPreviewRepresentable.swift
+    SessionSummary/
+      SessionSummaryView.swift
+      SessionSummaryViewModel.swift
+    History/
+      SessionHistoryView.swift
+      SessionHistoryViewModel.swift
+      SessionDetailView.swift
+      HistoryCoordinator.swift
+    Player/
+      VideoPlayerView.swift
+      VideoPlayerViewModel.swift
+      VideoPlayerRepresentable.swift
+      TrimView.swift
+      TrimViewModel.swift
+      EditingCoordinator.swift
+    Clips/
+      SavedClipsView.swift
+      SavedClipsViewModel.swift
+    Settings/
+      SettingsView.swift
+  UI/
+    MainTabView.swift
+    Theme.swift
+    CardStyle.swift
+```
+
+---
+
+## 13. Testing Strategy
+
+| What | How | Where |
+|------|-----|-------|
+| ViewModel logic | Unit tests with mock protocols | XCTest, `@MainActor` on test class |
+| Database operations | Unit tests with in-memory GRDB | XCTest |
+| Navigation | Verify coordinator path mutations | Unit tests |
+| Concurrency safety | Thread Sanitiser during 30+ minute recording | Debug builds on device |
+| Memory leaks | Instruments (Allocations, Leaks) | 30-minute session |
+| Thermal resilience | 60-minute recording in direct sunlight | Real device, Accra afternoon |
+| Battery efficiency | Instruments (Energy Log), target ≤ 15%/hour | Real device |
+| End-to-end | Full flow: record → summary → playback → trim → share | TestFlight on device |
+
+**Protocol-based testing:** Every service has a protocol. Tests inject mock implementations that return controlled data, eliminating the need for a real camera, GPS, or database.
+
+---
+
+## 14. Non-Functional Targets
+
+| Metric | Target |
+|--------|--------|
+| Record-ready latency | < 3 seconds from tap |
+| GPS lock | < 10 seconds (open sky) |
+| Battery per hour | ≤ 15% (4,000 mAh, 50% brightness) |
+| Storage at 1080p HEVC | ≤ 250 MB/hour |
+| Trim (no re-encode) | < 5 seconds |
+| Merge | < 10 seconds per minute of footage |
+| Session completion rate | ≥ 90% |
+| Crash-free rate | ≥ 99.5% |
+| SSIM quality | ≥ 0.97 |
+| Thermal stability | ≥ 60 minutes in direct sunlight |
+| Data-race freedom | Zero Thread Sanitiser warnings |
+| Footage loss on crash | ≤ 30 seconds (5-minute segments) |
+
+---
+
+## 15. Key Architectural Decisions
+
+| # | Decision | Rationale |
+|---|----------|-----------|
+| 1 | MVVM-C over TCA/VIPER | Low boilerplate for solo developer; excellent SwiftUI fit; coordinators handle 3 distinct flows |
+| 2 | Two-layer video pipeline | AVFoundation requires blocking GCD queues; SwiftUI requires `@MainActor`. Splitting into Engine + Service satisfies both. |
+| 3 | `@unchecked Sendable` for engines | Actor executors cannot handle blocking `startRunning()`. GCD queue with documented invariant is the only safe option. |
+| 4 | `Mutex` over actors for cross-thread flags | `isRecording` and `isMuted` are read on the sample buffer callback (nanosecond-critical path). `Mutex` is synchronous; actor `await` is not. |
+| 5 | `Task.detached` for database I/O | GRDB operations are synchronous and blocking. `Task.detached` ensures they run off `@MainActor`. Only `dbQueue` (Sendable) is captured. |
+| 6 | 5-minute video segments | Limits data loss on crash to 5 minutes. Moov atom written per segment makes each chunk independently playable. |
+| 7 | `Loadable<T>` over boolean flags | Prevents impossible state combinations. Every async data load follows the same `.idle → .loading → .loaded/.failed` pattern. |
+| 8 | Protocol-based DI | Every service has a protocol. ViewModels accept protocols, not concrete types. Enables unit testing without real hardware. |
+| 9 | `nonisolated` delegates with `@MainActor` bridging | `CLLocationManagerDelegate` callbacks arrive on arbitrary threads. `nonisolated` + `Task { @MainActor in }` is the correct Swift concurrency bridge. |
+| 10 | `DependencyContainer` as `@MainActor` (not `@Observable`) | It is a factory, not a view model. It holds services but publishes no state. `@Observable` would add unnecessary overhead. |
+| 11 | GRDB.swift over SwiftData | SQLite gives full control over schema, queries, and migration. SwiftData's CloudKit constraints (no unique attributes, all optionals) are too restrictive. |
+| 12 | Dark mode default | Dashcam use in vehicles benefits from reduced glare. Light mode available as a toggle. |

@@ -1,0 +1,19 @@
+import Foundation
+
+protocol DatabaseManagerProtocol: Sendable {
+    func saveSession(_ session: Session) async throws
+    func fetchSession(id: String) async throws -> Session?
+    func fetchAllSessions() async throws -> [Session]
+    func deleteSession(id: String) async throws
+    func fetchMostRecentSession() async throws -> Session?
+
+    func saveLocationPoint(_ point: LocationPoint) async throws
+    func fetchLocationPoints(sessionId: String) async throws -> [LocationPoint]
+
+    func saveVideoChunk(_ chunk: VideoChunk) async throws
+    func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]
+
+    func saveEditedClip(_ clip: EditedClip) async throws
+    func fetchAllClips() async throws -> [EditedClip]
+    func deleteClip(id: String) async throws
+}
