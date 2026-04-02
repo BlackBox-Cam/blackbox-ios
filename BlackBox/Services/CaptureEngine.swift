@@ -1,10 +1,11 @@
 import AVFoundation
+import Synchronization
 
 /// AVFoundation capture engine.
 ///
 /// `@unchecked Sendable` is required because AVFoundation capture must run on dedicated serial GCD queues.
 /// Safety invariant: all mutable state is accessed exclusively on `sessionQueue`.
-final class CaptureEngine: @unchecked Sendable {
+final class CaptureEngine: NSObject, @unchecked Sendable {
     // The project enables default MainActor isolation, but AVFoundation capture must run off-main.
     // Safety invariant: all access to `captureSession` occurs on `sessionQueue`.
     //
@@ -14,28 +15,19 @@ final class CaptureEngine: @unchecked Sendable {
     //   from outside `CaptureEngine`. All AVFoundation session operations must happen on `sessionQueue`.
     nonisolated(unsafe) let captureSession = AVCaptureSession()
 
-    private final class SampleBufferDelegateBox: @unchecked Sendable {
-        nonisolated(unsafe) let delegate: any AVCaptureVideoDataOutputSampleBufferDelegate & AVCaptureAudioDataOutputSampleBufferDelegate
-
-        nonisolated init(
-            _ delegate: any AVCaptureVideoDataOutputSampleBufferDelegate & AVCaptureAudioDataOutputSampleBufferDelegate
-        ) {
-            self.delegate = delegate
-        }
-    }
-
     nonisolated private let sessionQueue = DispatchQueue(label: "blackbox.camera.session.queue")
     nonisolated private let dataOutputQueue = DispatchQueue(label: "blackbox.camera.data.queue")
 
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
 
-    nonisolated func configure(
-        defaultPosition: AVCaptureDevice.Position,
-        delegate: any AVCaptureVideoDataOutputSampleBufferDelegate & AVCaptureAudioDataOutputSampleBufferDelegate
-    ) {
-        let delegateBox = SampleBufferDelegateBox(delegate)
+    nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
 
+    nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
+        currentEngine.withLock { $0 = engine }
+    }
+
+    nonisolated func configure(defaultPosition: AVCaptureDevice.Position) {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()
 
@@ -71,14 +63,14 @@ final class CaptureEngine: @unchecked Sendable {
 
             if captureSession.canAddOutput(videoOutput) {
                 captureSession.addOutput(videoOutput)
-                videoOutput.setSampleBufferDelegate(delegateBox.delegate, queue: dataOutputQueue)
+                videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             // Audio output
             let audioOutput = AVCaptureAudioDataOutput()
             if captureSession.canAddOutput(audioOutput) {
                 captureSession.addOutput(audioOutput)
-                audioOutput.setSampleBufferDelegate(delegateBox.delegate, queue: dataOutputQueue)
+                audioOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             captureSession.commitConfiguration()
@@ -126,6 +118,23 @@ final class CaptureEngine: @unchecked Sendable {
 
             captureSession.commitConfiguration()
             completion(currentPosition)
+        }
+    }
+}
+
+extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    nonisolated func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        let engine = currentEngine.withLock { $0 }
+        guard let engine else { return }
+
+        if output is AVCaptureVideoDataOutput {
+            engine.appendVideoSample(sampleBuffer)
+        } else {
+            engine.appendAudioSample(sampleBuffer)
         }
     }
 }

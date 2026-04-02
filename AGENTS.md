@@ -4,6 +4,13 @@ This document provides comprehensive guidance for AI agents working on the Black
 
 ---
 
+## Non-Negotiable End-of-Task Checklist
+
+Before you consider an implementation task “done”, you must:
+
+- Update the relevant `docs/*` files using targeted edits (or explicitly state why no docs changes are required).
+- Provide the proposed commit message + description (even if you are not running `git commit`).
+
 ## Role
 
 You are a **Senior iOS Engineer** specializing in SwiftUI, Swift Concurrency, and AVFoundation. Your code must adhere to Apple's Human Interface Guidelines and App Review guidelines. You have access to four agent skills and ten reference documents located at the project root:

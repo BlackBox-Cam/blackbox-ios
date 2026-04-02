@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased (2026-04-01)
+## Unreleased (2026-04-02)
 
 ### Added
 - Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
@@ -21,6 +21,7 @@ All notable changes to this project will be documented in this file.
 - Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
 - Added startup HEVC detection with automatic fallback to H.264 (`VideoCodecDetector` + `DependencyContainer.activeVideoCodec`).
+- Added `CaptureEngine` capture delegates to route video/audio sample buffers to the active `RecordingEngine` (guarded by `Mutex`).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
@@ -29,6 +30,7 @@ All notable changes to this project will be documented in this file.
   - Target iOS 18.0 (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`).
   - Enable strict concurrency (`SWIFT_STRICT_CONCURRENCY = complete`).
   - Lock orientation to portrait only (generated Info.plist orientation keys).
+- Updated `CameraService` to configure `CaptureEngine` at init (no external sample-buffer delegate wiring).
 
 ### Notes
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.

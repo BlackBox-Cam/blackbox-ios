@@ -35,8 +35,9 @@ These choices are locked in for M2 so the implementation and docs stay consisten
 ```swift
 // Services/CaptureEngine.swift
 import AVFoundation
+import Synchronization
 
-final class CaptureEngine: @unchecked Sendable {
+final class CaptureEngine: NSObject, @unchecked Sendable {
     // Safety invariant: all mutable state accessed exclusively on sessionQueue.
     
     let captureSession = AVCaptureSession()
@@ -45,11 +46,13 @@ final class CaptureEngine: @unchecked Sendable {
     private var currentPosition: AVCaptureDevice.Position = .back
     private var videoInput: AVCaptureDeviceInput?
 
-    func configure(
-        defaultPosition: AVCaptureDevice.Position,
-        delegate: AVCaptureVideoDataOutputSampleBufferDelegate
-                 & AVCaptureAudioDataOutputSampleBufferDelegate
-    ) {
+    private let currentEngine = Mutex<RecordingEngine?>(nil)
+
+    func setRecordingEngine(_ engine: RecordingEngine?) {
+        currentEngine.withLock { $0 = engine }
+    }
+
+    func configure(defaultPosition: AVCaptureDevice.Position) {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()
             captureSession.sessionPreset = .high
@@ -66,13 +69,13 @@ final class CaptureEngine: @unchecked Sendable {
             let videoOutput = AVCaptureVideoDataOutput()
             if captureSession.canAddOutput(videoOutput) {
                 captureSession.addOutput(videoOutput)
-                videoOutput.setSampleBufferDelegate(delegate, queue: dataOutputQueue)
+                videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             let audioOutput = AVCaptureAudioDataOutput()
             if captureSession.canAddOutput(audioOutput) {
                 captureSession.addOutput(audioOutput)
-                audioOutput.setSampleBufferDelegate(delegate, queue: dataOutputQueue)
+                audioOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             captureSession.commitConfiguration()
@@ -115,6 +118,23 @@ final class CaptureEngine: @unchecked Sendable {
             }
             captureSession.commitConfiguration()
             completion(newPosition)
+        }
+    }
+}
+
+extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        let engine = currentEngine.withLock { $0 }
+        guard let engine else { return }
+
+        if output is AVCaptureVideoDataOutput {
+            engine.appendVideoSample(sampleBuffer)
+        } else {
+            engine.appendAudioSample(sampleBuffer)
         }
     }
 }

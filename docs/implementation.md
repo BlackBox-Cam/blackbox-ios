@@ -52,8 +52,8 @@ M2 defaults/decisions:
 - Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
 
 M2 progress:
-- `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)
-- `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state and delegating to CaptureEngine)
+- `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)
+- `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state; configures `CaptureEngine` at init and delegates start/stop/toggle)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)

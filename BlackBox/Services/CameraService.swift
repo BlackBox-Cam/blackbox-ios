@@ -35,15 +35,8 @@ final class CameraService: CameraServiceProtocol {
         self.currentPosition = UserDefaults.standard.object(forKey: Defaults.defaultCameraPositionKey) == nil
             ? defaultPosition
             : Defaults.loadDefaultCameraPosition()
-    }
-
-    func configure(
-        defaultPosition: AVCaptureDevice.Position,
-        delegate: any AVCaptureVideoDataOutputSampleBufferDelegate & AVCaptureAudioDataOutputSampleBufferDelegate
-    ) {
-        currentPosition = defaultPosition
-        Defaults.saveDefaultCameraPosition(defaultPosition)
-        engine.configure(defaultPosition: defaultPosition, delegate: delegate)
+        Defaults.saveDefaultCameraPosition(currentPosition)
+        engine.configure(defaultPosition: currentPosition)
     }
 
     func start() {
