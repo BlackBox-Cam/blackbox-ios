@@ -4,19 +4,25 @@ import Foundation
 final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
+    let activeVideoCodec: VideoCodec
 
     init(
         database: DatabaseManagerProtocol,
-        cameraService: CameraService
+        cameraService: CameraService,
+        activeVideoCodec: VideoCodec
     ) {
         self.database = database
         self.cameraService = cameraService
+        self.activeVideoCodec = activeVideoCodec
     }
 
     convenience init() throws {
+        let activeCodec = VideoCodecDetector.preferredCodecForRecording()
+        UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
         try self.init(
             database: DatabaseManager(),
-            cameraService: CameraService()
+            cameraService: CameraService(),
+            activeVideoCodec: activeCodec
         )
     }
 

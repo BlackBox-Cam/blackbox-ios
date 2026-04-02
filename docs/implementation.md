@@ -49,11 +49,13 @@ M2 defaults/decisions:
 - Chunk rotation: 5 minutes default + shorter dev override.
 - HUD overlay: burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
+- Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
 
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state and delegating to CaptureEngine)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
+- `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
 - `BlackBox/Features/Recording/ActiveSessionViewModel.swift` (recording screen state + lifecycle `.task` entrypoint)
 - `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD + controls)
