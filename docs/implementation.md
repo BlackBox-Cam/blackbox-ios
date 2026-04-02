@@ -44,3 +44,7 @@ Camera capture + recording pipeline will be implemented under:
 - `BlackBox/Services/` (CaptureEngine, CameraService, RecordingEngine)
 - `BlackBox/Features/Recording/` (ActiveSessionViewModel, CameraPreviewRepresentable)
 
+M2 defaults/decisions:
+- Default capture: 1080p/30 (HEVC primary, H.264 fallback).
+- Chunk rotation: 5 minutes default + shorter dev override.
+- HUD overlay: burned into recorded video; speed placeholder `0` until M3.
