@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - Added service protocols: `CameraServiceProtocol`, `LocationServiceProtocol`, `SpeedServiceProtocol`, `StorageServiceProtocol`, `ThermalMonitorProtocol`.
 - Scaffolded navigation: `RecordingCoordinator` + `HistoryCoordinator`, destination enums, `MainTabView`, and placeholder screens.
 - Added Info.plist permission strings (camera, microphone, location, photo library) and background modes (audio, location).
+- Updated `BlackBoxApp` to use `.task`-based startup with error handling and launch-time container initialization.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

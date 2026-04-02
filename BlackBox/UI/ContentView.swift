@@ -9,13 +9,16 @@ import SwiftUI
 
 struct ContentView: View {
     var body: some View {
-        VStack {
-            Image(systemName: "globe")
-                .imageScale(.large)
-                .foregroundStyle(.tint)
-            Text("Hello, world!")
+        if let container = try? DependencyContainer() {
+            MainTabView(container: container)
+                .preferredColorScheme(.dark)
+        } else {
+            ContentUnavailableView(
+                "Unable to Start",
+                systemImage: "exclamationmark.triangle",
+                description: Text("Preview-only container failed to initialize.")
+            )
         }
-        .padding()
     }
 }
 
