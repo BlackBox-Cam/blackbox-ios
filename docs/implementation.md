@@ -48,3 +48,6 @@ M2 defaults/decisions:
 - Default capture: 1080p/30 (HEVC primary, H.264 fallback).
 - Chunk rotation: 5 minutes default + shorter dev override.
 - HUD overlay: burned into recorded video; speed placeholder `0` until M3.
+
+M2 progress:
+- `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture session engine; strict-concurrency-safe queue isolation)

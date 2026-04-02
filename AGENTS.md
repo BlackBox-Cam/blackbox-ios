@@ -93,6 +93,10 @@ DO:
    ```
 6. Write a commit message and an appropriate commit description describing the changes that were made.
 
+**Hard requirement (don’t forget):** At the end of *every* implementation task, explicitly confirm:
+- Which `docs/*` files were updated (or state “no docs changes required” with a reason), and
+- The proposed commit message + description (even if you are not running `git commit`).
+
 ---
 
 ## 1. Project Overview

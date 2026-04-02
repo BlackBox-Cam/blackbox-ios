@@ -15,6 +15,7 @@ All notable changes to this project will be documented in this file.
 - Updated `BlackBoxApp` to use `.task`-based startup with error handling and launch-time container initialization.
 - Added `docs/implementation.md` as a codebase index for ongoing work.
 - Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
+- Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
