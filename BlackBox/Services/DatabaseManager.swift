@@ -20,8 +20,8 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
             create: true
         )
 
-        let dbPath = appSupport.appending(path: "blackbox.sqlite")
-        dbQueue = try DatabaseQueue(path: dbPath.path())
+        let dbURL = appSupport.appending(path: "blackbox.sqlite")
+        dbQueue = try DatabaseQueue(path: dbURL.path(percentEncoded: false))
 
         if try !tablesExist() {
             try createTables()
