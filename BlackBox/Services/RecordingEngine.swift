@@ -129,7 +129,19 @@ final class RecordingEngine: @unchecked Sendable {
     }
 
     nonisolated func stopWriting() async -> URL? {
-        guard _isRecording.withLock({ $0 }) else { return nil }
+        await withCheckedContinuation { continuation in
+            stopWriting { url in
+                continuation.resume(returning: url)
+            }
+        }
+    }
+
+    nonisolated func stopWriting(completion: @escaping @Sendable (URL?) -> Void) {
+        guard _isRecording.withLock({ $0 }) else {
+            completion(nil)
+            return
+        }
+
         _isRecording.withLock { $0 = false }
 
         let writer = assetWriter
@@ -146,16 +158,17 @@ final class RecordingEngine: @unchecked Sendable {
         videoInput?.markAsFinished()
         audioInput?.markAsFinished()
 
-        guard let writer else { return outputURL }
-        let writerBox = AssetWriterBox(writer)
+        guard let writer else {
+            completion(outputURL)
+            return
+        }
 
-        return await withCheckedContinuation { continuation in
-            writerBox.writer.finishWriting {
-                if writerBox.writer.status == .completed {
-                    continuation.resume(returning: outputURL)
-                } else {
-                    continuation.resume(returning: nil)
-                }
+        let writerBox = AssetWriterBox(writer)
+        writerBox.writer.finishWriting {
+            if writerBox.writer.status == .completed {
+                completion(outputURL)
+            } else {
+                completion(nil)
             }
         }
     }

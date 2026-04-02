@@ -403,6 +403,8 @@ See Task 2.6 code in the Architecture Review document. Key points:
 - `setMuted(_:)` method using Mutex
 - `stopWriting() async -> URL?` for clean finalisation
 
+For Task 2.9 validation, the app can create a DEBUG-only test recording that auto-stops after 60 seconds and saves to `Application Support/Recordings/` so you can inspect file size and playback quality.
+
 Wire the delegate in `CaptureEngine` to route samples through a `Mutex<RecordingEngine?>`:
 
 ```swift

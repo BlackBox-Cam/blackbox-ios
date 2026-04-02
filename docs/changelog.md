@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
 - Added startup HEVC detection with automatic fallback to H.264 (`VideoCodecDetector` + `DependencyContainer.activeVideoCodec`).
 - Added `CaptureEngine` capture delegates to route video/audio sample buffers to the active `RecordingEngine` (guarded by `Mutex`).
+- Added DEBUG-only 60s auto-stop test recording output to `Application Support/Recordings/` (for HEVC size/quality validation).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

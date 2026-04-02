@@ -27,6 +27,59 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         currentEngine.withLock { $0 = engine }
     }
 
+    nonisolated func startRecording(
+        to outputURL: URL,
+        width: Int,
+        height: Int,
+        useHEVC: Bool,
+        isMuted: Bool,
+        completion: @escaping @Sendable (RecordingEngine?) -> Void
+    ) {
+        dataOutputQueue.async { [self] in
+            let engine = RecordingEngine()
+            engine.setMuted(isMuted)
+
+            do {
+                try engine.startWriting(to: outputURL, width: width, height: height, useHEVC: useHEVC)
+                currentEngine.withLock { $0 = engine }
+                completion(engine)
+            } catch {
+                completion(nil)
+            }
+        }
+    }
+
+    nonisolated func stopRecording(completion: @escaping @Sendable (URL?) -> Void) {
+        dataOutputQueue.async { [self] in
+            let engine = currentEngine.withLock { current in
+                let old = current
+                current = nil
+                return old
+            }
+
+            guard let engine else {
+                completion(nil)
+                return
+            }
+
+            engine.stopWriting { outputURL in
+                completion(outputURL)
+            }
+        }
+    }
+
+    nonisolated func currentVideoDimensions(completion: @escaping @Sendable (_ width: Int, _ height: Int) -> Void) {
+        sessionQueue.async { [self] in
+            guard let formatDescription = videoInput?.device.activeFormat.formatDescription else {
+                completion(1920, 1080)
+                return
+            }
+
+            let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
+            completion(Int(dimensions.width), Int(dimensions.height))
+        }
+    }
+
     nonisolated func configure(defaultPosition: AVCaptureDevice.Position) {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()

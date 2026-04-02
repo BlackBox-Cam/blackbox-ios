@@ -29,7 +29,7 @@ final class DependencyContainer {
     // Factory methods for ViewModels will be added as features are built:
     // func makeHomeViewModel() -> HomeViewModel { ... }
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
-        ActiveSessionViewModel(cameraService: cameraService)
+        ActiveSessionViewModel(cameraService: cameraService, activeVideoCodec: activeVideoCodec)
     }
     // func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel { ... }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }

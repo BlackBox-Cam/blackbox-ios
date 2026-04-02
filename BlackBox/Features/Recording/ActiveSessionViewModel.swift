@@ -1,6 +1,8 @@
 import AVFoundation
 import Foundation
 import Observation
+import OSLog
+import Synchronization
 
 @MainActor
 @Observable
@@ -17,11 +19,15 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
 
     let cameraService: CameraService
+    private let activeVideoCodec: VideoCodec
 
-    private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private let taskBag = TaskBag()
+    @ObservationIgnored private var recordingEngine: RecordingEngine?
+    private let logger = Logger(subsystem: "blackbox", category: "recording")
 
-    init(cameraService: CameraService) {
+    init(cameraService: CameraService, activeVideoCodec: VideoCodec = .hevc) {
         self.cameraService = cameraService
+        self.activeVideoCodec = activeVideoCodec
     }
 
     var formattedElapsedTime: String {
@@ -33,6 +39,7 @@ final class ActiveSessionViewModel {
     }
 
     func onAppear() async {
+        await startRecording()
         cameraService.start()
     }
 
@@ -42,14 +49,14 @@ final class ActiveSessionViewModel {
 
     func toggleMute() {
         isMuted.toggle()
-        // RecordingEngine hookup comes later in M2; for now this is UI state only.
+        recordingEngine?.setMuted(isMuted)
     }
 
     func togglePause() {
         switch sessionState {
         case .recording:
             sessionState = .paused
-            timerTask?.cancel()
+            taskBag.cancelTimerTask()
         case .paused:
             sessionState = .recording
             startTimerIfNeeded()
@@ -60,23 +67,157 @@ final class ActiveSessionViewModel {
     }
 
     func stopSession() async -> String? {
-        timerTask?.cancel()
+        taskBag.cancelTimerTask()
+        taskBag.cancelAutoStopTask()
+
         cameraService.stop()
+
+        let outputURL = await stopRecording()
+        if let outputURL {
+            logRecordingOutput(url: outputURL, durationSeconds: max(elapsedSeconds, 1))
+        }
+
+        recordingEngine = nil
+        sessionState = .idle
         return "placeholder-session-id"
     }
 
+    private func startRecording() async {
+        guard sessionState == .idle else { return }
+
+        let dimensions = await captureVideoDimensions()
+        let outputURL = makeRecordingOutputURL()
+        let engine = await startRecordingEngine(
+            outputURL: outputURL,
+            width: dimensions.width,
+            height: dimensions.height
+        )
+
+        guard let engine else {
+            logger.error("Failed to start writing.")
+            return
+        }
+
+        recordingEngine = engine
+
+        sessionState = .recording
+        startTimerIfNeeded()
+
+#if DEBUG
+        taskBag.setAutoStopTask(Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, !Task.isCancelled else { return }
+            _ = await self.stopSession()
+        })
+#endif
+    }
+
+    private func startRecordingEngine(outputURL: URL, width: Int, height: Int) async -> RecordingEngine? {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.startRecording(
+                to: outputURL,
+                width: width,
+                height: height,
+                useHEVC: activeVideoCodec == .hevc,
+                isMuted: isMuted
+            ) { engine in
+                continuation.resume(returning: engine)
+            }
+        }
+    }
+
+    private func stopRecording() async -> URL? {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.stopRecording { outputURL in
+                continuation.resume(returning: outputURL)
+            }
+        }
+    }
+
+    private func captureVideoDimensions() async -> (width: Int, height: Int) {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.currentVideoDimensions { width, height in
+                continuation.resume(returning: (width, height))
+            }
+        }
+    }
+
+    private func makeRecordingOutputURL() -> URL {
+        let directory = URL.applicationSupportDirectory
+            .appending(path: "Recordings", directoryHint: .isDirectory)
+
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+
+        let timestamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacing(":", with: "-")
+        return directory.appending(path: "test-\(timestamp).mp4", directoryHint: .notDirectory)
+    }
+
+    private func logRecordingOutput(url: URL, durationSeconds: Int) {
+        let fileSizeBytes = (try? FileManager.default
+            .attributesOfItem(atPath: url.path)[.size] as? NSNumber)?
+            .int64Value
+
+        if let fileSizeBytes {
+            let megabytes = Double(fileSizeBytes) / 1_048_576.0
+            let mbPerMinute = megabytes / (Double(durationSeconds) / 60.0)
+            let megabytesString = megabytes.formatted(.number.precision(.fractionLength(2)))
+            let mbPerMinuteString = mbPerMinute.formatted(.number.precision(.fractionLength(2)))
+            logger.info("Recording saved: \(url.path, privacy: .public) — \(megabytesString, privacy: .public) MB (\(mbPerMinuteString, privacy: .public) MB/min)")
+        } else {
+            logger.info("Recording saved: \(url.path, privacy: .public) — (size unavailable)")
+        }
+    }
+
     private func startTimerIfNeeded() {
-        timerTask?.cancel()
-        timerTask = Task { [weak self] in
+        taskBag.setTimerTask(Task { [weak self] in
             while let self, !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(1))
                 guard !Task.isCancelled else { break }
                 self.elapsedSeconds += 1
             }
-        }
+        })
     }
 
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
+    }
+}
+
+private final class TaskBag {
+    private let timerTask = Mutex<Task<Void, Never>?>(nil)
+    private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
+
+    nonisolated func setTimerTask(_ task: Task<Void, Never>) {
+        timerTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelTimerTask() {
+        timerTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated func setAutoStopTask(_ task: Task<Void, Never>) {
+        autoStopTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelAutoStopTask() {
+        autoStopTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated deinit {
+        cancelTimerTask()
+        cancelAutoStopTask()
     }
 }
