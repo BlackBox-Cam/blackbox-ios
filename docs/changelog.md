@@ -30,3 +30,4 @@ All notable changes to this project will be documented in this file.
 ### Notes
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
 - M2 recording defaults documented: foreground recording + prevent auto-lock; 1080p/30 default; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
+- Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).
