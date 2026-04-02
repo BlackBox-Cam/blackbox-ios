@@ -17,6 +17,13 @@
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		989E23B22F7DECDF00A39FA1 /* Exceptions for "BlackBox" folder in "BlackBox" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 98C9E3962F7D7EBC008147E4 /* BlackBox */;
+		};
 		98C9E70D2F7DD5E1008147E4 /* Exceptions for "skills" folder in "BlackBox" target */ = {
 			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
 			membershipExceptions = (
@@ -96,6 +103,9 @@
 		};
 		98C9E3992F7D7EBD008147E4 /* BlackBox */ = {
 			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				989E23B22F7DECDF00A39FA1 /* Exceptions for "BlackBox" folder in "BlackBox" target */,
+			);
 			path = BlackBox;
 			sourceTree = "<group>";
 		};
@@ -364,8 +374,15 @@
 				DEVELOPMENT_TEAM = 46ZCWG7KFN;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BlackBox/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "BlackBox needs the camera to record video of your journeys.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "BlackBox tracks your location to measure speed and distance while recording.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BlackBox tracks your location to measure speed and distance while recording.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BlackBox records audio with your video. You can mute it anytime.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BlackBox saves video clips to your photo library when you export.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "audio location";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
@@ -397,8 +414,15 @@
 				DEVELOPMENT_TEAM = 46ZCWG7KFN;
 				ENABLE_PREVIEWS = YES;
 				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = BlackBox/Info.plist;
+				INFOPLIST_KEY_NSCameraUsageDescription = "BlackBox needs the camera to record video of your journeys.";
+				INFOPLIST_KEY_NSLocationAlwaysAndWhenInUseUsageDescription = "BlackBox tracks your location to measure speed and distance while recording.";
+				INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = "BlackBox tracks your location to measure speed and distance while recording.";
+				INFOPLIST_KEY_NSMicrophoneUsageDescription = "BlackBox records audio with your video. You can mute it anytime.";
+				INFOPLIST_KEY_NSPhotoLibraryAddUsageDescription = "BlackBox saves video clips to your photo library when you export.";
 				INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES;
 				INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents = YES;
+				INFOPLIST_KEY_UIBackgroundModes = "audio location";
 				INFOPLIST_KEY_UILaunchScreen_Generation = YES;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad = UIInterfaceOrientationPortrait;
 				INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;
