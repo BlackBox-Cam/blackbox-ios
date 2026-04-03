@@ -25,6 +25,7 @@ All notable changes to this project will be documented in this file.
 - Added DEBUG-only 60s auto-stop test recording output to `Documents/Recordings/` (temporary for easier extraction during HEVC size/quality validation).
 - Added microphone `AVCaptureDeviceInput` to `CaptureEngine` so recorded clips can include audio when not muted.
 - Updated `CaptureEngine.currentVideoDimensions` to report dimensions consistent with capture connection rotation so the writer can be configured with matching width/height.
+- Fix audio mute sync by writing silent audio buffers while muted (preserves timestamps/duration so playback stays aligned).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

@@ -53,6 +53,7 @@ M2 defaults/decisions:
 - Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only). Output saved under `Documents/Recordings/` (temporary for easier extraction).
 - Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC when not muted.
 - Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
+- Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.
 
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)

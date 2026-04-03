@@ -116,7 +116,6 @@ final class RecordingEngine: @unchecked Sendable {
 
     nonisolated func appendAudioSample(_ sampleBuffer: CMSampleBuffer) {
         guard _isRecording.withLock({ $0 }) else { return }
-        guard !_isMuted.withLock({ $0 }) else { return }
         guard let writer = assetWriter, let audioInput = audioWriterInput else { return }
 
         guard writer.status == .writing else {
@@ -125,7 +124,13 @@ final class RecordingEngine: @unchecked Sendable {
         }
 
         guard audioInput.isReadyForMoreMediaData else { return }
-        _ = audioInput.append(sampleBuffer)
+
+        if _isMuted.withLock({ $0 }) {
+            guard let silentBuffer = Self.makeSilentAudioSampleBuffer(like: sampleBuffer) else { return }
+            _ = audioInput.append(silentBuffer)
+        } else {
+            _ = audioInput.append(sampleBuffer)
+        }
     }
 
     nonisolated func stopWriting() async -> URL? {
@@ -171,5 +176,80 @@ final class RecordingEngine: @unchecked Sendable {
                 completion(nil)
             }
         }
+    }
+}
+
+extension RecordingEngine {
+    nonisolated static func makeSilentAudioSampleBuffer(like sampleBuffer: CMSampleBuffer) -> CMSampleBuffer? {
+        guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) else { return nil }
+        guard CMFormatDescriptionGetMediaType(formatDescription) == kCMMediaType_Audio else { return nil }
+
+        let numSamples = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard numSamples > 0 else { return nil }
+
+        var totalLength = CMSampleBufferGetTotalSampleSize(sampleBuffer)
+        if totalLength == 0, let dataBuffer = CMSampleBufferGetDataBuffer(sampleBuffer) {
+            totalLength = CMBlockBufferGetDataLength(dataBuffer)
+        }
+        guard totalLength > 0 else { return nil }
+
+        var sampleSizes = Array(repeating: 0, count: numSamples)
+        let sizesStatus = CMSampleBufferGetSampleSizeArray(
+            sampleBuffer,
+            entryCount: numSamples,
+            arrayToFill: &sampleSizes,
+            entriesNeededOut: nil
+        )
+        guard sizesStatus == noErr else { return nil }
+
+        var timingInfo = Array(repeating: CMSampleTimingInfo(), count: numSamples)
+        let timingStatus = CMSampleBufferGetSampleTimingInfoArray(
+            sampleBuffer,
+            entryCount: numSamples,
+            arrayToFill: &timingInfo,
+            entriesNeededOut: nil
+        )
+        guard timingStatus == noErr else { return nil }
+
+        var blockBuffer: CMBlockBuffer?
+        let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault,
+            memoryBlock: nil,
+            blockLength: totalLength,
+            blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil,
+            offsetToData: 0,
+            dataLength: totalLength,
+            flags: 0,
+            blockBufferOut: &blockBuffer
+        )
+        guard blockStatus == noErr, let blockBuffer else { return nil }
+
+        let fillStatus = CMBlockBufferFillDataBytes(
+            with: 0,
+            blockBuffer: blockBuffer,
+            offsetIntoDestination: 0,
+            dataLength: totalLength
+        )
+        guard fillStatus == noErr else { return nil }
+
+        var silentSampleBuffer: CMSampleBuffer?
+        let createStatus = timingInfo.withUnsafeBufferPointer { timingPtr in
+            sampleSizes.withUnsafeBufferPointer { sizesPtr in
+                CMSampleBufferCreateReady(
+                    allocator: kCFAllocatorDefault,
+                    dataBuffer: blockBuffer,
+                    formatDescription: formatDescription,
+                    sampleCount: numSamples,
+                    sampleTimingEntryCount: numSamples,
+                    sampleTimingArray: timingPtr.baseAddress,
+                    sampleSizeEntryCount: numSamples,
+                    sampleSizeArray: sizesPtr.baseAddress,
+                    sampleBufferOut: &silentSampleBuffer
+                )
+            }
+        }
+        guard createStatus == noErr else { return nil }
+        return silentSampleBuffer
     }
 }
