@@ -20,6 +20,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var audioInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
 
@@ -76,7 +78,23 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
-            completion(Int(dimensions.width), Int(dimensions.height))
+            let width = Int(dimensions.width)
+            let height = Int(dimensions.height)
+
+            guard let angle = videoConnection?.videoRotationAngle else {
+                completion(width, height)
+                return
+            }
+
+            let normalized = abs(angle).truncatingRemainder(dividingBy: 360)
+            let epsilon: CGFloat = 0.5
+            let shouldSwap = abs(normalized - 90) < epsilon || abs(normalized - 270) < epsilon
+
+            if shouldSwap {
+                completion(min(width, height), max(width, height))
+            } else {
+                completion(max(width, height), min(width, height))
+            }
         }
     }
 
@@ -107,6 +125,15 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             captureSession.addInput(input)
             videoInput = input
 
+            // Audio input (microphone)
+            if let microphone = AVCaptureDevice.default(for: .audio),
+               let micInput = try? AVCaptureDeviceInput(device: microphone),
+               captureSession.canAddInput(micInput)
+            {
+                captureSession.addInput(micInput)
+                audioInput = micInput
+            }
+
             // Video output
             let videoOutput = AVCaptureVideoDataOutput()
             videoOutput.alwaysDiscardsLateVideoFrames = true
@@ -117,6 +144,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if captureSession.canAddOutput(videoOutput) {
                 captureSession.addOutput(videoOutput)
                 videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
+                videoConnection = videoOutput.connection(with: .video)
             }
 
             // Audio output
@@ -171,6 +199,14 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
             captureSession.commitConfiguration()
             completion(currentPosition)
+        }
+    }
+
+    nonisolated func setVideoRotationAngle(_ angle: CGFloat) {
+        sessionQueue.async { [self] in
+            guard let connection = videoConnection else { return }
+            guard connection.isVideoRotationAngleSupported(angle) else { return }
+            connection.videoRotationAngle = angle
         }
     }
 }

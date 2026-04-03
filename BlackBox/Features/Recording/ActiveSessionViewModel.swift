@@ -3,6 +3,7 @@ import Foundation
 import Observation
 import OSLog
 import Synchronization
+import UIKit
 
 @MainActor
 @Observable
@@ -85,8 +86,10 @@ final class ActiveSessionViewModel {
     private func startRecording() async {
         guard sessionState == .idle else { return }
 
+        cameraService.engine.setVideoRotationAngle(currentCaptureVideoRotationAngle())
         let dimensions = await captureVideoDimensions()
         let outputURL = makeRecordingOutputURL()
+
         let engine = await startRecordingEngine(
             outputURL: outputURL,
             width: dimensions.width,
@@ -142,10 +145,28 @@ final class ActiveSessionViewModel {
         }
     }
 
-    private func makeRecordingOutputURL() -> URL {
-        let directory = URL.applicationSupportDirectory
-            .appending(path: "Recordings", directoryHint: .isDirectory)
+    private func currentCaptureVideoRotationAngle() -> CGFloat {
+        switch UIDevice.current.orientation {
+        case .portrait:
+            90
+        case .portraitUpsideDown:
+            270
+        case .landscapeLeft:
+            180
+        case .landscapeRight:
+            0
+        default:
+            90
+        }
+    }
 
+    private func makeRecordingOutputURL() -> URL {
+         var directory = URL.applicationSupportDirectory
+             .appending(path: "Recordings", directoryHint: .isDirectory)
+#if DEBUG 
+         directory = URL.documentsDirectory
+            .appending(path: "Recordings", directoryHint: .isDirectory)
+#endif
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
         let timestamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
