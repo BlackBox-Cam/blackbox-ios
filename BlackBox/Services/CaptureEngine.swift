@@ -26,6 +26,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
+    nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
 
     nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
         currentEngine.withLock { $0 = engine }
@@ -219,6 +220,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 return
             }
 
+            isSwitchingCamera.withLock { $0 = true }
+
             captureSession.beginConfiguration()
             if let oldInput = videoInput {
                 captureSession.removeInput(oldInput)
@@ -230,14 +233,20 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 currentPosition = newPosition
             }
 
-            captureSession.commitConfiguration()
-
-            // Refresh the video connection (it may change after swapping inputs) and re-apply the desired rotation.
+            // Refresh the video connection (it may change after swapping inputs) and re-apply the desired rotation
+            // before committing configuration. This avoids a brief period of mis-rotated frames.
             videoConnection = videoOutput?.connection(with: .video)
             if let connection = videoConnection,
                connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
             {
                 connection.videoRotationAngle = desiredVideoRotationAngle
+            }
+
+            captureSession.commitConfiguration()
+
+            // Leave a short guard window to drop transient frames delivered during reconfiguration.
+            sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
+                isSwitchingCamera.withLock { $0 = false }
             }
             completion(currentPosition)
         }
@@ -259,6 +268,8 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         didOutput sampleBuffer: CMSampleBuffer,
         from connection: AVCaptureConnection
     ) {
+        guard !isSwitchingCamera.withLock({ $0 }) else { return }
+
         let engine = currentEngine.withLock { $0 }
         guard let engine else { return }
 
