@@ -29,6 +29,7 @@ All notable changes to this project will be documented in this file.
 - Added `RecordingQualityPreset` and wired bitrate behavior (avg < cap) with midpoint caps for High/Standard/Compact; Compact defaults to 720p/24 for PRD-size-oriented recording.
 - Updated `RecordingEngine` to enforce video bitrate caps (`kVTCompressionPropertyKey_DataRateLimits`), set expected source frame rate / keyframe interval, add DEBUG-only bitrate growth logging, and reduce AAC audio bitrate to 64 kbps.
 - Fixed Swift 6 concurrency warnings by marking `RecordingQualityPreset` computed properties as `nonisolated` (safe pure values used from capture queues).
+- Fixed a front camera recording orientation issue by refreshing the capture video connection after camera toggles and re-applying the current rotation angle.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

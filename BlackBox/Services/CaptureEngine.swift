@@ -21,7 +21,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
     nonisolated(unsafe) private var audioInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var videoOutput: AVCaptureVideoDataOutput?
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
+    nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
 
@@ -169,7 +171,13 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if captureSession.canAddOutput(videoOutput) {
                 captureSession.addOutput(videoOutput)
                 videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
+                self.videoOutput = videoOutput
                 videoConnection = videoOutput.connection(with: .video)
+                if let connection = videoConnection,
+                   connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
+                {
+                    connection.videoRotationAngle = desiredVideoRotationAngle
+                }
             }
 
             // Audio output
@@ -223,12 +231,21 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+
+            // Refresh the video connection (it may change after swapping inputs) and re-apply the desired rotation.
+            videoConnection = videoOutput?.connection(with: .video)
+            if let connection = videoConnection,
+               connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
+            {
+                connection.videoRotationAngle = desiredVideoRotationAngle
+            }
             completion(currentPosition)
         }
     }
 
     nonisolated func setVideoRotationAngle(_ angle: CGFloat) {
         sessionQueue.async { [self] in
+            desiredVideoRotationAngle = angle
             guard let connection = videoConnection else { return }
             guard connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
