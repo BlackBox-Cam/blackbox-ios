@@ -24,6 +24,8 @@ final class ActiveSessionViewModel {
 
     @ObservationIgnored private let taskBag = TaskBag()
     @ObservationIgnored private var recordingEngine: RecordingEngine?
+    @ObservationIgnored private var recordingBaseTimestamp: String?
+    @ObservationIgnored private var chunkIndex: Int = 0
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(cameraService: CameraService, activeVideoCodec: VideoCodec = .hevc) {
@@ -70,6 +72,7 @@ final class ActiveSessionViewModel {
     func stopSession() async -> String? {
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
+        taskBag.cancelChunkRotationTask()
 
         cameraService.stop()
 
@@ -79,6 +82,8 @@ final class ActiveSessionViewModel {
         }
 
         recordingEngine = nil
+        recordingBaseTimestamp = nil
+        chunkIndex = 0
         sessionState = .idle
         return "placeholder-session-id"
     }
@@ -86,9 +91,14 @@ final class ActiveSessionViewModel {
     private func startRecording() async {
         guard sessionState == .idle else { return }
 
+        chunkIndex = 0
+        recordingBaseTimestamp = Date.now
+            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacing(":", with: "-")
+
         cameraService.engine.setVideoRotationAngle(currentCaptureVideoRotationAngle())
         let dimensions = await captureVideoDimensions()
-        let outputURL = makeRecordingOutputURL()
+        let outputURL = makeChunkOutputURL(index: chunkIndex)
 
         let engine = await startRecordingEngine(
             outputURL: outputURL,
@@ -105,6 +115,7 @@ final class ActiveSessionViewModel {
 
         sessionState = .recording
         startTimerIfNeeded()
+        startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
 
 #if DEBUG
         taskBag.setAutoStopTask(Task { [weak self] in
@@ -138,6 +149,37 @@ final class ActiveSessionViewModel {
         }
     }
 
+    private func rotateChunk(width: Int, height: Int) async {
+        guard sessionState == .recording else { return }
+        guard let recordingBaseTimestamp else { return }
+
+        chunkIndex += 1
+        let nextURL = makeChunkOutputURL(baseTimestamp: recordingBaseTimestamp, index: chunkIndex)
+
+        await withCheckedContinuation { continuation in
+            cameraService.engine.rotateChunk(
+                to: nextURL,
+                width: width,
+                height: height,
+                useHEVC: activeVideoCodec == .hevc,
+                recordingPreset: cameraService.recordingPreset,
+                isMuted: isMuted,
+                didStartNewChunk: { [weak self] newEngine in
+                    Task { @MainActor in
+                        self?.recordingEngine = newEngine
+                        continuation.resume()
+                    }
+                },
+                didFinalizePreviousChunk: { [weak self] previousURL in
+                    guard let previousURL else { return }
+                    Task { @MainActor in
+                        self?.logger.info("Chunk finalized: \(previousURL.path, privacy: .public)")
+                    }
+                }
+            )
+        }
+    }
+
     private func captureVideoDimensions() async -> (width: Int, height: Int) {
         await withCheckedContinuation { continuation in
             cameraService.engine.currentVideoDimensions { width, height in
@@ -161,7 +203,14 @@ final class ActiveSessionViewModel {
         }
     }
 
-    private func makeRecordingOutputURL() -> URL {
+    private func makeChunkOutputURL(index: Int) -> URL {
+        let baseTimestamp = recordingBaseTimestamp ?? Date.now
+            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacing(":", with: "-")
+        return makeChunkOutputURL(baseTimestamp: baseTimestamp, index: index)
+    }
+
+    private func makeChunkOutputURL(baseTimestamp: String, index: Int) -> URL {
          var directory = URL.applicationSupportDirectory
              .appending(path: "Recordings", directoryHint: .isDirectory)
 #if DEBUG 
@@ -170,9 +219,7 @@ final class ActiveSessionViewModel {
 #endif
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
-        let timestamp = Date.now.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
-            .replacing(":", with: "-")
-        return directory.appending(path: "test-\(timestamp).mp4", directoryHint: .notDirectory)
+        return directory.appending(path: "chunk-\(baseTimestamp)-\(index).mp4", directoryHint: .notDirectory)
     }
 
     private func logRecordingOutput(url: URL, durationSeconds: Int) {
@@ -204,11 +251,30 @@ final class ActiveSessionViewModel {
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
     }
+
+    private func startChunkRotationIfNeeded(width: Int, height: Int) {
+        taskBag.setChunkRotationTask(Task { [weak self] in
+            let rotationInterval: Duration = {
+#if DEBUG
+                .seconds(20)
+#else
+                .seconds(5 * 60)
+#endif
+            }()
+
+            while let self, !Task.isCancelled {
+                try? await Task.sleep(for: rotationInterval)
+                guard !Task.isCancelled else { break }
+                await self.rotateChunk(width: width, height: height)
+            }
+        })
+    }
 }
 
 private final class TaskBag {
     private let timerTask = Mutex<Task<Void, Never>?>(nil)
     private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
+    private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -238,8 +304,23 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setChunkRotationTask(_ task: Task<Void, Never>) {
+        chunkRotationTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelChunkRotationTask() {
+        chunkRotationTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
+        cancelChunkRotationTask()
     }
 }

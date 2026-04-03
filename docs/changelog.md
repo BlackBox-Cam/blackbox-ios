@@ -31,6 +31,7 @@ All notable changes to this project will be documented in this file.
 - Fixed Swift 6 concurrency warnings by marking `RecordingQualityPreset` computed properties as `nonisolated` (safe pure values used from capture queues).
 - Fixed a front camera recording orientation issue by refreshing the capture video connection after camera toggles and re-applying the current rotation angle.
 - Avoid recording transient stretched/mis-rotated frames during camera toggles by briefly gating sample-buffer appends while the session reconfigures.
+- Added five-minute segmentation by rotating the active `RecordingEngine` into new chunk files; DEBUG builds rotate faster for easier validation.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

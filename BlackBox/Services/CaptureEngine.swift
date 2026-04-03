@@ -27,6 +27,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
+    nonisolated private let isRotatingChunk = Mutex<Bool>(false)
 
     nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
         currentEngine.withLock { $0 = engine }
@@ -80,6 +81,71 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
             engine.stopWriting { outputURL in
                 completion(outputURL)
+            }
+        }
+    }
+
+    nonisolated func rotateChunk(
+        to outputURL: URL,
+        width: Int,
+        height: Int,
+        useHEVC: Bool,
+        recordingPreset: RecordingQualityPreset,
+        isMuted: Bool,
+        didStartNewChunk: @escaping @Sendable (RecordingEngine?) -> Void,
+        didFinalizePreviousChunk: @escaping @Sendable (URL?) -> Void
+    ) {
+        dataOutputQueue.async { [self] in
+            let shouldProceed = isRotatingChunk.withLock { rotating in
+                if rotating { return false }
+                rotating = true
+                return true
+            }
+            guard shouldProceed else {
+                didStartNewChunk(nil)
+                didFinalizePreviousChunk(nil)
+                return
+            }
+
+            defer { isRotatingChunk.withLock { $0 = false } }
+
+            // Start the new engine first, then atomically swap so new frames go to the new chunk.
+            let newEngine = RecordingEngine()
+            newEngine.setMuted(isMuted)
+
+            do {
+                try newEngine.startWriting(
+                    to: outputURL,
+                    width: width,
+                    height: height,
+                    useHEVC: useHEVC,
+                    expectedFrameRate: recordingPreset.frameRate,
+                    averageVideoBitRate: recordingPreset.averageVideoBitRate,
+                    videoBitRateCap: recordingPreset.videoBitRateCap,
+                    maxKeyFrameInterval: recordingPreset.maxKeyFrameInterval,
+                    audioBitRate: recordingPreset.audioBitRate
+                )
+            } catch {
+                didStartNewChunk(nil)
+                didFinalizePreviousChunk(nil)
+                return
+            }
+
+            let oldEngine = currentEngine.withLock { current in
+                let old = current
+                current = newEngine
+                return old
+            }
+
+            didStartNewChunk(newEngine)
+
+            guard let oldEngine else {
+                didFinalizePreviousChunk(nil)
+                return
+            }
+
+            oldEngine.stopWriting { previousURL in
+                didFinalizePreviousChunk(previousURL)
             }
         }
     }
