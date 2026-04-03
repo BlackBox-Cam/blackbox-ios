@@ -34,6 +34,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         width: Int,
         height: Int,
         useHEVC: Bool,
+        recordingPreset: RecordingQualityPreset,
         isMuted: Bool,
         completion: @escaping @Sendable (RecordingEngine?) -> Void
     ) {
@@ -42,7 +43,17 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             engine.setMuted(isMuted)
 
             do {
-                try engine.startWriting(to: outputURL, width: width, height: height, useHEVC: useHEVC)
+                try engine.startWriting(
+                    to: outputURL,
+                    width: width,
+                    height: height,
+                    useHEVC: useHEVC,
+                    expectedFrameRate: recordingPreset.frameRate,
+                    averageVideoBitRate: recordingPreset.averageVideoBitRate,
+                    videoBitRateCap: recordingPreset.videoBitRateCap,
+                    maxKeyFrameInterval: recordingPreset.maxKeyFrameInterval,
+                    audioBitRate: recordingPreset.audioBitRate
+                )
                 currentEngine.withLock { $0 = engine }
                 completion(engine)
             } catch {
@@ -98,17 +109,15 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    nonisolated func configure(defaultPosition: AVCaptureDevice.Position) {
+    nonisolated func configure(defaultPosition: AVCaptureDevice.Position, preset: RecordingQualityPreset) {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()
 
-            // Default capture: 1080p/30 when available; fall back gracefully.
-            if captureSession.canSetSessionPreset(.hd1920x1080) {
-                captureSession.sessionPreset = .hd1920x1080
+            // Default capture: preset-driven; fall back gracefully.
+            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+                captureSession.sessionPreset = preset.captureSessionPreset
             } else if captureSession.canSetSessionPreset(.high) {
                 captureSession.sessionPreset = .high
-            } else if captureSession.canSetSessionPreset(.hd1280x720) {
-                captureSession.sessionPreset = .hd1280x720
             }
 
             currentPosition = defaultPosition
@@ -120,6 +129,22 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             else {
                 captureSession.commitConfiguration()
                 return
+            }
+
+            // Apply desired frame rate if supported.
+            do {
+                try camera.lockForConfiguration()
+                defer { camera.unlockForConfiguration() }
+
+                let desiredFPS = Double(preset.frameRate)
+                let ranges = camera.activeFormat.videoSupportedFrameRateRanges
+                if ranges.contains(where: { $0.minFrameRate <= desiredFPS && desiredFPS <= $0.maxFrameRate }) {
+                    let duration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
+                    camera.activeVideoMinFrameDuration = duration
+                    camera.activeVideoMaxFrameDuration = duration
+                }
+            } catch {
+                // If we can't set it, proceed with device defaults.
             }
 
             captureSession.addInput(input)

@@ -29,14 +29,20 @@ final class CameraService: CameraServiceProtocol {
     private(set) var currentPosition: AVCaptureDevice.Position
 
     let engine: CaptureEngine
+    let recordingPreset: RecordingQualityPreset
 
-    init(engine: CaptureEngine = CaptureEngine(), defaultPosition: AVCaptureDevice.Position = .back) {
+    init(
+        engine: CaptureEngine = CaptureEngine(),
+        defaultPosition: AVCaptureDevice.Position = .back,
+        recordingPreset: RecordingQualityPreset = .compact
+    ) {
         self.engine = engine
+        self.recordingPreset = recordingPreset
         self.currentPosition = UserDefaults.standard.object(forKey: Defaults.defaultCameraPositionKey) == nil
             ? defaultPosition
             : Defaults.loadDefaultCameraPosition()
         Defaults.saveDefaultCameraPosition(currentPosition)
-        engine.configure(defaultPosition: currentPosition)
+        engine.configure(defaultPosition: currentPosition, preset: recordingPreset)
     }
 
     func start() {

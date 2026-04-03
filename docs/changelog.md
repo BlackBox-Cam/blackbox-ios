@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased (2026-04-02)
+## Unreleased (2026-04-03)
 
 ### Added
 - Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
@@ -26,6 +26,9 @@ All notable changes to this project will be documented in this file.
 - Added microphone `AVCaptureDeviceInput` to `CaptureEngine` so recorded clips can include audio when not muted.
 - Updated `CaptureEngine.currentVideoDimensions` to report dimensions consistent with capture connection rotation so the writer can be configured with matching width/height.
 - Fix audio mute sync by writing silent audio buffers while muted (preserves timestamps/duration so playback stays aligned).
+- Added `RecordingQualityPreset` and wired bitrate behavior (avg < cap) with midpoint caps for High/Standard/Compact; Compact defaults to 720p/24 for PRD-size-oriented recording.
+- Updated `RecordingEngine` to enforce video bitrate caps (`kVTCompressionPropertyKey_DataRateLimits`), set expected source frame rate / keyframe interval, add DEBUG-only bitrate growth logging, and reduce AAC audio bitrate to 64 kbps.
+- Fixed Swift 6 concurrency warnings by marking `RecordingQualityPreset` computed properties as `nonisolated` (safe pure values used from capture queues).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
@@ -38,5 +41,5 @@ All notable changes to this project will be documented in this file.
 
 ### Notes
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
-- M2 recording defaults documented: foreground recording + prevent auto-lock; 1080p/30 default; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
+- M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).

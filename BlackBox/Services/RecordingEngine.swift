@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 import Synchronization
 import VideoToolbox
 
@@ -26,6 +27,11 @@ final class RecordingEngine: @unchecked Sendable {
     nonisolated var isRecording: Bool { _isRecording.withLock { $0 } }
     nonisolated var isMuted: Bool { _isMuted.withLock { $0 } }
 
+    private let _debugFileSizeTask = Mutex<Task<Void, Never>?>(nil)
+    private let _debugStartDate = Mutex<Date?>(nil)
+
+    private let logger = Logger(subsystem: "blackbox", category: "recording-engine")
+
     nonisolated(unsafe) private var assetWriter: AVAssetWriter?
     nonisolated(unsafe) private var videoWriterInput: AVAssetWriterInput?
     nonisolated(unsafe) private var audioWriterInput: AVAssetWriterInput?
@@ -40,7 +46,12 @@ final class RecordingEngine: @unchecked Sendable {
         to outputURL: URL,
         width: Int,
         height: Int,
-        useHEVC: Bool
+        useHEVC: Bool,
+        expectedFrameRate: Int,
+        averageVideoBitRate: Int,
+        videoBitRateCap: Int,
+        maxKeyFrameInterval: Int,
+        audioBitRate: Int
     ) throws {
         currentChunkURL = outputURL
 
@@ -48,12 +59,16 @@ final class RecordingEngine: @unchecked Sendable {
         writer.movieFragmentInterval = .invalid
 
         let codec: AVVideoCodecType = useHEVC ? .hevc : .h264
+        let maxBytesPerSecond = max(1, videoBitRateCap / 8)
         let videoSettings: [String: Any] = [
             AVVideoCodecKey: codec,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
             AVVideoCompressionPropertiesKey: [
-                AVVideoAverageBitRateKey: width * height * 4,
+                AVVideoAverageBitRateKey: averageVideoBitRate,
+                kVTCompressionPropertyKey_DataRateLimits as String: [maxBytesPerSecond, 1],
+                AVVideoExpectedSourceFrameRateKey: expectedFrameRate,
+                AVVideoMaxKeyFrameIntervalKey: maxKeyFrameInterval,
                 AVVideoProfileLevelKey: useHEVC
                     ? kVTProfileLevel_HEVC_Main_AutoLevel
                     : kVTProfileLevel_H264_High_AutoLevel
@@ -67,7 +82,7 @@ final class RecordingEngine: @unchecked Sendable {
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: 44_100,
             AVNumberOfChannelsKey: 1,
-            AVEncoderBitRateKey: 128_000
+            AVEncoderBitRateKey: audioBitRate
         ]
 
         let audioInput = AVAssetWriterInput(mediaType: .audio, outputSettings: audioSettings)
@@ -87,6 +102,40 @@ final class RecordingEngine: @unchecked Sendable {
         sessionStartTime = nil
 
         _isRecording.withLock { $0 = true }
+
+#if DEBUG
+        _debugStartDate.withLock { $0 = .now }
+        _debugFileSizeTask.withLock { current in
+            current?.cancel()
+            current = Task(priority: .background) { [weak self, outputURL] in
+                while let self, !Task.isCancelled, self.isRecording {
+                    do {
+                        try await Task.sleep(for: .seconds(5))
+                    } catch {
+                        break
+                    }
+                    guard !Task.isCancelled, self.isRecording else { break }
+
+                    let fileSizeBytes = (try? FileManager.default
+                        .attributesOfItem(atPath: outputURL.path)[.size] as? NSNumber)?
+                        .int64Value
+
+                    guard let fileSizeBytes else { continue }
+                    let megabytes = Double(fileSizeBytes) / 1_048_576.0
+
+                    let durationSeconds = self._debugStartDate.withLock { start in
+                        guard let start else { return 0.0 }
+                        return Date.now.timeIntervalSince(start)
+                    }
+                    guard durationSeconds > 0 else { continue }
+
+                    let mbPerMinute = megabytes / (durationSeconds / 60.0)
+                    let mbPerMinuteString = mbPerMinute.formatted(.number.precision(.fractionLength(2)))
+                    self.logger.debug("Recording growth: \(mbPerMinuteString, privacy: .public) MB/min (approx)")
+                }
+            }
+        }
+#endif
     }
 
     nonisolated func appendVideoSample(_ sampleBuffer: CMSampleBuffer) {
@@ -149,6 +198,14 @@ final class RecordingEngine: @unchecked Sendable {
 
         _isRecording.withLock { $0 = false }
 
+#if DEBUG
+        _debugFileSizeTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+        _debugStartDate.withLock { $0 = nil }
+#endif
+
         let writer = assetWriter
         let videoInput = videoWriterInput
         let audioInput = audioWriterInput
@@ -176,6 +233,15 @@ final class RecordingEngine: @unchecked Sendable {
                 completion(nil)
             }
         }
+    }
+
+    nonisolated deinit {
+#if DEBUG
+        _debugFileSizeTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+#endif
     }
 }
 

@@ -1,6 +1,6 @@
 # BlackBox — Implementation Notes
 
-**Last updated:** 2026-04-02
+**Last updated:** 2026-04-03
 
 This document is a lightweight “where things live” index for the current codebase. It complements `docs/architecture.md` (design) by pointing to the concrete implementation files.
 
@@ -45,19 +45,23 @@ Camera capture + recording pipeline will be implemented under:
 - `BlackBox/Features/Recording/` (ActiveSessionViewModel, CameraPreviewRepresentable)
 
 M2 defaults/decisions:
-- Default capture: 1080p/30 (HEVC primary, H.264 fallback).
+- Recording presets (HEVC primary, H.264 fallback):
+  - High: 1080p/30, midpoint cap 5.5 Mbps, avg target 0.75×cap.
+  - Standard: 720p/30, midpoint cap 2.2 Mbps, avg target 0.75×cap.
+  - Compact (default): 720p/24, midpoint cap 0.9 Mbps, avg target 0.6×cap (PRD-size oriented, daylight-optimized).
 - Chunk rotation: 5 minutes default + shorter dev override.
 - HUD overlay: burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
 - Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
 - Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only). Output saved under `Documents/Recordings/` (temporary for easier extraction).
-- Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC when not muted.
+- Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC mono at 64 kbps when not muted.
 - Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
 - Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.
 
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state; configures `CaptureEngine` at init and delegates start/stop/toggle)
+- `BlackBox/Services/RecordingQualityPreset.swift` (recording preset definitions: resolution/fps + bitrate behavior: avg < cap)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)

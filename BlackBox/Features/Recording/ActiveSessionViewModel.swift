@@ -122,6 +122,7 @@ final class ActiveSessionViewModel {
                 width: width,
                 height: height,
                 useHEVC: activeVideoCodec == .hevc,
+                recordingPreset: cameraService.recordingPreset,
                 isMuted: isMuted
             ) { engine in
                 continuation.resume(returning: engine)
