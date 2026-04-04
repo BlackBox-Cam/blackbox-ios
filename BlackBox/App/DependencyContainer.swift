@@ -55,6 +55,9 @@ final class DependencyContainer {
             activeVideoCodec: activeVideoCodec
         )
     }
-    // func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel { ... }
+
+    func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel {
+        SessionSummaryViewModel(sessionId: sessionId, database: database)
+    }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
 }

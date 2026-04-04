@@ -55,6 +55,7 @@ All notable changes to this project will be documented in this file.
 - Calculate `Session.averageSpeedKmh` on session end by querying persisted `LocationPoint` rows, excluding stationary samples below `2 km/h`, and saving the arithmetic mean with the final session record.
 - Calculate `Session.totalDistanceMetres` on session end by iterating persisted `LocationPoint` rows chronologically, skipping estimated points, and summing `CLLocation.distance(from:)` between consecutive valid coordinates.
 - Replace the burned-in HUD speed placeholder with live speed text by pushing `SpeedService.currentSpeedFormatted` through `ActiveSessionViewModel` into `CaptureEngine`, which now reads the value safely from a `Mutex<String>` on the capture queue.
+- Replace the placeholder session summary screen with a real 2×3 metrics grid backed by `SessionSummaryViewModel`, showing duration, distance, average speed, top speed, GPS point count, and file size along with Play / Share / Delete actions.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
