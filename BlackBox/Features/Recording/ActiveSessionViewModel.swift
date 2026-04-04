@@ -41,6 +41,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
     @ObservationIgnored private var isInterruptionMuted: Bool = false
+    @ObservationIgnored private var lastKnownValidLocation: CLLocation?
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(
@@ -216,6 +217,7 @@ final class ActiveSessionViewModel {
         chunkEndTimes.removeAll(keepingCapacity: false)
         lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
+        lastKnownValidLocation = nil
         return sessionId
     }
 
@@ -519,18 +521,30 @@ final class ActiveSessionViewModel {
 
     private func logCurrentLocation() async {
         guard let sessionId = currentSession?.id else { return }
-        guard let location = locationService.currentLocation else { return }
+        guard let currentLocation = locationService.currentLocation else { return }
 
-        let altitudeMetres: Double? = location.verticalAccuracy < 0 ? nil : location.altitude
+        let persistedLocation: CLLocation
+        let isEstimated: Bool
+        if currentLocation.horizontalAccuracy < 0 {
+            guard let lastKnownValidLocation else { return }
+            persistedLocation = lastKnownValidLocation
+            isEstimated = true
+        } else {
+            lastKnownValidLocation = currentLocation
+            persistedLocation = currentLocation
+            isEstimated = false
+        }
+
+        let altitudeMetres: Double? = persistedLocation.verticalAccuracy < 0 ? nil : persistedLocation.altitude
         let point = LocationPoint(
             sessionId: sessionId,
-            latitude: location.coordinate.latitude,
-            longitude: location.coordinate.longitude,
+            latitude: persistedLocation.coordinate.latitude,
+            longitude: persistedLocation.coordinate.longitude,
             altitudeMetres: altitudeMetres,
-            speedKmh: max(0, location.speed * 3.6),
-            accuracyMetres: location.horizontalAccuracy,
+            speedKmh: max(0, persistedLocation.speed * 3.6),
+            accuracyMetres: persistedLocation.horizontalAccuracy,
             timestamp: .now,
-            isEstimated: location.horizontalAccuracy < 0
+            isEstimated: isEstimated
         )
 
         do {
