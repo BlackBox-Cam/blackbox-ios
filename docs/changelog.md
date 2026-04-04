@@ -57,6 +57,7 @@ All notable changes to this project will be documented in this file.
 - Replace the burned-in HUD speed placeholder with live speed text by pushing `SpeedService.currentSpeedFormatted` through `ActiveSessionViewModel` into `CaptureEngine`, which now reads the value safely from a `Mutex<String>` on the capture queue.
 - Replace the placeholder session summary screen with a real 2×3 metrics grid backed by `SessionSummaryViewModel`, showing duration, distance, average speed, top speed, GPS point count, and file size along with Play / Share / Delete actions.
 - Upgrade `SessionSummaryViewModel` into the real M3 summary coordinator for data loading and cleanup: it now loads chunk counts, provides formatted summary strings, and deletes session files plus cascade-backed database records before dismissing the summary flow.
+- Reconcile M3 docs with the current branch by correcting the default recording preset, fixing the `LocationService` source path, and explicitly marking in-app playback as deferred to M4.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

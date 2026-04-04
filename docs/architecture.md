@@ -142,7 +142,7 @@ final class RecordingCoordinator {
     var sheet: RecordingSheet?
 
     func startSession()                       { path.append(.activeSession) }
-    func showSummary(sessionId: String)       { path.append(.sessionSummary(sessionId: sessionId)) }
+    func showSummary(sessionId: String)       { path = [.sessionSummary(sessionId: sessionId)] }
     func showPlayer(sessionId: String)        { path.append(.videoPlayer(sessionId: sessionId)) }
     func showTrim(sessionId: String)          { sheet = .trim(sessionId: sessionId) }
     func popToRoot()                          { path.removeAll() }
@@ -201,7 +201,7 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 
 #### Recording Defaults (M2)
 
-- **Default capture:** 1080p / 30fps (HEVC primary, H.264 fallback).
+- **Default capture:** Compact 720p / 24fps by default (HEVC primary, H.264 fallback; higher presets remain available).
 - **Chunking:** 5-minute chunk rotation by default, with a developer/testing override to use a shorter interval.
 - **HUD overlay:** Timestamp + speed must be **burned into the recorded video** (not just displayed as a SwiftUI overlay).
 - **Speed in M2:** Placeholder `0` (real speed pipeline is implemented in M3).

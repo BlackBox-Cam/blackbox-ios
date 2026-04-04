@@ -89,3 +89,4 @@ M3 progress:
 - `BlackBox/Features/SessionSummary/SessionSummaryViewModel.swift` is now the real M3 summary view model: it loads the completed `Session`, location-point count, and chunk count via `Loadable<Session>`, exposes formatted display strings for the summary metrics, and deletes session storage + database records when the user removes a session.
 - `BlackBox/Features/SessionSummary/SessionSummaryView.swift` now renders the M3 summary UI as a presentation layer over `SessionSummaryViewModel`, using view-model-provided metric strings and dismissing back to Home after VM-owned session deletion succeeds.
 - `BlackBox/Features/SessionSummary/SessionSummaryMetricCard.swift` provides the reusable metric card used by the summary grid.
+- Playback remains intentionally deferred to M4; `BlackBox/Features/Player/VideoPlayerView.swift` is still a placeholder route target at M3 closeout.
