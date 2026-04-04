@@ -3,6 +3,7 @@ import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreGraphics
 import CoreText
+import OSLog
 
 /// Renders a lightweight HUD overlay (timestamp + speed) onto captured video frames.
 ///
@@ -18,6 +19,9 @@ final class HUDOverlayRenderer: @unchecked Sendable {
     nonisolated(unsafe) private var pixelBufferPoolHeight: Int = 0
     nonisolated(unsafe) private var cachedOverlayKey: String?
     nonisolated(unsafe) private var cachedOverlayImage: CIImage?
+    nonisolated private let logger = Logger(subsystem: "blackbox", category: "hud-overlay")
+    nonisolated(unsafe) private var hasLoggedFirstSuccess: Bool = false
+    nonisolated(unsafe) private var hasLoggedFirstFailure: Bool = false
 
     nonisolated init(ciContext: CIContext = CIContext(options: nil)) {
         self.ciContext = ciContext
@@ -30,10 +34,16 @@ final class HUDOverlayRenderer: @unchecked Sendable {
         let height = CVPixelBufferGetHeight(imageBuffer)
         ensurePixelBufferPool(width: width, height: height)
 
-        guard let pixelBufferPool else { return nil }
+        guard let pixelBufferPool else {
+            logFirstFailureIfNeeded("CVPixelBufferPool unavailable")
+            return nil
+        }
         var outputPixelBuffer: CVPixelBuffer?
         let createStatus = CVPixelBufferPoolCreatePixelBuffer(kCFAllocatorDefault, pixelBufferPool, &outputPixelBuffer)
-        guard createStatus == kCVReturnSuccess, let outputPixelBuffer else { return nil }
+        guard createStatus == kCVReturnSuccess, let outputPixelBuffer else {
+            logFirstFailureIfNeeded("CVPixelBufferPoolCreatePixelBuffer failed (\(createStatus))")
+            return nil
+        }
 
         let timestampText = Date.now.formatted(.dateTime.year().month().day().hour().minute().second())
         let overlayImage = overlayImageIfNeeded(
@@ -49,14 +59,30 @@ final class HUDOverlayRenderer: @unchecked Sendable {
 
         ciContext.render(composed, to: outputPixelBuffer)
 
-        return makeVideoSampleBufferCopy(
+        let out = makeVideoSampleBufferCopy(
             original: sampleBuffer,
             with: outputPixelBuffer
         )
+
+        if out != nil, !hasLoggedFirstSuccess {
+            hasLoggedFirstSuccess = true
+            // Use .notice so it shows up more reliably than .info in development logs.
+            logger.notice("HUD overlay is being burned into video frames.")
+        } else if out == nil {
+            logFirstFailureIfNeeded("Failed to create HUD-processed CMSampleBuffer")
+        }
+
+        return out
     }
 }
 
 private extension HUDOverlayRenderer {
+    nonisolated func logFirstFailureIfNeeded(_ message: String) {
+        if hasLoggedFirstFailure { return }
+        hasLoggedFirstFailure = true
+        logger.warning("HUD overlay disabled: \(message, privacy: .public)")
+    }
+
     nonisolated func ensurePixelBufferPool(width: Int, height: Int) {
         if pixelBufferPool != nil, pixelBufferPoolWidth == width, pixelBufferPoolHeight == height {
             return
@@ -181,21 +207,44 @@ private extension HUDOverlayRenderer {
     }
 
     nonisolated func makeVideoSampleBufferCopy(original: CMSampleBuffer, with pixelBuffer: CVPixelBuffer) -> CMSampleBuffer? {
-        guard let formatDescription = CMSampleBufferGetFormatDescription(original) else { return nil }
-
         var timingInfo = CMSampleTimingInfo()
         let timingStatus = CMSampleBufferGetSampleTimingInfo(original, at: 0, timingInfoOut: &timingInfo)
-        guard timingStatus == noErr else { return nil }
+        guard timingStatus == noErr else {
+            logFirstFailureIfNeeded("CMSampleBufferGetSampleTimingInfo failed (\(timingStatus))")
+            return nil
+        }
+
+        var outputFormatDescription: CMVideoFormatDescription?
+        let formatStatus = CMVideoFormatDescriptionCreateForImageBuffer(
+            allocator: kCFAllocatorDefault,
+            imageBuffer: pixelBuffer,
+            formatDescriptionOut: &outputFormatDescription
+        )
+        guard formatStatus == noErr, let outputFormatDescription else {
+            logFirstFailureIfNeeded("CMVideoFormatDescriptionCreateForImageBuffer failed (\(formatStatus))")
+            return nil
+        }
 
         var out: CMSampleBuffer?
         let status = CMSampleBufferCreateReadyWithImageBuffer(
             allocator: kCFAllocatorDefault,
             imageBuffer: pixelBuffer,
-            formatDescription: formatDescription,
+            formatDescription: outputFormatDescription,
             sampleTiming: &timingInfo,
             sampleBufferOut: &out
         )
-        guard status == noErr, let out else { return nil }
+        guard status == noErr, let out else {
+            logFirstFailureIfNeeded("CMSampleBufferCreateReadyWithImageBuffer failed (\(status))")
+            return nil
+        }
+
+        if let attachments = CMCopyDictionaryOfAttachments(
+            allocator: kCFAllocatorDefault,
+            target: original,
+            attachmentMode: kCMAttachmentMode_ShouldPropagate
+        ) {
+            CMSetAttachments(out, attachments: attachments, attachmentMode: kCMAttachmentMode_ShouldPropagate)
+        }
 
         return out
     }

@@ -34,6 +34,9 @@ All notable changes to this project will be documented in this file.
 - Added five-minute segmentation by rotating the active `RecordingEngine` into new chunk files; DEBUG builds rotate faster for easier validation.
 - Added DEBUG-only segment boundary validation logs that compare chunk durations (AVAsset) against the expected rotation interval and the total chunk duration against the on-screen elapsed time.
 - Added HUD overlay rendering in the video capture delegate: timestamp + speed placeholder composited onto frames via `HUDOverlayRenderer`.
+- Preserve CMSampleBuffer attachments when creating HUD-processed video sample buffers (improves compatibility with writer expectations).
+- Improve HUD overlay debugging by logging one-time success/failure reasons when HUD frame processing is (or isn’t) active.
+- Fix HUD overlay sample-buffer creation by generating an output video format description for the processed pixel buffer before calling `CMSampleBufferCreateReadyWithImageBuffer`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
