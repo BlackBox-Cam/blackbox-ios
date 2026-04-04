@@ -50,6 +50,7 @@ All notable changes to this project will be documented in this file.
 - Wired continuous location updates into the recording lifecycle so sessions request permission automatically, start publishing `currentLocation` on entry, and stop location updates when the session ends.
 - Added task-based two-minute location checkpoint logging in `ActiveSessionViewModel`, persisting `LocationPoint` rows at session start, every 120 seconds, and when the session stops.
 - Handle GPS signal loss during checkpoint logging by caching the last valid `CLLocation` and persisting that position with `isEstimated = true` when Core Location reports `horizontalAccuracy < 0`.
+- Added `SpeedService` for M3 as an `@MainActor @Observable` wrapper that converts `CLLocation.speed` into a formatted display value, defaults to km/h, optionally supports mph, and tracks top speed in memory.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

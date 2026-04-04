@@ -82,5 +82,6 @@ M2 progress:
 
 M3 progress:
 - `BlackBox/Services/LocationService.swift` (`@MainActor @Observable` Core Location wrapper with `nonisolated` delegate callbacks bridged back to `@MainActor`; configured for automotive navigation and background location updates)
+- `BlackBox/Services/SpeedService.swift` (`@MainActor @Observable` speed conversion service; converts `CLLocation.speed` into km/h by default, can format mph when configured, and tracks the session’s in-memory top speed)
 - `BlackBox/App/DependencyContainer.swift` wires `LocationService` into `ActiveSessionViewModel` so recording sessions can request permission automatically and start continuous location updates as the screen appears.
 - `BlackBox/Features/Recording/ActiveSessionViewModel.swift` starts `LocationService` updates from `onAppear()`, keeps `currentLocation` live for upcoming M3 telemetry tasks, stops updates when the recording session ends, persists `LocationPoint` checkpoints at session start/every 2 minutes/session end, and falls back to the last valid GPS fix when `horizontalAccuracy < 0` so estimated points still have usable coordinates.
