@@ -22,7 +22,7 @@ All notable changes to this project will be documented in this file.
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
 - Added startup HEVC detection with automatic fallback to H.264 (`VideoCodecDetector` + `DependencyContainer.activeVideoCodec`).
 - Added `CaptureEngine` capture delegates to route video/audio sample buffers to the active `RecordingEngine` (guarded by `Mutex`).
-- Added DEBUG-only 60s auto-stop test recording output to `Documents/Recordings/` (temporary for easier extraction during HEVC size/quality validation).
+- Added DEBUG-only 60s auto-stop test recording output (saved under the app’s storage layout in `Documents/BlackBox/`).
 - Added microphone `AVCaptureDeviceInput` to `CaptureEngine` so recorded clips can include audio when not muted.
 - Updated `CaptureEngine.currentVideoDimensions` to report dimensions consistent with capture connection rotation so the writer can be configured with matching width/height.
 - Fix audio mute sync by writing silent audio buffers while muted (preserves timestamps/duration so playback stays aligned).
@@ -41,6 +41,7 @@ All notable changes to this project will be documented in this file.
 - Added `AudioSessionService` to configure `AVAudioSession` (`.playAndRecord`, `.mixWithOthers`) and route interruption notifications to `ActiveSessionViewModel` so calls temporarily mute audio and restore afterwards.
 - Added `StorageService` + updated `StorageServiceProtocol` to define the on-disk layout (`sessions/{id}/chunks/`, `clips/`, `thumbnails/`) and provide storage usage + remaining-time estimation + cap enforcement helpers.
 - Persist `VideoChunk` metadata to the database each time a chunk file finalizes (rotation + session stop).
+- Upgrade `ActiveSessionViewModel` into a fuller state machine (`.idle`, `.recording`, `.paused`, `.completed(Session)`) and persist `Session` lifecycle state to the database.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

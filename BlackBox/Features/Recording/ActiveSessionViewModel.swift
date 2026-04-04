@@ -12,6 +12,7 @@ final class ActiveSessionViewModel {
         case idle
         case recording
         case paused
+        case completed(Session)
     }
 
     private(set) var sessionState: SessionState = .idle
@@ -19,13 +20,15 @@ final class ActiveSessionViewModel {
     private(set) var currentSpeed: String = "0"
     private(set) var elapsedSeconds: Int = 0
 
-    let cameraService: CameraService
+    private let cameraService: CameraServiceProtocol
     private let audioSessionService: AudioSessionService
+    private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
     private let activeVideoCodec: VideoCodec
 
     @ObservationIgnored private let taskBag = TaskBag()
-    @ObservationIgnored private var currentSessionId: String?
+    @ObservationIgnored private var currentSession: Session?
+    @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
     @ObservationIgnored private var chunkIndex: Int = 0
@@ -39,19 +42,25 @@ final class ActiveSessionViewModel {
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(
-        cameraService: CameraService,
+        cameraService: CameraServiceProtocol,
         audioSessionService: AudioSessionService,
+        storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
         activeVideoCodec: VideoCodec = .hevc
     ) {
         self.cameraService = cameraService
         self.audioSessionService = audioSessionService
+        self.storageService = storageService
         self.database = database
         self.activeVideoCodec = activeVideoCodec
 
         self.audioSessionService.onInterruption = { [weak self] event in
             self?.handleAudioInterruption(event)
         }
+    }
+
+    var captureSession: AVCaptureSession {
+        cameraService.engine.captureSession
     }
 
     var formattedElapsedTime: String {
@@ -66,6 +75,12 @@ final class ActiveSessionViewModel {
         audioSessionService.activateForRecording()
         await startRecording()
         cameraService.start()
+    }
+
+    deinit {
+        taskBag.cancelTimerTask()
+        taskBag.cancelAutoStopTask()
+        taskBag.cancelChunkRotationTask()
     }
 
     func toggleCamera() {
@@ -103,16 +118,35 @@ final class ActiveSessionViewModel {
         case .recording:
             sessionState = .paused
             taskBag.cancelTimerTask()
+            Task { @MainActor [weak self] in
+                guard let self, var session = self.currentSession else { return }
+                session.status = "paused"
+                self.currentSession = session
+                try? await self.database.saveSession(session)
+            }
         case .paused:
             sessionState = .recording
             startTimerIfNeeded()
-        case .idle:
-            sessionState = .recording
-            startTimerIfNeeded()
+            Task { @MainActor [weak self] in
+                guard let self, var session = self.currentSession else { return }
+                session.status = "active"
+                self.currentSession = session
+                try? await self.database.saveSession(session)
+            }
+        default:
+            // No-op; recording is started via `onAppear()` for now.
+            break
         }
     }
 
     func stopSession() async -> String? {
+        switch sessionState {
+        case .idle, .completed:
+            return nil
+        default:
+            break
+        }
+
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
@@ -123,6 +157,12 @@ final class ActiveSessionViewModel {
 
         chunkEndTimes[chunkIndex] = .now
 
+        if var session = currentSession {
+            session.status = "completed"
+            session.endTime = .now
+            currentSession = session
+        }
+
         let outputURL = await stopRecording()
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
@@ -131,24 +171,52 @@ final class ActiveSessionViewModel {
             await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
         }
 
-        let sessionId = currentSessionId
+        let session = currentSession
+        if var session {
+            session.endTime = .now
+            session.status = "completed"
+            session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+                partial += size
+            }
+            do {
+                try await database.saveSession(session)
+            } catch {
+                logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
+            }
+            self.sessionState = .completed(session)
+        }
+
+        let sessionId = session?.id
 
         recordingEngine = nil
-        currentSessionId = nil
+        currentSession = nil
+        sessionDirectories = nil
         recordingBaseTimestamp = nil
         chunkIndex = 0
         chunkStartTimes.removeAll(keepingCapacity: false)
         chunkEndTimes.removeAll(keepingCapacity: false)
         lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
-        sessionState = .idle
         return sessionId
     }
 
     private func startRecording() async {
         guard sessionState == .idle else { return }
 
-        currentSessionId = UUID().uuidString
+        let session = Session(startTime: .now)
+        do {
+            try await database.saveSession(session)
+        } catch {
+            logger.error("Failed to create Session: \(String(describing: error), privacy: .public)")
+        }
+        currentSession = session
+
+        do {
+            sessionDirectories = try await storageService.createSessionDirectories(sessionId: session.id)
+        } catch {
+            logger.error("Failed to create session directories: \(String(describing: error), privacy: .public)")
+        }
 
         chunkIndex = 0
         chunkStartTimes[chunkIndex] = .now
@@ -342,19 +410,21 @@ final class ActiveSessionViewModel {
     }
 
     private func makeChunkOutputURL(baseTimestamp: String, index: Int) -> URL {
-         var directory = URL.applicationSupportDirectory
-             .appending(path: "Recordings", directoryHint: .isDirectory)
-#if DEBUG 
-         directory = URL.documentsDirectory
-            .appending(path: "Recordings", directoryHint: .isDirectory)
-#endif
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        let chunksDirectory = sessionDirectories?.chunks
+        let directory: URL
+        if let chunksDirectory {
+            directory = chunksDirectory
+        } else {
+            // Fallback so recording can still proceed even if storage layout failed.
+            directory = URL.documentsDirectory.appending(path: "Recordings", directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        }
 
         return directory.appending(path: "chunk-\(baseTimestamp)-\(index).mp4", directoryHint: .notDirectory)
     }
 
     private func persistFinalizedChunkIfNeeded(url: URL) async {
-        guard let sessionId = currentSessionId else { return }
+        guard let sessionId = currentSession?.id else { return }
         guard let index = chunkIndexFromURL(url) else { return }
 
         let startTime = chunkStartTimes[index] ?? .now

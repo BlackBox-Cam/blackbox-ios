@@ -53,13 +53,14 @@ M2 defaults/decisions:
 - HUD overlay: burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
 - Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
-- Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only). Output saved under `Documents/Recordings/` (temporary for easier extraction).
-- Chunk metadata: when each chunk finalizes, a `VideoChunk` record is persisted via `DatabaseManager.saveVideoChunk(_:)` (session ID is temporary until the full session state machine is implemented).
+- Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only).
+- Storage layout: chunk files are written under `Documents/BlackBox/sessions/{sessionId}/chunks/` (with a fallback to `Documents/Recordings/` if directory creation fails).
+- Chunk metadata: when each chunk finalizes, a `VideoChunk` record is persisted via `DatabaseManager.saveVideoChunk(_:)` with the same `sessionId` as the parent `Session`.
 - Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC mono at 64 kbps when not muted.
 - Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
 - Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.
 - Audio session: `AudioSessionService` configures `AVAudioSession` for recording and reports interruptions so calls can temporarily mute audio.
-- Storage layout (planned for 2.19+): `Documents/BlackBox/sessions/{sessionId}/chunks/`, `Documents/BlackBox/clips/`, `Documents/BlackBox/thumbnails/`.
+- Storage layout: `Documents/BlackBox/sessions/{sessionId}/chunks/`, `Documents/BlackBox/clips/`, `Documents/BlackBox/thumbnails/`.
 
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)

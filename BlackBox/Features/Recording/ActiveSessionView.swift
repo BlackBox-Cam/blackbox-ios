@@ -11,7 +11,7 @@ struct ActiveSessionView: View {
 
     var body: some View {
         ZStack {
-            CameraPreviewRepresentable(session: viewModel.cameraService.engine.captureSession)
+            CameraPreviewRepresentable(session: viewModel.captureSession)
                 .ignoresSafeArea()
                 .onTapGesture(count: 2) {
                     viewModel.toggleCamera()
@@ -54,7 +54,7 @@ struct ActiveSessionView: View {
 #Preview {
     NavigationStack {
         ActiveSessionView(
-            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), database: try! DatabaseManager(), activeVideoCodec: .hevc),
+            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), storageService: StorageService(), database: try! DatabaseManager(), activeVideoCodec: .hevc),
             onStopSession: { _ in }
         )
     }
