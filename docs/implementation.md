@@ -61,6 +61,7 @@ M2 defaults/decisions:
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state; configures `CaptureEngine` at init and delegates start/stop/toggle)
+- `BlackBox/Services/HUDOverlayRenderer.swift` (CI/CoreGraphics overlay renderer used in the capture delegate; draws timestamp + speed placeholder onto frames)
 - `BlackBox/Services/RecordingQualityPreset.swift` (recording preset definitions: resolution/fps + bitrate behavior: avg < cap)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)

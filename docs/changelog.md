@@ -33,6 +33,7 @@ All notable changes to this project will be documented in this file.
 - Avoid recording transient stretched/mis-rotated frames during camera toggles by briefly gating sample-buffer appends while the session reconfigures.
 - Added five-minute segmentation by rotating the active `RecordingEngine` into new chunk files; DEBUG builds rotate faster for easier validation.
 - Added DEBUG-only segment boundary validation logs that compare chunk durations (AVAsset) against the expected rotation interval and the total chunk duration against the on-screen elapsed time.
+- Added HUD overlay rendering in the video capture delegate: timestamp + speed placeholder composited onto frames via `HUDOverlayRenderer`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
