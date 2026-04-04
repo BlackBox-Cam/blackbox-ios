@@ -69,6 +69,7 @@ M2 progress:
 - `BlackBox/Services/RecordingQualityPreset.swift` (recording preset definitions: resolution/fps + bitrate behavior: avg < cap)
 - `BlackBox/Services/AudioSessionService.swift` (`AVAudioSession` category/options setup for recording; maps interruption notifications into `began`/`ended` events)
 - `BlackBox/Services/StorageService.swift` (file system layout + storage accounting; session directory creation; remaining-time estimate; cap enforcement)
+- `BlackBox/Services/CrashRecoveryService.swift` (on launch: mark any `active`/`paused` sessions as `completed` using finalized `VideoChunk` metadata)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)

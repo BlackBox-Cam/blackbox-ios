@@ -42,6 +42,7 @@ All notable changes to this project will be documented in this file.
 - Added `StorageService` + updated `StorageServiceProtocol` to define the on-disk layout (`sessions/{id}/chunks/`, `clips/`, `thumbnails/`) and provide storage usage + remaining-time estimation + cap enforcement helpers.
 - Persist `VideoChunk` metadata to the database each time a chunk file finalizes (rotation + session stop).
 - Upgrade `ActiveSessionViewModel` into a fuller state machine (`.idle`, `.recording`, `.paused`, `.completed(Session)`) and persist `Session` lifecycle state to the database.
+- Add crash recovery on launch: any sessions left `active`/`paused` are marked `completed` using the last finalized `VideoChunk`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

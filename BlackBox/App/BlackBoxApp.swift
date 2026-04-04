@@ -33,7 +33,12 @@ struct BlackBoxApp: App {
     @MainActor
     private func initContainer() async {
         do {
-            container = try DependencyContainer()
+            let newContainer = try DependencyContainer()
+
+            // Best-effort crash recovery: never block app launch on recovery failures.
+            await CrashRecoveryService(database: newContainer.database).recoverIfNeeded()
+
+            container = newContainer
         } catch {
             launchError = error
         }
