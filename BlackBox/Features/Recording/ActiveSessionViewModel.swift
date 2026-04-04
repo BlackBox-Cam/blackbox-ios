@@ -202,6 +202,7 @@ final class ActiveSessionViewModel {
             session.endTime = .now
             session.status = "completed"
             session.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
+            session.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
             session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                 partial += size
@@ -614,6 +615,32 @@ final class ActiveSessionViewModel {
             return totalSpeed / Double(movingPoints.count)
         } catch {
             logger.error("Failed to calculate average speed: \(String(describing: error), privacy: .public)")
+            return 0
+        }
+    }
+
+    private func calculateTotalDistance(sessionId: String) async -> Double {
+        do {
+            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let validPoints = points.filter { !$0.isEstimated }
+            guard validPoints.count >= 2 else { return 0 }
+
+            var totalMetres: Double = 0
+            for index in 1..<validPoints.count {
+                let previous = CLLocation(
+                    latitude: validPoints[index - 1].latitude,
+                    longitude: validPoints[index - 1].longitude
+                )
+                let current = CLLocation(
+                    latitude: validPoints[index].latitude,
+                    longitude: validPoints[index].longitude
+                )
+                totalMetres += current.distance(from: previous)
+            }
+
+            return totalMetres
+        } catch {
+            logger.error("Failed to calculate total distance: \(String(describing: error), privacy: .public)")
             return 0
         }
     }

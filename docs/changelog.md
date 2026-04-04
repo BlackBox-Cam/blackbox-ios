@@ -53,6 +53,7 @@ All notable changes to this project will be documented in this file.
 - Added `SpeedService` for M3 as an `@MainActor @Observable` wrapper that converts `CLLocation.speed` into a formatted display value, defaults to km/h, optionally supports mph, and tracks top speed in memory.
 - Wired `SpeedService` into the active recording flow so valid location readings update live speed/top speed during recording, and `topSpeedKmh` is persisted to the `Session` record at each checkpoint and when the session ends.
 - Calculate `Session.averageSpeedKmh` on session end by querying persisted `LocationPoint` rows, excluding stationary samples below `2 km/h`, and saving the arithmetic mean with the final session record.
+- Calculate `Session.totalDistanceMetres` on session end by iterating persisted `LocationPoint` rows chronologically, skipping estimated points, and summing `CLLocation.distance(from:)` between consecutive valid coordinates.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
