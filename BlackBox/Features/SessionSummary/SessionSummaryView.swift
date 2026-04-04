@@ -6,20 +6,17 @@ struct SessionSummaryView: View {
 
     let onPlay: () -> Void
     let onShare: () -> Void
-    let onDelete: () -> Void
     let onDismiss: () -> Void
 
     init(
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
         onShare: @escaping () -> Void,
-        onDelete: @escaping () -> Void,
         onDismiss: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
         self.onShare = onShare
-        self.onDelete = onDelete
         self.onDismiss = onDismiss
     }
 
@@ -52,7 +49,11 @@ struct SessionSummaryView: View {
         }
         .alert("Delete this session?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
-                onDelete()
+                Task {
+                    if await viewModel.deleteSession() {
+                        onDismiss()
+                    }
+                }
             }
             Button("Cancel", role: .cancel) {}
         } message: {
@@ -67,32 +68,32 @@ struct SessionSummaryView: View {
                 LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 16) {
                     SessionSummaryMetricCard(
                         title: "Duration",
-                        value: formattedDuration(start: session.startTime, end: session.endTime),
+                        value: viewModel.formattedDuration,
                         systemImage: "clock"
                     )
                     SessionSummaryMetricCard(
                         title: "Distance",
-                        value: formattedDistance(session.totalDistanceMetres),
+                        value: viewModel.formattedDistance,
                         systemImage: "road.lanes"
                     )
                     SessionSummaryMetricCard(
                         title: "Avg Speed",
-                        value: "\(formattedWholeNumber(session.averageSpeedKmh)) km/h",
+                        value: viewModel.formattedAverageSpeed,
                         systemImage: "speedometer"
                     )
                     SessionSummaryMetricCard(
                         title: "Top Speed",
-                        value: "\(formattedWholeNumber(session.topSpeedKmh)) km/h",
+                        value: viewModel.formattedTopSpeed,
                         systemImage: "gauge.with.needle.fill"
                     )
                     SessionSummaryMetricCard(
                         title: "GPS Points",
-                        value: viewModel.locationPointCount.formatted(.number),
+                        value: viewModel.formattedLocationPointCount,
                         systemImage: "location"
                     )
                     SessionSummaryMetricCard(
                         title: "File Size",
-                        value: session.totalFileSizeBytes.formatted(.byteCount(style: .file)),
+                        value: viewModel.formattedFileSize,
                         systemImage: "doc"
                     )
                 }
@@ -119,39 +120,13 @@ struct SessionSummaryView: View {
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.bordered)
                     .tint(.red)
+                    .disabled(viewModel.isDeleting)
                     .accessibilityLabel("Delete session")
                 }
                 .padding(.horizontal, 16)
             }
             .padding(.vertical, 16)
         }
-    }
-
-    private func formattedDuration(start: Date, end: Date?) -> String {
-        let totalSeconds = max(0, Int((end ?? .now).timeIntervalSince(start)))
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let seconds = totalSeconds % 60
-        return "\(twoDigits(hours)):\(twoDigits(minutes)):\(twoDigits(seconds))"
-    }
-
-    private func formattedDistance(_ metres: Double) -> String {
-        if metres >= 1_000 {
-            return "\( (metres / 1_000).formatted(.number.precision(.fractionLength(1))) ) km"
-        }
-        return "\( metres.formatted(.number.precision(.fractionLength(0))) ) m"
-    }
-
-    private func formattedWholeNumber(_ value: Double) -> String {
-        value.formatted(
-            .number
-                .precision(.fractionLength(0))
-                .rounded(rule: .toNearestOrAwayFromZero)
-        )
-    }
-
-    private func twoDigits(_ value: Int) -> String {
-        value.formatted(.number.precision(.integerLength(2)))
     }
 }
 
@@ -160,11 +135,11 @@ struct SessionSummaryView: View {
         SessionSummaryView(
             viewModel: SessionSummaryViewModel(
                 sessionId: "example",
-                database: try! DatabaseManager()
+                database: try! DatabaseManager(),
+                storageService: StorageService()
             ),
             onPlay: {},
             onShare: {},
-            onDelete: {},
             onDismiss: {}
         )
     }

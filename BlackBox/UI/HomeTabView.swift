@@ -23,9 +23,6 @@ struct HomeTabView: View {
                                 coordinator.showPlayer(sessionId: sessionId)
                             },
                             onShare: {},
-                            onDelete: {
-                                coordinator.popToRoot()
-                            },
                             onDismiss: {
                                 coordinator.popToRoot()
                             }

@@ -57,7 +57,11 @@ final class DependencyContainer {
     }
 
     func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel {
-        SessionSummaryViewModel(sessionId: sessionId, database: database)
+        SessionSummaryViewModel(
+            sessionId: sessionId,
+            database: database,
+            storageService: storageService
+        )
     }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
 }
