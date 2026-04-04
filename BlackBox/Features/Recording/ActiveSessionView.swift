@@ -44,7 +44,6 @@ struct ActiveSessionView: View {
                 )
             }
         }
-        .navigationTitle("Recording")
         .task {
             await viewModel.onAppear()
         }
