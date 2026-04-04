@@ -78,6 +78,9 @@ final class ActiveSessionViewModel {
     }
 
     deinit {
+        Task { @MainActor in
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
@@ -117,6 +120,7 @@ final class ActiveSessionViewModel {
         switch sessionState {
         case .recording:
             sessionState = .paused
+            UIApplication.shared.isIdleTimerDisabled = false
             taskBag.cancelTimerTask()
             Task { @MainActor [weak self] in
                 guard let self, var session = self.currentSession else { return }
@@ -126,6 +130,7 @@ final class ActiveSessionViewModel {
             }
         case .paused:
             sessionState = .recording
+            UIApplication.shared.isIdleTimerDisabled = true
             startTimerIfNeeded()
             Task { @MainActor [weak self] in
                 guard let self, var session = self.currentSession else { return }
@@ -154,6 +159,8 @@ final class ActiveSessionViewModel {
         cameraService.stop()
 
         audioSessionService.deactivate()
+
+        UIApplication.shared.isIdleTimerDisabled = false
 
         chunkEndTimes[chunkIndex] = .now
 
@@ -243,6 +250,7 @@ final class ActiveSessionViewModel {
         recordingEngine = engine
 
         sessionState = .recording
+        UIApplication.shared.isIdleTimerDisabled = true
         startTimerIfNeeded()
         startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
 

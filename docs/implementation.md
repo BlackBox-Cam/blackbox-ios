@@ -50,6 +50,7 @@ M2 defaults/decisions:
   - Standard: 720p/30, midpoint cap 2.2 Mbps, avg target 0.75×cap.
   - Compact (default): 720p/24, midpoint cap 0.9 Mbps, avg target 0.6×cap (PRD-size oriented, daylight-optimized).
 - Chunk rotation: 5 minutes default + shorter dev override.
+- Prevent auto-lock: `UIApplication.shared.isIdleTimerDisabled` enabled while actively recording.
 - HUD overlay: burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
 - Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).

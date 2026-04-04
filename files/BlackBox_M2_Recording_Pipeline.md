@@ -21,7 +21,11 @@ These choices are locked in for M2 so the implementation and docs stay consisten
 - **Background behavior:** “Best possible” on iOS — recording is supported while the app is in the foreground. The app should prevent auto-lock during an active session. If the app is backgrounded, iOS may interrupt camera capture; handle interruptions gracefully.
 - **HUD overlay:** Must be **burned into the recorded video** (timestamp + speed), not just drawn as a SwiftUI overlay.
 - **Speed source:** Use a placeholder speed of `0` for M2 (real GPS speed comes in M3).
-- **Capture defaults:** **1080p / 30fps**, HEVC primary with H.264 fallback.
+- **Capture defaults:** **Compact preset by default: 720p / 24fps**, HEVC primary with H.264 fallback.
+- **Quality presets (pre-Settings):**
+  - **High:** 1080p / 30fps (cap 5.5 Mbps, avg target 0.75×cap)
+  - **Standard:** 720p / 30fps (cap 2.2 Mbps, avg target 0.75×cap)
+  - **Compact (default):** 720p / 24fps (cap 0.9 Mbps, avg target 0.6×cap)
 - **Chunk duration:** Default **5 minutes**, with a developer testing override (shorter interval) to speed up iteration.
 
 ## Week 2: Camera Service Foundation

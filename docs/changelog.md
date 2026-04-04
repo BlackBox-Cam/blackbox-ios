@@ -43,6 +43,9 @@ All notable changes to this project will be documented in this file.
 - Persist `VideoChunk` metadata to the database each time a chunk file finalizes (rotation + session stop).
 - Upgrade `ActiveSessionViewModel` into a fuller state machine (`.idle`, `.recording`, `.paused`, `.completed(Session)`) and persist `Session` lifecycle state to the database.
 - Add crash recovery on launch: any sessions left `active`/`paused` are marked `completed` using the last finalized `VideoChunk`.
+- Wire `ActiveSessionView` to `ActiveSessionViewModel` for the end-to-end flow (start recording → chunk files on disk → stop → session saved → navigate to session summary).
+- Prevent auto-lock during active recording by toggling `UIApplication.shared.isIdleTimerDisabled`.
+- Optimise HUD overlay timestamp formatting by caching the formatted timestamp once per second (reduces per-frame overhead) with a DEBUG perf warning if a frame exceeds 16ms.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

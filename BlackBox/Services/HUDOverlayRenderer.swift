@@ -17,17 +17,25 @@ final class HUDOverlayRenderer: @unchecked Sendable {
     nonisolated(unsafe) private var pixelBufferPool: CVPixelBufferPool?
     nonisolated(unsafe) private var pixelBufferPoolWidth: Int = 0
     nonisolated(unsafe) private var pixelBufferPoolHeight: Int = 0
+    nonisolated(unsafe) private var cachedTimestampSecond: Int64?
+    nonisolated(unsafe) private var cachedTimestampText: String?
     nonisolated(unsafe) private var cachedOverlayKey: String?
     nonisolated(unsafe) private var cachedOverlayImage: CIImage?
     nonisolated private let logger = Logger(subsystem: "blackbox", category: "hud-overlay")
     nonisolated(unsafe) private var hasLoggedFirstSuccess: Bool = false
     nonisolated(unsafe) private var hasLoggedFirstFailure: Bool = false
+#if DEBUG
+    nonisolated(unsafe) private var hasLoggedPerfWarning: Bool = false
+#endif
 
     nonisolated init(ciContext: CIContext = CIContext(options: nil)) {
         self.ciContext = ciContext
     }
 
     nonisolated func render(sampleBuffer: CMSampleBuffer, speedText: String) -> CMSampleBuffer? {
+#if DEBUG
+        let perfStart = CFAbsoluteTimeGetCurrent()
+#endif
         guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return nil }
 
         let width = CVPixelBufferGetWidth(imageBuffer)
@@ -45,7 +53,7 @@ final class HUDOverlayRenderer: @unchecked Sendable {
             return nil
         }
 
-        let timestampText = Date.now.formatted(.dateTime.year().month().day().hour().minute().second())
+        let timestampText = timestampTextForCurrentSecond()
         let overlayImage = overlayImageIfNeeded(
             timestampText: timestampText,
             speedText: speedText,
@@ -72,11 +80,42 @@ final class HUDOverlayRenderer: @unchecked Sendable {
             logFirstFailureIfNeeded("Failed to create HUD-processed CMSampleBuffer")
         }
 
+#if DEBUG
+        let perfElapsedMs = (CFAbsoluteTimeGetCurrent() - perfStart) * 1000
+        if perfElapsedMs > 16, !hasLoggedPerfWarning {
+            hasLoggedPerfWarning = true
+            logger.warning(
+                "HUD overlay render exceeded 16ms: \(perfElapsedMs, privacy: .public) ms"
+            )
+        }
+#endif
+
         return out
     }
 }
 
 private extension HUDOverlayRenderer {
+    nonisolated static let timestampStyle = Date.FormatStyle.dateTime
+        .year()
+        .month()
+        .day()
+        .hour()
+        .minute()
+        .second()
+
+    nonisolated func timestampTextForCurrentSecond() -> String {
+        let epochSecond = Int64(Date.now.timeIntervalSince1970)
+        if cachedTimestampSecond == epochSecond, let cachedTimestampText {
+            return cachedTimestampText
+        }
+
+        let timestampText = Date(timeIntervalSince1970: TimeInterval(epochSecond))
+            .formatted(Self.timestampStyle)
+        cachedTimestampSecond = epochSecond
+        cachedTimestampText = timestampText
+        return timestampText
+    }
+
     nonisolated func logFirstFailureIfNeeded(_ message: String) {
         if hasLoggedFirstFailure { return }
         hasLoggedFirstFailure = true
