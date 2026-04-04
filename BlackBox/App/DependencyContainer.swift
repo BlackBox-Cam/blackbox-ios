@@ -40,6 +40,7 @@ final class DependencyContainer {
         ActiveSessionViewModel(
             cameraService: cameraService,
             audioSessionService: audioSessionService,
+            database: database,
             activeVideoCodec: activeVideoCodec
         )
     }

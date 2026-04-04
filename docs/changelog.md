@@ -40,6 +40,7 @@ All notable changes to this project will be documented in this file.
 - Update `ActiveSessionView` HUD UI to mirror the burned-in overlay format (timestamp + speed in a compact top-left box).
 - Added `AudioSessionService` to configure `AVAudioSession` (`.playAndRecord`, `.mixWithOthers`) and route interruption notifications to `ActiveSessionViewModel` so calls temporarily mute audio and restore afterwards.
 - Added `StorageService` + updated `StorageServiceProtocol` to define the on-disk layout (`sessions/{id}/chunks/`, `clips/`, `thumbnails/`) and provide storage usage + remaining-time estimation + cap enforcement helpers.
+- Persist `VideoChunk` metadata to the database each time a chunk file finalizes (rotation + session stop).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

@@ -21,12 +21,17 @@ final class ActiveSessionViewModel {
 
     let cameraService: CameraService
     private let audioSessionService: AudioSessionService
+    private let database: DatabaseManagerProtocol
     private let activeVideoCodec: VideoCodec
 
     @ObservationIgnored private let taskBag = TaskBag()
+    @ObservationIgnored private var currentSessionId: String?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
     @ObservationIgnored private var chunkIndex: Int = 0
+    @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
+    @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
+    @ObservationIgnored private var lastConfiguredResolution: String = ""
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
@@ -36,10 +41,12 @@ final class ActiveSessionViewModel {
     init(
         cameraService: CameraService,
         audioSessionService: AudioSessionService,
+        database: DatabaseManagerProtocol,
         activeVideoCodec: VideoCodec = .hevc
     ) {
         self.cameraService = cameraService
         self.audioSessionService = audioSessionService
+        self.database = database
         self.activeVideoCodec = activeVideoCodec
 
         self.audioSessionService.onInterruption = { [weak self] event in
@@ -114,31 +121,44 @@ final class ActiveSessionViewModel {
 
         audioSessionService.deactivate()
 
+        chunkEndTimes[chunkIndex] = .now
+
         let outputURL = await stopRecording()
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
+            await persistFinalizedChunkIfNeeded(url: outputURL)
             logRecordingOutput(url: outputURL, durationSeconds: max(elapsedSeconds, 1))
             await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
         }
 
+        let sessionId = currentSessionId
+
         recordingEngine = nil
+        currentSessionId = nil
         recordingBaseTimestamp = nil
         chunkIndex = 0
+        chunkStartTimes.removeAll(keepingCapacity: false)
+        chunkEndTimes.removeAll(keepingCapacity: false)
+        lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
         sessionState = .idle
-        return "placeholder-session-id"
+        return sessionId
     }
 
     private func startRecording() async {
         guard sessionState == .idle else { return }
 
+        currentSessionId = UUID().uuidString
+
         chunkIndex = 0
+        chunkStartTimes[chunkIndex] = .now
         recordingBaseTimestamp = Date.now
             .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacing(":", with: "-")
 
         cameraService.engine.setVideoRotationAngle(currentCaptureVideoRotationAngle())
         let dimensions = await captureVideoDimensions()
+        lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
 
         let engine = await startRecordingEngine(
@@ -197,6 +217,9 @@ final class ActiveSessionViewModel {
         chunkIndex += 1
         let nextURL = makeChunkOutputURL(baseTimestamp: recordingBaseTimestamp, index: chunkIndex)
 
+        let nextChunkIndex = chunkIndex
+        let previousChunkIndex = chunkIndex - 1
+
         await withCheckedContinuation { continuation in
             cameraService.engine.rotateChunk(
                 to: nextURL,
@@ -207,15 +230,23 @@ final class ActiveSessionViewModel {
                 isMuted: isMuted,
                 didStartNewChunk: { [weak self] newEngine in
                     Task { @MainActor in
-                        self?.recordingEngine = newEngine
+                        if let self, let newEngine {
+                            let now = Date.now
+                            self.recordingEngine = newEngine
+                            self.chunkStartTimes[nextChunkIndex] = now
+                            self.chunkEndTimes[previousChunkIndex] = now
+                            self.lastConfiguredResolution = "\(width)x\(height)"
+                        }
                         continuation.resume()
                     }
                 },
                 didFinalizePreviousChunk: { [weak self] previousURL in
                     guard let previousURL else { return }
                     Task { @MainActor in
-                        self?.finalizedChunkURLs.append(previousURL)
-                        await self?.validateChunkDurationIfNeeded(url: previousURL)
+                        guard let self else { return }
+                        self.finalizedChunkURLs.append(previousURL)
+                        await self.persistFinalizedChunkIfNeeded(url: previousURL)
+                        await self.validateChunkDurationIfNeeded(url: previousURL)
                     }
                 }
             )
@@ -320,6 +351,40 @@ final class ActiveSessionViewModel {
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
 
         return directory.appending(path: "chunk-\(baseTimestamp)-\(index).mp4", directoryHint: .notDirectory)
+    }
+
+    private func persistFinalizedChunkIfNeeded(url: URL) async {
+        guard let sessionId = currentSessionId else { return }
+        guard let index = chunkIndexFromURL(url) else { return }
+
+        let startTime = chunkStartTimes[index] ?? .now
+        var endTime = chunkEndTimes[index] ?? .now
+        if endTime < startTime { endTime = startTime }
+
+        let fileSizeBytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            .map { Int64($0) } ?? 0
+
+        let chunk = VideoChunk(
+            sessionId: sessionId,
+            filePath: url.path,
+            startTime: startTime,
+            endTime: endTime,
+            fileSizeBytes: fileSizeBytes,
+            codec: activeVideoCodec.rawValue,
+            resolution: lastConfiguredResolution
+        )
+
+        do {
+            try await database.saveVideoChunk(chunk)
+        } catch {
+            logger.error("Failed to persist VideoChunk: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func chunkIndexFromURL(_ url: URL) -> Int? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard let last = name.split(separator: "-").last else { return nil }
+        return Int(last)
     }
 
     private func logRecordingOutput(url: URL, durationSeconds: Int) {

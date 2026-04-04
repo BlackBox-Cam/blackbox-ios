@@ -54,6 +54,7 @@ M2 defaults/decisions:
 - Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
 - Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
 - Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only). Output saved under `Documents/Recordings/` (temporary for easier extraction).
+- Chunk metadata: when each chunk finalizes, a `VideoChunk` record is persisted via `DatabaseManager.saveVideoChunk(_:)` (session ID is temporary until the full session state machine is implemented).
 - Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC mono at 64 kbps when not muted.
 - Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
 - Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.

@@ -54,7 +54,7 @@ struct ActiveSessionView: View {
 #Preview {
     NavigationStack {
         ActiveSessionView(
-            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), activeVideoCodec: .hevc),
+            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), database: try! DatabaseManager(), activeVideoCodec: .hevc),
             onStopSession: { _ in }
         )
     }
