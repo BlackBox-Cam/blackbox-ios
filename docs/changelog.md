@@ -37,6 +37,7 @@ All notable changes to this project will be documented in this file.
 - Preserve CMSampleBuffer attachments when creating HUD-processed video sample buffers (improves compatibility with writer expectations).
 - Improve HUD overlay debugging by logging one-time success/failure reasons when HUD frame processing is (or isn’t) active.
 - Fix HUD overlay sample-buffer creation by generating an output video format description for the processed pixel buffer before calling `CMSampleBufferCreateReadyWithImageBuffer`.
+- Update `ActiveSessionView` HUD UI to mirror the burned-in overlay format (timestamp + speed in a compact top-left box).
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

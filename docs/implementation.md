@@ -67,7 +67,7 @@ M2 progress:
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
 - `BlackBox/Features/Recording/ActiveSessionViewModel.swift` (recording screen state + lifecycle `.task` entrypoint; drives DEBUG chunk rotation every 20s and release rotation every 5 min)
-- `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD + controls)
+- `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD matching burned-in overlay + controls)
 - `BlackBox/Features/Recording/RecordingTopHUD.swift`
 - `BlackBox/Features/Recording/SpeedDisplay.swift` (placeholder `0` until M3)
 - `BlackBox/Features/Recording/RecordingBottomControls.swift`

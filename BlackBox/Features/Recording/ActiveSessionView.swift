@@ -23,12 +23,9 @@ struct ActiveSessionView: View {
                 RecordingTopHUD(
                     sessionState: viewModel.sessionState,
                     formattedTime: viewModel.formattedElapsedTime,
+                    currentSpeed: viewModel.currentSpeed,
                     isMuted: viewModel.isMuted
                 )
-
-                Spacer()
-
-                SpeedDisplay(currentSpeed: viewModel.currentSpeed)
 
                 Spacer()
 
