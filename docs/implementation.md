@@ -1,6 +1,6 @@
 # BlackBox — Implementation Notes
 
-**Last updated:** 2026-04-03
+**Last updated:** 2026-04-04
 
 This document is a lightweight “where things live” index for the current codebase. It complements `docs/architecture.md` (design) by pointing to the concrete implementation files.
 
@@ -57,12 +57,14 @@ M2 defaults/decisions:
 - Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC mono at 64 kbps when not muted.
 - Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
 - Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.
+- Audio session: `AudioSessionService` configures `AVAudioSession` for recording and reports interruptions so calls can temporarily mute audio.
 
 M2 progress:
 - `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)
 - `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state; configures `CaptureEngine` at init and delegates start/stop/toggle)
 - `BlackBox/Services/HUDOverlayRenderer.swift` (CI/CoreGraphics overlay renderer used in the capture delegate; draws timestamp + speed placeholder onto frames)
 - `BlackBox/Services/RecordingQualityPreset.swift` (recording preset definitions: resolution/fps + bitrate behavior: avg < cap)
+- `BlackBox/Services/AudioSessionService.swift` (`AVAudioSession` category/options setup for recording; maps interruption notifications into `began`/`ended` events)
 - `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
 - `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
 - `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)

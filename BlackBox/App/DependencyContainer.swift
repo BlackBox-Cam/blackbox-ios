@@ -4,15 +4,18 @@ import Foundation
 final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
+    let audioSessionService: AudioSessionService
     let activeVideoCodec: VideoCodec
 
     init(
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
+        audioSessionService: AudioSessionService,
         activeVideoCodec: VideoCodec
     ) {
         self.database = database
         self.cameraService = cameraService
+        self.audioSessionService = audioSessionService
         self.activeVideoCodec = activeVideoCodec
     }
 
@@ -22,6 +25,7 @@ final class DependencyContainer {
         try self.init(
             database: DatabaseManager(),
             cameraService: CameraService(),
+            audioSessionService: AudioSessionService(),
             activeVideoCodec: activeCodec
         )
     }
@@ -29,7 +33,11 @@ final class DependencyContainer {
     // Factory methods for ViewModels will be added as features are built:
     // func makeHomeViewModel() -> HomeViewModel { ... }
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
-        ActiveSessionViewModel(cameraService: cameraService, activeVideoCodec: activeVideoCodec)
+        ActiveSessionViewModel(
+            cameraService: cameraService,
+            audioSessionService: audioSessionService,
+            activeVideoCodec: activeVideoCodec
+        )
     }
     // func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel { ... }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }

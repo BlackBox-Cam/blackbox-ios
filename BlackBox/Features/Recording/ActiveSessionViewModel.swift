@@ -20,6 +20,7 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
 
     let cameraService: CameraService
+    private let audioSessionService: AudioSessionService
     private let activeVideoCodec: VideoCodec
 
     @ObservationIgnored private let taskBag = TaskBag()
@@ -28,11 +29,22 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var chunkIndex: Int = 0
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
+    @ObservationIgnored private var userMuted: Bool = false
+    @ObservationIgnored private var isInterruptionMuted: Bool = false
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
-    init(cameraService: CameraService, activeVideoCodec: VideoCodec = .hevc) {
+    init(
+        cameraService: CameraService,
+        audioSessionService: AudioSessionService,
+        activeVideoCodec: VideoCodec = .hevc
+    ) {
         self.cameraService = cameraService
+        self.audioSessionService = audioSessionService
         self.activeVideoCodec = activeVideoCodec
+
+        self.audioSessionService.onInterruption = { [weak self] event in
+            self?.handleAudioInterruption(event)
+        }
     }
 
     var formattedElapsedTime: String {
@@ -44,6 +56,7 @@ final class ActiveSessionViewModel {
     }
 
     func onAppear() async {
+        audioSessionService.activateForRecording()
         await startRecording()
         cameraService.start()
     }
@@ -53,8 +66,29 @@ final class ActiveSessionViewModel {
     }
 
     func toggleMute() {
-        isMuted.toggle()
-        recordingEngine?.setMuted(isMuted)
+        userMuted.toggle()
+        updateMuteState()
+    }
+
+    private func updateMuteState() {
+        let nextMuted = userMuted || isInterruptionMuted
+        guard isMuted != nextMuted else { return }
+        isMuted = nextMuted
+        recordingEngine?.setMuted(nextMuted)
+    }
+
+    private func handleAudioInterruption(_ event: AudioSessionService.InterruptionEvent) {
+        switch event {
+        case .began:
+            isInterruptionMuted = true
+            updateMuteState()
+        case .ended(let shouldResume):
+            isInterruptionMuted = false
+            updateMuteState()
+            if shouldResume {
+                audioSessionService.activateForRecording()
+            }
+        }
     }
 
     func togglePause() {
@@ -77,6 +111,8 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
 
         cameraService.stop()
+
+        audioSessionService.deactivate()
 
         let outputURL = await stopRecording()
         if let outputURL {
