@@ -5,17 +5,20 @@ final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
     let audioSessionService: AudioSessionService
+    let storageService: StorageServiceProtocol
     let activeVideoCodec: VideoCodec
 
     init(
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
         audioSessionService: AudioSessionService,
+        storageService: StorageServiceProtocol,
         activeVideoCodec: VideoCodec
     ) {
         self.database = database
         self.cameraService = cameraService
         self.audioSessionService = audioSessionService
+        self.storageService = storageService
         self.activeVideoCodec = activeVideoCodec
     }
 
@@ -26,6 +29,7 @@ final class DependencyContainer {
             database: DatabaseManager(),
             cameraService: CameraService(),
             audioSessionService: AudioSessionService(),
+            storageService: StorageService(),
             activeVideoCodec: activeCodec
         )
     }

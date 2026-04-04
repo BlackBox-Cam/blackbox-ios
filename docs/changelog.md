@@ -39,6 +39,7 @@ All notable changes to this project will be documented in this file.
 - Fix HUD overlay sample-buffer creation by generating an output video format description for the processed pixel buffer before calling `CMSampleBufferCreateReadyWithImageBuffer`.
 - Update `ActiveSessionView` HUD UI to mirror the burned-in overlay format (timestamp + speed in a compact top-left box).
 - Added `AudioSessionService` to configure `AVAudioSession` (`.playAndRecord`, `.mixWithOthers`) and route interruption notifications to `ActiveSessionViewModel` so calls temporarily mute audio and restore afterwards.
+- Added `StorageService` + updated `StorageServiceProtocol` to define the on-disk layout (`sessions/{id}/chunks/`, `clips/`, `thumbnails/`) and provide storage usage + remaining-time estimation + cap enforcement helpers.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
