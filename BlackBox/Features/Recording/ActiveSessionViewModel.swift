@@ -21,6 +21,7 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
 
     private let cameraService: CameraServiceProtocol
+    private let locationService: LocationServiceProtocol
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
@@ -43,12 +44,14 @@ final class ActiveSessionViewModel {
 
     init(
         cameraService: CameraServiceProtocol,
+        locationService: LocationServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
         activeVideoCodec: VideoCodec = .hevc
     ) {
         self.cameraService = cameraService
+        self.locationService = locationService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
@@ -72,6 +75,8 @@ final class ActiveSessionViewModel {
     }
 
     func onAppear() async {
+        locationService.requestPermission()
+        locationService.startUpdating()
         audioSessionService.activateForRecording()
         await startRecording()
         cameraService.start()
@@ -157,6 +162,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
 
         cameraService.stop()
+        locationService.stopUpdating()
 
         audioSessionService.deactivate()
 

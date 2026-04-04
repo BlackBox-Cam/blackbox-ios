@@ -82,3 +82,4 @@ M2 progress:
 
 M3 progress:
 - `BlackBox/Services/LocationService.swift` (`@MainActor @Observable` Core Location wrapper with `nonisolated` delegate callbacks bridged back to `@MainActor`; configured for automotive navigation and background location updates)
+- `BlackBox/App/DependencyContainer.swift` wires `LocationService` into `ActiveSessionViewModel` so recording sessions can request permission automatically and start continuous location updates as the screen appears.
