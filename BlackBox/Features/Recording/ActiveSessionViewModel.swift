@@ -201,6 +201,7 @@ final class ActiveSessionViewModel {
         if var session {
             session.endTime = .now
             session.status = "completed"
+            session.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
             session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                 partial += size
@@ -598,6 +599,22 @@ final class ActiveSessionViewModel {
             try await database.saveSession(session)
         } catch {
             logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func calculateAverageSpeed(sessionId: String) async -> Double {
+        do {
+            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let movingPoints = points.filter { $0.speedKmh >= 2 }
+            guard !movingPoints.isEmpty else { return 0 }
+
+            let totalSpeed = movingPoints.reduce(0) { partialResult, point in
+                partialResult + point.speedKmh
+            }
+            return totalSpeed / Double(movingPoints.count)
+        } catch {
+            logger.error("Failed to calculate average speed: \(String(describing: error), privacy: .public)")
+            return 0
         }
     }
 
