@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import Foundation
 import Observation
 import OSLog
@@ -89,6 +90,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
+        taskBag.cancelLocationLogTask()
     }
 
     func toggleCamera() {
@@ -160,6 +162,9 @@ final class ActiveSessionViewModel {
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
+        taskBag.cancelLocationLogTask()
+
+        await logCurrentLocation()
 
         cameraService.stop()
         locationService.stopUpdating()
@@ -259,6 +264,7 @@ final class ActiveSessionViewModel {
         UIApplication.shared.isIdleTimerDisabled = true
         startTimerIfNeeded()
         startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
+        startLocationLoggingIfNeeded()
 
 #if DEBUG
         taskBag.setAutoStopTask(Task { [weak self] in
@@ -497,6 +503,43 @@ final class ActiveSessionViewModel {
         })
     }
 
+    private func startLocationLoggingIfNeeded() {
+        taskBag.setLocationLogTask(Task { [weak self] in
+            guard let self else { return }
+
+            await self.logCurrentLocation()
+
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(120))
+                guard !Task.isCancelled else { break }
+                await self.logCurrentLocation()
+            }
+        })
+    }
+
+    private func logCurrentLocation() async {
+        guard let sessionId = currentSession?.id else { return }
+        guard let location = locationService.currentLocation else { return }
+
+        let altitudeMetres: Double? = location.verticalAccuracy < 0 ? nil : location.altitude
+        let point = LocationPoint(
+            sessionId: sessionId,
+            latitude: location.coordinate.latitude,
+            longitude: location.coordinate.longitude,
+            altitudeMetres: altitudeMetres,
+            speedKmh: max(0, location.speed * 3.6),
+            accuracyMetres: location.horizontalAccuracy,
+            timestamp: .now,
+            isEstimated: location.horizontalAccuracy < 0
+        )
+
+        do {
+            try await database.saveLocationPoint(point)
+        } catch {
+            logger.error("Failed to persist LocationPoint: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
     }
@@ -526,6 +569,7 @@ private final class TaskBag {
     private let timerTask = Mutex<Task<Void, Never>?>(nil)
     private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
     private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
+    private let locationLogTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -569,9 +613,24 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setLocationLogTask(_ task: Task<Void, Never>) {
+        locationLogTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelLocationLogTask() {
+        locationLogTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
         cancelChunkRotationTask()
+        cancelLocationLogTask()
     }
 }
