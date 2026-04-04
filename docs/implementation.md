@@ -79,3 +79,6 @@ M2 progress:
 - `BlackBox/Features/Recording/RecordingTopHUD.swift`
 - `BlackBox/Features/Recording/SpeedDisplay.swift` (placeholder `0` until M3)
 - `BlackBox/Features/Recording/RecordingBottomControls.swift`
+
+M3 progress:
+- `BlackBox/Services/LocationService.swift` (`@MainActor @Observable` Core Location wrapper with `nonisolated` delegate callbacks bridged back to `@MainActor`; configured for automotive navigation and background location updates)

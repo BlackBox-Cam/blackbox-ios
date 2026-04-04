@@ -46,6 +46,7 @@ All notable changes to this project will be documented in this file.
 - Wire `ActiveSessionView` to `ActiveSessionViewModel` for the end-to-end flow (start recording → chunk files on disk → stop → session saved → navigate to session summary).
 - Prevent auto-lock during active recording by toggling `UIApplication.shared.isIdleTimerDisabled`.
 - Optimise HUD overlay timestamp formatting by caching the formatted timestamp once per second (reduces per-frame overhead) with a DEBUG perf warning if a frame exceeds 16ms.
+- Added `LocationService` for M3 as an `@MainActor @Observable` wrapper around `CLLocationManager` with `nonisolated` delegate callbacks bridged to `@MainActor`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
