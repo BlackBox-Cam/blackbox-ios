@@ -56,6 +56,7 @@ struct ActiveSessionView: View {
             viewModel: ActiveSessionViewModel(
                 cameraService: CameraService(),
                 locationService: LocationService(),
+                speedService: SpeedService(),
                 audioSessionService: AudioSessionService(),
                 storageService: StorageService(),
                 database: try! DatabaseManager(),

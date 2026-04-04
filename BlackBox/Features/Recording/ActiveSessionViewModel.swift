@@ -23,6 +23,7 @@ final class ActiveSessionViewModel {
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
+    private let speedService: SpeedServiceProtocol
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
@@ -42,11 +43,13 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var userMuted: Bool = false
     @ObservationIgnored private var isInterruptionMuted: Bool = false
     @ObservationIgnored private var lastKnownValidLocation: CLLocation?
+    @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(
         cameraService: CameraServiceProtocol,
         locationService: LocationServiceProtocol,
+        speedService: SpeedServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
@@ -54,6 +57,7 @@ final class ActiveSessionViewModel {
     ) {
         self.cameraService = cameraService
         self.locationService = locationService
+        self.speedService = speedService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
@@ -92,6 +96,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
+        taskBag.cancelSpeedMonitoringTask()
     }
 
     func toggleCamera() {
@@ -164,8 +169,10 @@ final class ActiveSessionViewModel {
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
+        taskBag.cancelSpeedMonitoringTask()
 
         await logCurrentLocation()
+        await persistTopSpeed()
 
         cameraService.stop()
         locationService.stopUpdating()
@@ -218,6 +225,9 @@ final class ActiveSessionViewModel {
         lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
         lastKnownValidLocation = nil
+        lastProcessedLocationTimestamp = nil
+        speedService.reset()
+        currentSpeed = speedService.currentSpeedFormatted
         return sessionId
     }
 
@@ -264,9 +274,12 @@ final class ActiveSessionViewModel {
 
         sessionState = .recording
         UIApplication.shared.isIdleTimerDisabled = true
+        speedService.reset()
+        currentSpeed = speedService.currentSpeedFormatted
         startTimerIfNeeded()
         startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
         startLocationLoggingIfNeeded()
+        startSpeedMonitoringIfNeeded()
 
 #if DEBUG
         taskBag.setAutoStopTask(Task { [weak self] in
@@ -510,13 +523,35 @@ final class ActiveSessionViewModel {
             guard let self else { return }
 
             await self.logCurrentLocation()
+            await self.persistTopSpeed()
 
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(120))
                 guard !Task.isCancelled else { break }
                 await self.logCurrentLocation()
+                await self.persistTopSpeed()
             }
         })
+    }
+
+    private func startSpeedMonitoringIfNeeded() {
+        taskBag.setSpeedMonitoringTask(Task { [weak self] in
+            while let self, !Task.isCancelled {
+                self.processLatestLocationIfNeeded()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        })
+    }
+
+    private func processLatestLocationIfNeeded() {
+        guard let location = locationService.currentLocation else { return }
+        guard location.horizontalAccuracy >= 0 else { return }
+        guard lastProcessedLocationTimestamp != location.timestamp else { return }
+
+        lastProcessedLocationTimestamp = location.timestamp
+        speedService.update(from: location)
+        currentSpeed = speedService.currentSpeedFormatted
+        lastKnownValidLocation = location
     }
 
     private func logCurrentLocation() async {
@@ -554,6 +589,18 @@ final class ActiveSessionViewModel {
         }
     }
 
+    private func persistTopSpeed() async {
+        guard var session = currentSession else { return }
+        session.topSpeedKmh = speedService.topSpeedKmh
+        currentSession = session
+
+        do {
+            try await database.saveSession(session)
+        } catch {
+            logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
     }
@@ -584,6 +631,7 @@ private final class TaskBag {
     private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
     private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
     private let locationLogTask = Mutex<Task<Void, Never>?>(nil)
+    private let speedMonitoringTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -641,10 +689,25 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setSpeedMonitoringTask(_ task: Task<Void, Never>) {
+        speedMonitoringTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelSpeedMonitoringTask() {
+        speedMonitoringTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
         cancelChunkRotationTask()
         cancelLocationLogTask()
+        cancelSpeedMonitoringTask()
     }
 }

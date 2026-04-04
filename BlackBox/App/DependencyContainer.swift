@@ -5,6 +5,7 @@ final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
+    let speedService: SpeedServiceProtocol
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
     let activeVideoCodec: VideoCodec
@@ -13,6 +14,7 @@ final class DependencyContainer {
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
         locationService: LocationServiceProtocol,
+        speedService: SpeedServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         activeVideoCodec: VideoCodec
@@ -20,6 +22,7 @@ final class DependencyContainer {
         self.database = database
         self.cameraService = cameraService
         self.locationService = locationService
+        self.speedService = speedService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.activeVideoCodec = activeVideoCodec
@@ -32,6 +35,7 @@ final class DependencyContainer {
             database: DatabaseManager(),
             cameraService: CameraService(),
             locationService: LocationService(),
+            speedService: SpeedService(),
             audioSessionService: AudioSessionService(),
             storageService: StorageService(),
             activeVideoCodec: activeCodec
@@ -44,6 +48,7 @@ final class DependencyContainer {
         ActiveSessionViewModel(
             cameraService: cameraService,
             locationService: locationService,
+            speedService: speedService,
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
