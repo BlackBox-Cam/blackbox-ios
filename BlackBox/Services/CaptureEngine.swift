@@ -25,6 +25,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
     nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
     nonisolated(unsafe) private var hudOverlayRenderer: HUDOverlayRenderer?
+    nonisolated private let hudSpeedText = Mutex<String>("0 km/h")
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
@@ -32,6 +33,12 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
         currentEngine.withLock { $0 = engine }
+    }
+
+    nonisolated func setHUDSpeedText(_ speedText: String) {
+        hudSpeedText.withLock { current in
+            current = speedText
+        }
     }
 
     nonisolated func startRecording(
@@ -342,8 +349,8 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         guard let engine else { return }
 
         if output is AVCaptureVideoDataOutput {
-            // Placeholder speed until M3.
-            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, speedText: "0 km/h") {
+            let speedText = hudSpeedText.withLock { $0 }
+            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, speedText: speedText) {
                 engine.appendVideoSample(processed)
             } else {
                 engine.appendVideoSample(sampleBuffer)

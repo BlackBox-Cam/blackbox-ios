@@ -230,6 +230,7 @@ final class ActiveSessionViewModel {
         lastProcessedLocationTimestamp = nil
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
         return sessionId
     }
 
@@ -278,6 +279,7 @@ final class ActiveSessionViewModel {
         UIApplication.shared.isIdleTimerDisabled = true
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
         startTimerIfNeeded()
         startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
         startLocationLoggingIfNeeded()
@@ -553,6 +555,7 @@ final class ActiveSessionViewModel {
         lastProcessedLocationTimestamp = location.timestamp
         speedService.update(from: location)
         currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
         lastKnownValidLocation = location
     }
 
@@ -643,6 +646,10 @@ final class ActiveSessionViewModel {
             logger.error("Failed to calculate total distance: \(String(describing: error), privacy: .public)")
             return 0
         }
+    }
+
+    private func updateHUDSpeedText() {
+        cameraService.engine.setHUDSpeedText("\(currentSpeed) km/h")
     }
 
     private func twoDigits(_ value: Int) -> String {
