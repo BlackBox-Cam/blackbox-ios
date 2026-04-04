@@ -26,6 +26,8 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
     @ObservationIgnored private var chunkIndex: Int = 0
+    @ObservationIgnored private var finalizedChunkURLs: [URL] = []
+    @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(cameraService: CameraService, activeVideoCodec: VideoCodec = .hevc) {
@@ -78,12 +80,15 @@ final class ActiveSessionViewModel {
 
         let outputURL = await stopRecording()
         if let outputURL {
+            finalizedChunkURLs.append(outputURL)
             logRecordingOutput(url: outputURL, durationSeconds: max(elapsedSeconds, 1))
+            await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
         }
 
         recordingEngine = nil
         recordingBaseTimestamp = nil
         chunkIndex = 0
+        finalizedChunkURLs.removeAll(keepingCapacity: false)
         sessionState = .idle
         return "placeholder-session-id"
     }
@@ -173,11 +178,70 @@ final class ActiveSessionViewModel {
                 didFinalizePreviousChunk: { [weak self] previousURL in
                     guard let previousURL else { return }
                     Task { @MainActor in
-                        self?.logger.info("Chunk finalized: \(previousURL.path, privacy: .public)")
+                        self?.finalizedChunkURLs.append(previousURL)
+                        await self?.validateChunkDurationIfNeeded(url: previousURL)
                     }
                 }
             )
         }
+    }
+
+    private func validateChunkDurationIfNeeded(url: URL) async {
+#if DEBUG
+        let asset = AVURLAsset(url: url)
+        let duration: CMTime
+        do {
+            duration = try await asset.load(.duration)
+        } catch {
+            logger.info("Chunk finalized (duration unavailable): \(url.lastPathComponent, privacy: .public)")
+            return
+        }
+
+        let seconds = duration.seconds
+        let expected = Double(chunkRotationIntervalSeconds)
+        let tolerance = 0.75
+        let delta = seconds - expected
+
+        let secondsString = seconds.formatted(.number.precision(.fractionLength(2)))
+        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
+        if abs(delta) > tolerance {
+            logger.warning("Chunk duration drift: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s vs expected \(expected, privacy: .public)s)")
+        } else {
+            logger.info("Chunk finalized: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        }
+#else
+        _ = url
+#endif
+    }
+
+    private func validateFinalizedChunksIfNeeded(elapsedSeconds: Int) async {
+#if DEBUG
+        guard !finalizedChunkURLs.isEmpty else { return }
+
+        var totalSeconds: Double = 0
+        for url in finalizedChunkURLs {
+            let asset = AVURLAsset(url: url)
+            if let duration = try? await asset.load(.duration) {
+                totalSeconds += duration.seconds
+            }
+        }
+
+        let elapsed = Double(elapsedSeconds)
+        let delta = totalSeconds - elapsed
+        let tolerance = 1.0
+
+        let totalString = totalSeconds.formatted(.number.precision(.fractionLength(2)))
+        let elapsedString = elapsed.formatted(.number.precision(.fractionLength(2)))
+        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
+
+        if abs(delta) > tolerance {
+            logger.warning("Chunk total duration mismatch — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        } else {
+            logger.info("Chunk total duration OK — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        }
+#else
+        _ = elapsedSeconds
+#endif
     }
 
     private func captureVideoDimensions() async -> (width: Int, height: Int) {
@@ -254,15 +318,17 @@ final class ActiveSessionViewModel {
 
     private func startChunkRotationIfNeeded(width: Int, height: Int) {
         taskBag.setChunkRotationTask(Task { [weak self] in
-            let rotationInterval: Duration = {
+            let rotationIntervalSeconds: Int = {
 #if DEBUG
-                .seconds(20)
+                20
 #else
-                .seconds(5 * 60)
+                5 * 60
 #endif
             }()
+            let rotationInterval: Duration = .seconds(rotationIntervalSeconds)
 
             while let self, !Task.isCancelled {
+                self.chunkRotationIntervalSeconds = rotationIntervalSeconds
                 try? await Task.sleep(for: rotationInterval)
                 guard !Task.isCancelled else { break }
                 await self.rotateChunk(width: width, height: height)
