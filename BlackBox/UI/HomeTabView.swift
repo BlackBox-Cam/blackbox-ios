@@ -10,9 +10,12 @@ struct HomeTabView: View {
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
                     case .activeSession:
-                        ActiveSessionView(onStopSession: { sessionId in
+                        ActiveSessionView(
+                            viewModel: container.makeActiveSessionViewModel(),
+                            onStopSession: { sessionId in
                             coordinator.showSummary(sessionId: sessionId)
-                        })
+                        }
+                        )
                     case .sessionSummary(let sessionId):
                         SessionSummaryView(sessionId: sessionId, onPlay: { id in
                             coordinator.showPlayer(sessionId: id)
@@ -32,4 +35,3 @@ struct HomeTabView: View {
         }
     }
 }
-

@@ -14,6 +14,20 @@ This milestone builds the complete video recording pipeline using a two-layer ar
 
 **⚠️ All recording features must be tested on a real iPhone.**
 
+### Local Decisions (This Repo)
+
+These choices are locked in for M2 so the implementation and docs stay consistent:
+
+- **Background behavior:** “Best possible” on iOS — recording is supported while the app is in the foreground. The app should prevent auto-lock during an active session. If the app is backgrounded, iOS may interrupt camera capture; handle interruptions gracefully.
+- **HUD overlay:** Must be **burned into the recorded video** (timestamp + speed), not just drawn as a SwiftUI overlay.
+- **Speed source:** Use a placeholder speed of `0` for M2 (real GPS speed comes in M3).
+- **Capture defaults:** **Compact preset by default: 720p / 24fps**, HEVC primary with H.264 fallback.
+- **Quality presets (pre-Settings):**
+  - **High:** 1080p / 30fps (cap 5.5 Mbps, avg target 0.75×cap)
+  - **Standard:** 720p / 30fps (cap 2.2 Mbps, avg target 0.75×cap)
+  - **Compact (default):** 720p / 24fps (cap 0.9 Mbps, avg target 0.6×cap)
+- **Chunk duration:** Default **5 minutes**, with a developer testing override (shorter interval) to speed up iteration.
+
 ## Week 2: Camera Service Foundation
 
 ### Task 2.1 — Create CaptureEngine
@@ -25,8 +39,9 @@ This milestone builds the complete video recording pipeline using a two-layer ar
 ```swift
 // Services/CaptureEngine.swift
 import AVFoundation
+import Synchronization
 
-final class CaptureEngine: @unchecked Sendable {
+final class CaptureEngine: NSObject, @unchecked Sendable {
     // Safety invariant: all mutable state accessed exclusively on sessionQueue.
     
     let captureSession = AVCaptureSession()
@@ -35,11 +50,13 @@ final class CaptureEngine: @unchecked Sendable {
     private var currentPosition: AVCaptureDevice.Position = .back
     private var videoInput: AVCaptureDeviceInput?
 
-    func configure(
-        defaultPosition: AVCaptureDevice.Position,
-        delegate: AVCaptureVideoDataOutputSampleBufferDelegate
-                 & AVCaptureAudioDataOutputSampleBufferDelegate
-    ) {
+    private let currentEngine = Mutex<RecordingEngine?>(nil)
+
+    func setRecordingEngine(_ engine: RecordingEngine?) {
+        currentEngine.withLock { $0 = engine }
+    }
+
+    func configure(defaultPosition: AVCaptureDevice.Position) {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()
             captureSession.sessionPreset = .high
@@ -56,13 +73,13 @@ final class CaptureEngine: @unchecked Sendable {
             let videoOutput = AVCaptureVideoDataOutput()
             if captureSession.canAddOutput(videoOutput) {
                 captureSession.addOutput(videoOutput)
-                videoOutput.setSampleBufferDelegate(delegate, queue: dataOutputQueue)
+                videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             let audioOutput = AVCaptureAudioDataOutput()
             if captureSession.canAddOutput(audioOutput) {
                 captureSession.addOutput(audioOutput)
-                audioOutput.setSampleBufferDelegate(delegate, queue: dataOutputQueue)
+                audioOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
             }
 
             captureSession.commitConfiguration()
@@ -105,6 +122,23 @@ final class CaptureEngine: @unchecked Sendable {
             }
             captureSession.commitConfiguration()
             completion(newPosition)
+        }
+    }
+}
+
+extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
+    func captureOutput(
+        _ output: AVCaptureOutput,
+        didOutput sampleBuffer: CMSampleBuffer,
+        from connection: AVCaptureConnection
+    ) {
+        let engine = currentEngine.withLock { $0 }
+        guard let engine else { return }
+
+        if output is AVCaptureVideoDataOutput {
+            engine.appendVideoSample(sampleBuffer)
+        } else {
+            engine.appendAudioSample(sampleBuffer)
         }
     }
 }
@@ -372,6 +406,8 @@ See Task 2.6 code in the Architecture Review document. Key points:
 - `@unchecked Sendable` with `Mutex<Bool>` for `isRecording` and `isMuted`
 - `setMuted(_:)` method using Mutex
 - `stopWriting() async -> URL?` for clean finalisation
+
+For Task 2.9 validation, the app can create a DEBUG-only test recording that auto-stops after 60 seconds and saves to `Documents/Recordings/` (temporary for easier extraction) so you can inspect file size and playback quality.
 
 Wire the delegate in `CaptureEngine` to route samples through a `Mutex<RecordingEngine?>`:
 

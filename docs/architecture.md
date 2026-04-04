@@ -199,6 +199,14 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 
 **CaptureEngine safety invariant:** All mutable state is accessed exclusively on `sessionQueue`. This invariant must hold for the `@unchecked Sendable` conformance to be correct. AVFoundation requires a serial GCD queue because `AVCaptureSession.startRunning()` blocks the calling thread, which is illegal on an actor's executor.
 
+#### Recording Defaults (M2)
+
+- **Default capture:** 1080p / 30fps (HEVC primary, H.264 fallback).
+- **Chunking:** 5-minute chunk rotation by default, with a developer/testing override to use a shorter interval.
+- **HUD overlay:** Timestamp + speed must be **burned into the recorded video** (not just displayed as a SwiftUI overlay).
+- **Speed in M2:** Placeholder `0` (real speed pipeline is implemented in M3).
+- **Foreground requirement:** iOS camera capture is expected to run while the app is in the foreground; prevent auto-lock during active recording and handle capture interruptions gracefully if the app is backgrounded.
+
 ### 2.6 Data Layer
 
 | Component | Technology | Responsibility |

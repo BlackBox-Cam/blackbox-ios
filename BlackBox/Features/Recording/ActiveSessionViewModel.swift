@@ -1,0 +1,571 @@
+import AVFoundation
+import Foundation
+import Observation
+import OSLog
+import Synchronization
+import UIKit
+
+@MainActor
+@Observable
+final class ActiveSessionViewModel {
+    enum SessionState: Equatable {
+        case idle
+        case recording
+        case paused
+        case completed(Session)
+    }
+
+    private(set) var sessionState: SessionState = .idle
+    private(set) var isMuted: Bool = false
+    private(set) var currentSpeed: String = "0"
+    private(set) var elapsedSeconds: Int = 0
+
+    private let cameraService: CameraServiceProtocol
+    private let audioSessionService: AudioSessionService
+    private let storageService: StorageServiceProtocol
+    private let database: DatabaseManagerProtocol
+    private let activeVideoCodec: VideoCodec
+
+    @ObservationIgnored private let taskBag = TaskBag()
+    @ObservationIgnored private var currentSession: Session?
+    @ObservationIgnored private var sessionDirectories: SessionDirectories?
+    @ObservationIgnored private var recordingEngine: RecordingEngine?
+    @ObservationIgnored private var recordingBaseTimestamp: String?
+    @ObservationIgnored private var chunkIndex: Int = 0
+    @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
+    @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
+    @ObservationIgnored private var lastConfiguredResolution: String = ""
+    @ObservationIgnored private var finalizedChunkURLs: [URL] = []
+    @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
+    @ObservationIgnored private var userMuted: Bool = false
+    @ObservationIgnored private var isInterruptionMuted: Bool = false
+    private let logger = Logger(subsystem: "blackbox", category: "recording")
+
+    init(
+        cameraService: CameraServiceProtocol,
+        audioSessionService: AudioSessionService,
+        storageService: StorageServiceProtocol,
+        database: DatabaseManagerProtocol,
+        activeVideoCodec: VideoCodec = .hevc
+    ) {
+        self.cameraService = cameraService
+        self.audioSessionService = audioSessionService
+        self.storageService = storageService
+        self.database = database
+        self.activeVideoCodec = activeVideoCodec
+
+        self.audioSessionService.onInterruption = { [weak self] event in
+            self?.handleAudioInterruption(event)
+        }
+    }
+
+    var captureSession: AVCaptureSession {
+        cameraService.engine.captureSession
+    }
+
+    var formattedElapsedTime: String {
+        // Avoid String(format:) per project rules.
+        let hours = elapsedSeconds / 3600
+        let minutes = (elapsedSeconds % 3600) / 60
+        let seconds = elapsedSeconds % 60
+        return "\(twoDigits(hours)):\(twoDigits(minutes)):\(twoDigits(seconds))"
+    }
+
+    func onAppear() async {
+        audioSessionService.activateForRecording()
+        await startRecording()
+        cameraService.start()
+    }
+
+    deinit {
+        Task { @MainActor in
+            UIApplication.shared.isIdleTimerDisabled = false
+        }
+        taskBag.cancelTimerTask()
+        taskBag.cancelAutoStopTask()
+        taskBag.cancelChunkRotationTask()
+    }
+
+    func toggleCamera() {
+        cameraService.toggleCamera()
+    }
+
+    func toggleMute() {
+        userMuted.toggle()
+        updateMuteState()
+    }
+
+    private func updateMuteState() {
+        let nextMuted = userMuted || isInterruptionMuted
+        guard isMuted != nextMuted else { return }
+        isMuted = nextMuted
+        recordingEngine?.setMuted(nextMuted)
+    }
+
+    private func handleAudioInterruption(_ event: AudioSessionService.InterruptionEvent) {
+        switch event {
+        case .began:
+            isInterruptionMuted = true
+            updateMuteState()
+        case .ended(let shouldResume):
+            isInterruptionMuted = false
+            updateMuteState()
+            if shouldResume {
+                audioSessionService.activateForRecording()
+            }
+        }
+    }
+
+    func togglePause() {
+        switch sessionState {
+        case .recording:
+            sessionState = .paused
+            UIApplication.shared.isIdleTimerDisabled = false
+            taskBag.cancelTimerTask()
+            Task { @MainActor [weak self] in
+                guard let self, var session = self.currentSession else { return }
+                session.status = "paused"
+                self.currentSession = session
+                try? await self.database.saveSession(session)
+            }
+        case .paused:
+            sessionState = .recording
+            UIApplication.shared.isIdleTimerDisabled = true
+            startTimerIfNeeded()
+            Task { @MainActor [weak self] in
+                guard let self, var session = self.currentSession else { return }
+                session.status = "active"
+                self.currentSession = session
+                try? await self.database.saveSession(session)
+            }
+        default:
+            // No-op; recording is started via `onAppear()` for now.
+            break
+        }
+    }
+
+    func stopSession() async -> String? {
+        switch sessionState {
+        case .idle, .completed:
+            return nil
+        default:
+            break
+        }
+
+        taskBag.cancelTimerTask()
+        taskBag.cancelAutoStopTask()
+        taskBag.cancelChunkRotationTask()
+
+        cameraService.stop()
+
+        audioSessionService.deactivate()
+
+        UIApplication.shared.isIdleTimerDisabled = false
+
+        chunkEndTimes[chunkIndex] = .now
+
+        if var session = currentSession {
+            session.status = "completed"
+            session.endTime = .now
+            currentSession = session
+        }
+
+        let outputURL = await stopRecording()
+        if let outputURL {
+            finalizedChunkURLs.append(outputURL)
+            await persistFinalizedChunkIfNeeded(url: outputURL)
+            logRecordingOutput(url: outputURL, durationSeconds: max(elapsedSeconds, 1))
+            await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
+        }
+
+        let session = currentSession
+        if var session {
+            session.endTime = .now
+            session.status = "completed"
+            session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
+                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+                partial += size
+            }
+            do {
+                try await database.saveSession(session)
+            } catch {
+                logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
+            }
+            self.sessionState = .completed(session)
+        }
+
+        let sessionId = session?.id
+
+        recordingEngine = nil
+        currentSession = nil
+        sessionDirectories = nil
+        recordingBaseTimestamp = nil
+        chunkIndex = 0
+        chunkStartTimes.removeAll(keepingCapacity: false)
+        chunkEndTimes.removeAll(keepingCapacity: false)
+        lastConfiguredResolution = ""
+        finalizedChunkURLs.removeAll(keepingCapacity: false)
+        return sessionId
+    }
+
+    private func startRecording() async {
+        guard sessionState == .idle else { return }
+
+        let session = Session(startTime: .now)
+        do {
+            try await database.saveSession(session)
+        } catch {
+            logger.error("Failed to create Session: \(String(describing: error), privacy: .public)")
+        }
+        currentSession = session
+
+        do {
+            sessionDirectories = try await storageService.createSessionDirectories(sessionId: session.id)
+        } catch {
+            logger.error("Failed to create session directories: \(String(describing: error), privacy: .public)")
+        }
+
+        chunkIndex = 0
+        chunkStartTimes[chunkIndex] = .now
+        recordingBaseTimestamp = Date.now
+            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacing(":", with: "-")
+
+        cameraService.engine.setVideoRotationAngle(currentCaptureVideoRotationAngle())
+        let dimensions = await captureVideoDimensions()
+        lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
+        let outputURL = makeChunkOutputURL(index: chunkIndex)
+
+        let engine = await startRecordingEngine(
+            outputURL: outputURL,
+            width: dimensions.width,
+            height: dimensions.height
+        )
+
+        guard let engine else {
+            logger.error("Failed to start writing.")
+            return
+        }
+
+        recordingEngine = engine
+
+        sessionState = .recording
+        UIApplication.shared.isIdleTimerDisabled = true
+        startTimerIfNeeded()
+        startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
+
+#if DEBUG
+        taskBag.setAutoStopTask(Task { [weak self] in
+            try? await Task.sleep(for: .seconds(60))
+            guard let self, !Task.isCancelled else { return }
+            _ = await self.stopSession()
+        })
+#endif
+    }
+
+    private func startRecordingEngine(outputURL: URL, width: Int, height: Int) async -> RecordingEngine? {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.startRecording(
+                to: outputURL,
+                width: width,
+                height: height,
+                useHEVC: activeVideoCodec == .hevc,
+                recordingPreset: cameraService.recordingPreset,
+                isMuted: isMuted
+            ) { engine in
+                continuation.resume(returning: engine)
+            }
+        }
+    }
+
+    private func stopRecording() async -> URL? {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.stopRecording { outputURL in
+                continuation.resume(returning: outputURL)
+            }
+        }
+    }
+
+    private func rotateChunk(width: Int, height: Int) async {
+        guard sessionState == .recording else { return }
+        guard let recordingBaseTimestamp else { return }
+
+        chunkIndex += 1
+        let nextURL = makeChunkOutputURL(baseTimestamp: recordingBaseTimestamp, index: chunkIndex)
+
+        let nextChunkIndex = chunkIndex
+        let previousChunkIndex = chunkIndex - 1
+
+        await withCheckedContinuation { continuation in
+            cameraService.engine.rotateChunk(
+                to: nextURL,
+                width: width,
+                height: height,
+                useHEVC: activeVideoCodec == .hevc,
+                recordingPreset: cameraService.recordingPreset,
+                isMuted: isMuted,
+                didStartNewChunk: { [weak self] newEngine in
+                    Task { @MainActor in
+                        if let self, let newEngine {
+                            let now = Date.now
+                            self.recordingEngine = newEngine
+                            self.chunkStartTimes[nextChunkIndex] = now
+                            self.chunkEndTimes[previousChunkIndex] = now
+                            self.lastConfiguredResolution = "\(width)x\(height)"
+                        }
+                        continuation.resume()
+                    }
+                },
+                didFinalizePreviousChunk: { [weak self] previousURL in
+                    guard let previousURL else { return }
+                    Task { @MainActor in
+                        guard let self else { return }
+                        self.finalizedChunkURLs.append(previousURL)
+                        await self.persistFinalizedChunkIfNeeded(url: previousURL)
+                        await self.validateChunkDurationIfNeeded(url: previousURL)
+                    }
+                }
+            )
+        }
+    }
+
+    private func validateChunkDurationIfNeeded(url: URL) async {
+#if DEBUG
+        let asset = AVURLAsset(url: url)
+        let duration: CMTime
+        do {
+            duration = try await asset.load(.duration)
+        } catch {
+            logger.info("Chunk finalized (duration unavailable): \(url.lastPathComponent, privacy: .public)")
+            return
+        }
+
+        let seconds = duration.seconds
+        let expected = Double(chunkRotationIntervalSeconds)
+        let tolerance = 0.75
+        let delta = seconds - expected
+
+        let secondsString = seconds.formatted(.number.precision(.fractionLength(2)))
+        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
+        if abs(delta) > tolerance {
+            logger.warning("Chunk duration drift: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s vs expected \(expected, privacy: .public)s)")
+        } else {
+            logger.info("Chunk finalized: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        }
+#else
+        _ = url
+#endif
+    }
+
+    private func validateFinalizedChunksIfNeeded(elapsedSeconds: Int) async {
+#if DEBUG
+        guard !finalizedChunkURLs.isEmpty else { return }
+
+        var totalSeconds: Double = 0
+        for url in finalizedChunkURLs {
+            let asset = AVURLAsset(url: url)
+            if let duration = try? await asset.load(.duration) {
+                totalSeconds += duration.seconds
+            }
+        }
+
+        let elapsed = Double(elapsedSeconds)
+        let delta = totalSeconds - elapsed
+        let tolerance = 1.0
+
+        let totalString = totalSeconds.formatted(.number.precision(.fractionLength(2)))
+        let elapsedString = elapsed.formatted(.number.precision(.fractionLength(2)))
+        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
+
+        if abs(delta) > tolerance {
+            logger.warning("Chunk total duration mismatch — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        } else {
+            logger.info("Chunk total duration OK — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
+        }
+#else
+        _ = elapsedSeconds
+#endif
+    }
+
+    private func captureVideoDimensions() async -> (width: Int, height: Int) {
+        await withCheckedContinuation { continuation in
+            cameraService.engine.currentVideoDimensions { width, height in
+                continuation.resume(returning: (width, height))
+            }
+        }
+    }
+
+    private func currentCaptureVideoRotationAngle() -> CGFloat {
+        switch UIDevice.current.orientation {
+        case .portrait:
+            90
+        case .portraitUpsideDown:
+            270
+        case .landscapeLeft:
+            180
+        case .landscapeRight:
+            0
+        default:
+            90
+        }
+    }
+
+    private func makeChunkOutputURL(index: Int) -> URL {
+        let baseTimestamp = recordingBaseTimestamp ?? Date.now
+            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .replacing(":", with: "-")
+        return makeChunkOutputURL(baseTimestamp: baseTimestamp, index: index)
+    }
+
+    private func makeChunkOutputURL(baseTimestamp: String, index: Int) -> URL {
+        let chunksDirectory = sessionDirectories?.chunks
+        let directory: URL
+        if let chunksDirectory {
+            directory = chunksDirectory
+        } else {
+            // Fallback so recording can still proceed even if storage layout failed.
+            directory = URL.documentsDirectory.appending(path: "Recordings", directoryHint: .isDirectory)
+            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+        }
+
+        return directory.appending(path: "chunk-\(baseTimestamp)-\(index).mp4", directoryHint: .notDirectory)
+    }
+
+    private func persistFinalizedChunkIfNeeded(url: URL) async {
+        guard let sessionId = currentSession?.id else { return }
+        guard let index = chunkIndexFromURL(url) else { return }
+
+        let startTime = chunkStartTimes[index] ?? .now
+        var endTime = chunkEndTimes[index] ?? .now
+        if endTime < startTime { endTime = startTime }
+
+        let fileSizeBytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+            .map { Int64($0) } ?? 0
+
+        let chunk = VideoChunk(
+            sessionId: sessionId,
+            filePath: url.path,
+            startTime: startTime,
+            endTime: endTime,
+            fileSizeBytes: fileSizeBytes,
+            codec: activeVideoCodec.rawValue,
+            resolution: lastConfiguredResolution
+        )
+
+        do {
+            try await database.saveVideoChunk(chunk)
+        } catch {
+            logger.error("Failed to persist VideoChunk: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func chunkIndexFromURL(_ url: URL) -> Int? {
+        let name = url.deletingPathExtension().lastPathComponent
+        guard let last = name.split(separator: "-").last else { return nil }
+        return Int(last)
+    }
+
+    private func logRecordingOutput(url: URL, durationSeconds: Int) {
+        let fileSizeBytes = (try? FileManager.default
+            .attributesOfItem(atPath: url.path)[.size] as? NSNumber)?
+            .int64Value
+
+        if let fileSizeBytes {
+            let megabytes = Double(fileSizeBytes) / 1_048_576.0
+            let mbPerMinute = megabytes / (Double(durationSeconds) / 60.0)
+            let megabytesString = megabytes.formatted(.number.precision(.fractionLength(2)))
+            let mbPerMinuteString = mbPerMinute.formatted(.number.precision(.fractionLength(2)))
+            logger.info("Recording saved: \(url.path, privacy: .public) — \(megabytesString, privacy: .public) MB (\(mbPerMinuteString, privacy: .public) MB/min)")
+        } else {
+            logger.info("Recording saved: \(url.path, privacy: .public) — (size unavailable)")
+        }
+    }
+
+    private func startTimerIfNeeded() {
+        taskBag.setTimerTask(Task { [weak self] in
+            while let self, !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard !Task.isCancelled else { break }
+                self.elapsedSeconds += 1
+            }
+        })
+    }
+
+    private func twoDigits(_ value: Int) -> String {
+        value.formatted(.number.precision(.integerLength(2)))
+    }
+
+    private func startChunkRotationIfNeeded(width: Int, height: Int) {
+        taskBag.setChunkRotationTask(Task { [weak self] in
+            let rotationIntervalSeconds: Int = {
+#if DEBUG
+                20
+#else
+                5 * 60
+#endif
+            }()
+            let rotationInterval: Duration = .seconds(rotationIntervalSeconds)
+
+            while let self, !Task.isCancelled {
+                self.chunkRotationIntervalSeconds = rotationIntervalSeconds
+                try? await Task.sleep(for: rotationInterval)
+                guard !Task.isCancelled else { break }
+                await self.rotateChunk(width: width, height: height)
+            }
+        })
+    }
+}
+
+private final class TaskBag {
+    private let timerTask = Mutex<Task<Void, Never>?>(nil)
+    private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
+    private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
+
+    nonisolated func setTimerTask(_ task: Task<Void, Never>) {
+        timerTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelTimerTask() {
+        timerTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated func setAutoStopTask(_ task: Task<Void, Never>) {
+        autoStopTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelAutoStopTask() {
+        autoStopTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated func setChunkRotationTask(_ task: Task<Void, Never>) {
+        chunkRotationTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelChunkRotationTask() {
+        chunkRotationTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated deinit {
+        cancelTimerTask()
+        cancelAutoStopTask()
+        cancelChunkRotationTask()
+    }
+}

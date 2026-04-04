@@ -2,7 +2,7 @@
 
 All notable changes to this project will be documented in this file.
 
-## Unreleased (2026-04-01)
+## Unreleased (2026-04-04)
 
 ### Added
 - Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
@@ -15,6 +15,37 @@ All notable changes to this project will be documented in this file.
 - Updated `BlackBoxApp` to use `.task`-based startup with error handling and launch-time container initialization.
 - Added `docs/implementation.md` as a codebase index for ongoing work.
 - Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
+- Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
+- Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
+- Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
+- Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
+- Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
+- Added startup HEVC detection with automatic fallback to H.264 (`VideoCodecDetector` + `DependencyContainer.activeVideoCodec`).
+- Added `CaptureEngine` capture delegates to route video/audio sample buffers to the active `RecordingEngine` (guarded by `Mutex`).
+- Added DEBUG-only 60s auto-stop test recording output (saved under the app’s storage layout in `Documents/BlackBox/`).
+- Added microphone `AVCaptureDeviceInput` to `CaptureEngine` so recorded clips can include audio when not muted.
+- Updated `CaptureEngine.currentVideoDimensions` to report dimensions consistent with capture connection rotation so the writer can be configured with matching width/height.
+- Fix audio mute sync by writing silent audio buffers while muted (preserves timestamps/duration so playback stays aligned).
+- Added `RecordingQualityPreset` and wired bitrate behavior (avg < cap) with midpoint caps for High/Standard/Compact; Compact defaults to 720p/24 for PRD-size-oriented recording.
+- Updated `RecordingEngine` to enforce video bitrate caps (`kVTCompressionPropertyKey_DataRateLimits`), set expected source frame rate / keyframe interval, add DEBUG-only bitrate growth logging, and reduce AAC audio bitrate to 64 kbps.
+- Fixed Swift 6 concurrency warnings by marking `RecordingQualityPreset` computed properties as `nonisolated` (safe pure values used from capture queues).
+- Fixed a front camera recording orientation issue by refreshing the capture video connection after camera toggles and re-applying the current rotation angle.
+- Avoid recording transient stretched/mis-rotated frames during camera toggles by briefly gating sample-buffer appends while the session reconfigures.
+- Added five-minute segmentation by rotating the active `RecordingEngine` into new chunk files; DEBUG builds rotate faster for easier validation.
+- Added DEBUG-only segment boundary validation logs that compare chunk durations (AVAsset) against the expected rotation interval and the total chunk duration against the on-screen elapsed time.
+- Added HUD overlay rendering in the video capture delegate: timestamp + speed placeholder composited onto frames via `HUDOverlayRenderer`.
+- Preserve CMSampleBuffer attachments when creating HUD-processed video sample buffers (improves compatibility with writer expectations).
+- Improve HUD overlay debugging by logging one-time success/failure reasons when HUD frame processing is (or isn’t) active.
+- Fix HUD overlay sample-buffer creation by generating an output video format description for the processed pixel buffer before calling `CMSampleBufferCreateReadyWithImageBuffer`.
+- Update `ActiveSessionView` HUD UI to mirror the burned-in overlay format (timestamp + speed in a compact top-left box).
+- Added `AudioSessionService` to configure `AVAudioSession` (`.playAndRecord`, `.mixWithOthers`) and route interruption notifications to `ActiveSessionViewModel` so calls temporarily mute audio and restore afterwards.
+- Added `StorageService` + updated `StorageServiceProtocol` to define the on-disk layout (`sessions/{id}/chunks/`, `clips/`, `thumbnails/`) and provide storage usage + remaining-time estimation + cap enforcement helpers.
+- Persist `VideoChunk` metadata to the database each time a chunk file finalizes (rotation + session stop).
+- Upgrade `ActiveSessionViewModel` into a fuller state machine (`.idle`, `.recording`, `.paused`, `.completed(Session)`) and persist `Session` lifecycle state to the database.
+- Add crash recovery on launch: any sessions left `active`/`paused` are marked `completed` using the last finalized `VideoChunk`.
+- Wire `ActiveSessionView` to `ActiveSessionViewModel` for the end-to-end flow (start recording → chunk files on disk → stop → session saved → navigate to session summary).
+- Prevent auto-lock during active recording by toggling `UIApplication.shared.isIdleTimerDisabled`.
+- Optimise HUD overlay timestamp formatting by caching the formatted timestamp once per second (reduces per-frame overhead) with a DEBUG perf warning if a frame exceeds 16ms.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
@@ -23,6 +54,9 @@ All notable changes to this project will be documented in this file.
   - Target iOS 18.0 (`IPHONEOS_DEPLOYMENT_TARGET = 18.0`).
   - Enable strict concurrency (`SWIFT_STRICT_CONCURRENCY = complete`).
   - Lock orientation to portrait only (generated Info.plist orientation keys).
+- Updated `CameraService` to configure `CaptureEngine` at init (no external sample-buffer delegate wiring).
 
 ### Notes
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
+- M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
+- Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).

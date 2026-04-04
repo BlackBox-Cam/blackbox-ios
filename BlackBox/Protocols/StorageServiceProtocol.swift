@@ -1,9 +1,24 @@
 import Foundation
 
+struct SessionDirectories: Sendable {
+    let sessionRoot: URL
+    let chunks: URL
+}
+
 protocol StorageServiceProtocol: Sendable {
+    /// Ensures the base directory layout exists and returns the created/located session directories.
+    func createSessionDirectories(sessionId: String) async throws -> SessionDirectories
+
+    /// Total bytes used by all BlackBox storage (sessions + clips + thumbnails).
     func totalUsedBytes() async throws -> Int64
+
+    /// Approximate available bytes on the underlying volume.
     func availableBytes() async throws -> Int64
 
+    /// Estimates remaining recording time given an expected average byte rate.
+    func estimateRemainingRecordingSeconds(averageBytesPerSecond: Int64) async throws -> Int
+
+    /// Deletes oldest sessions until total used bytes are <= cap.
     func enforceStorageCap(capBytes: Int64) async throws
 
     func deleteSessionData(sessionId: String) async throws

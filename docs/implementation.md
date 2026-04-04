@@ -1,6 +1,6 @@
 # BlackBox — Implementation Notes
 
-**Last updated:** 2026-04-02
+**Last updated:** 2026-04-04
 
 This document is a lightweight “where things live” index for the current codebase. It complements `docs/architecture.md` (design) by pointing to the concrete implementation files.
 
@@ -44,3 +44,38 @@ Camera capture + recording pipeline will be implemented under:
 - `BlackBox/Services/` (CaptureEngine, CameraService, RecordingEngine)
 - `BlackBox/Features/Recording/` (ActiveSessionViewModel, CameraPreviewRepresentable)
 
+M2 defaults/decisions:
+- Recording presets (HEVC primary, H.264 fallback):
+  - High: 1080p/30, midpoint cap 5.5 Mbps, avg target 0.75×cap.
+  - Standard: 720p/30, midpoint cap 2.2 Mbps, avg target 0.75×cap.
+  - Compact (default): 720p/24, midpoint cap 0.9 Mbps, avg target 0.6×cap (PRD-size oriented, daylight-optimized).
+- Chunk rotation: 5 minutes default + shorter dev override.
+- Prevent auto-lock: `UIApplication.shared.isIdleTimerDisabled` enabled while actively recording.
+- HUD overlay: burned into recorded video; speed placeholder `0` until M3.
+- Default camera preference: stored in `UserDefaults` (`blackbox.defaultCameraPosition`).
+- Active video codec: detected at startup and stored in `DependencyContainer.activeVideoCodec` (also written to `UserDefaults` as `blackbox.activeVideoCodec`).
+- Debug validation: ActiveSession auto-starts a test recording and auto-stops after 60s (DEBUG only).
+- Storage layout: chunk files are written under `Documents/BlackBox/sessions/{sessionId}/chunks/` (with a fallback to `Documents/Recordings/` if directory creation fails).
+- Chunk metadata: when each chunk finalizes, a `VideoChunk` record is persisted via `DatabaseManager.saveVideoChunk(_:)` with the same `sessionId` as the parent `Session`.
+- Audio capture: `CaptureEngine` adds a microphone input + audio data output; `RecordingEngine` writes AAC mono at 64 kbps when not muted.
+- Dimensions: `CaptureEngine.currentVideoDimensions()` reports dimensions consistent with the current capture connection rotation (used to ensure `RecordingEngine` is configured with the correct width/height).
+- Muting: `RecordingEngine` appends silent audio buffers while muted to preserve A/V sync.
+- Audio session: `AudioSessionService` configures `AVAudioSession` for recording and reports interruptions so calls can temporarily mute audio.
+- Storage layout: `Documents/BlackBox/sessions/{sessionId}/chunks/`, `Documents/BlackBox/clips/`, `Documents/BlackBox/thumbnails/`.
+
+M2 progress:
+- `BlackBox/Services/CaptureEngine.swift` (AVFoundation capture engine; strict-concurrency-safe queue isolation; routes capture sample buffers to the active `RecordingEngine` via `Mutex`)
+- `BlackBox/Services/CameraService.swift` (@MainActor @Observable wrapper exposing UI-safe state; configures `CaptureEngine` at init and delegates start/stop/toggle)
+- `BlackBox/Services/HUDOverlayRenderer.swift` (CI/CoreGraphics overlay renderer used in the capture delegate; draws timestamp + speed placeholder onto frames)
+- `BlackBox/Services/RecordingQualityPreset.swift` (recording preset definitions: resolution/fps + bitrate behavior: avg < cap)
+- `BlackBox/Services/AudioSessionService.swift` (`AVAudioSession` category/options setup for recording; maps interruption notifications into `began`/`ended` events)
+- `BlackBox/Services/StorageService.swift` (file system layout + storage accounting; session directory creation; remaining-time estimate; cap enforcement)
+- `BlackBox/Services/CrashRecoveryService.swift` (on launch: mark any `active`/`paused` sessions as `completed` using finalized `VideoChunk` metadata)
+- `BlackBox/Services/RecordingEngine.swift` (AVAssetWriter engine; `Mutex` flags for `isRecording`/`isMuted`)
+- `BlackBox/Services/VideoCodec.swift` (HEVC/H.264 detection via VideoToolbox)
+- `BlackBox/Features/Recording/CameraPreviewRepresentable.swift` (`UIViewRepresentable` wrapper for `AVCaptureVideoPreviewLayer`)
+- `BlackBox/Features/Recording/ActiveSessionViewModel.swift` (recording screen state + lifecycle `.task` entrypoint; drives DEBUG chunk rotation every 20s and release rotation every 5 min)
+- `BlackBox/Features/Recording/ActiveSessionView.swift` (ZStack camera UI: preview + HUD matching burned-in overlay + controls)
+- `BlackBox/Features/Recording/RecordingTopHUD.swift`
+- `BlackBox/Features/Recording/SpeedDisplay.swift` (placeholder `0` until M3)
+- `BlackBox/Features/Recording/RecordingBottomControls.swift`

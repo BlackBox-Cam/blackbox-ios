@@ -1,26 +1,60 @@
 import SwiftUI
 
 struct ActiveSessionView: View {
+    @State private var viewModel: ActiveSessionViewModel
     let onStopSession: (_ sessionId: String) -> Void
 
-    var body: some View {
-        VStack(spacing: 16) {
-            Text("Active Session — placeholder")
-                .foregroundStyle(.secondary)
+    init(viewModel: ActiveSessionViewModel, onStopSession: @escaping (_ sessionId: String) -> Void) {
+        _viewModel = State(wrappedValue: viewModel)
+        self.onStopSession = onStopSession
+    }
 
-            Button("Stop Session") {
-                onStopSession("placeholder-session-id")
+    var body: some View {
+        ZStack {
+            CameraPreviewRepresentable(session: viewModel.captureSession)
+                .ignoresSafeArea()
+                .onTapGesture(count: 2) {
+                    viewModel.toggleCamera()
+                }
+                .accessibilityLabel("Camera preview")
+                .accessibilityHint("Double-tap to switch cameras")
+
+            VStack(spacing: 0) {
+                RecordingTopHUD(
+                    sessionState: viewModel.sessionState,
+                    formattedTime: viewModel.formattedElapsedTime,
+                    currentSpeed: viewModel.currentSpeed,
+                    isMuted: viewModel.isMuted
+                )
+
+                Spacer()
+
+                RecordingBottomControls(
+                    isMuted: viewModel.isMuted,
+                    sessionState: viewModel.sessionState,
+                    onToggleMute: { viewModel.toggleMute() },
+                    onTogglePause: { viewModel.togglePause() },
+                    onStop: {
+                        Task {
+                            if let sessionId = await viewModel.stopSession() {
+                                onStopSession(sessionId)
+                            }
+                        }
+                    }
+                )
             }
-            .buttonStyle(.borderedProminent)
-            .accessibilityLabel("Stop session")
         }
-        .navigationTitle("Recording")
+        .task {
+            await viewModel.onAppear()
+        }
     }
 }
 
 #Preview {
     NavigationStack {
-        ActiveSessionView(onStopSession: { _ in })
+        ActiveSessionView(
+            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), storageService: StorageService(), database: try! DatabaseManager(), activeVideoCodec: .hevc),
+            onStopSession: { _ in }
+        )
     }
 }
-
