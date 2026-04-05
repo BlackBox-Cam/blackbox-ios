@@ -1,4 +1,5 @@
 import AVFoundation
+import CoreLocation
 import Foundation
 import Observation
 import OSLog
@@ -19,8 +20,11 @@ final class ActiveSessionViewModel {
     private(set) var isMuted: Bool = false
     private(set) var currentSpeed: String = "0"
     private(set) var elapsedSeconds: Int = 0
+    private(set) var completedSessionID: String?
 
     private let cameraService: CameraServiceProtocol
+    private let locationService: LocationServiceProtocol
+    private let speedService: SpeedServiceProtocol
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
@@ -38,17 +42,29 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
-    @ObservationIgnored private var isInterruptionMuted: Bool = false
+    @ObservationIgnored private var lastKnownValidLocation: CLLocation?
+    @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
+    @ObservationIgnored private var isAutoStopping = false
+    @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var willEnterForegroundObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var willResignActiveObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var captureInterruptedObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var captureInterruptionEndedObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var captureRuntimeErrorObserver: NSObjectProtocol?
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(
         cameraService: CameraServiceProtocol,
+        locationService: LocationServiceProtocol,
+        speedService: SpeedServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
         activeVideoCodec: VideoCodec = .hevc
     ) {
         self.cameraService = cameraService
+        self.locationService = locationService
+        self.speedService = speedService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
@@ -57,6 +73,9 @@ final class ActiveSessionViewModel {
         self.audioSessionService.onInterruption = { [weak self] event in
             self?.handleAudioInterruption(event)
         }
+
+        registerForLifecycleNotifications()
+        registerForCaptureNotifications()
     }
 
     var captureSession: AVCaptureSession {
@@ -72,6 +91,8 @@ final class ActiveSessionViewModel {
     }
 
     func onAppear() async {
+        locationService.requestPermission()
+        locationService.startUpdating()
         audioSessionService.activateForRecording()
         await startRecording()
         cameraService.start()
@@ -81,9 +102,29 @@ final class ActiveSessionViewModel {
         Task { @MainActor in
             UIApplication.shared.isIdleTimerDisabled = false
         }
+        if let didBecomeActiveObserver {
+            NotificationCenter.default.removeObserver(didBecomeActiveObserver)
+        }
+        if let willEnterForegroundObserver {
+            NotificationCenter.default.removeObserver(willEnterForegroundObserver)
+        }
+        if let willResignActiveObserver {
+            NotificationCenter.default.removeObserver(willResignActiveObserver)
+        }
+        if let captureInterruptedObserver {
+            NotificationCenter.default.removeObserver(captureInterruptedObserver)
+        }
+        if let captureInterruptionEndedObserver {
+            NotificationCenter.default.removeObserver(captureInterruptionEndedObserver)
+        }
+        if let captureRuntimeErrorObserver {
+            NotificationCenter.default.removeObserver(captureRuntimeErrorObserver)
+        }
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
+        taskBag.cancelLocationLogTask()
+        taskBag.cancelSpeedMonitoringTask()
     }
 
     func toggleCamera() {
@@ -96,23 +137,24 @@ final class ActiveSessionViewModel {
     }
 
     private func updateMuteState() {
-        let nextMuted = userMuted || isInterruptionMuted
-        guard isMuted != nextMuted else { return }
-        isMuted = nextMuted
-        recordingEngine?.setMuted(nextMuted)
+        guard isMuted != userMuted else { return }
+        isMuted = userMuted
+        recordingEngine?.setMuted(userMuted)
     }
 
     private func handleAudioInterruption(_ event: AudioSessionService.InterruptionEvent) {
         switch event {
-        case .began:
-            isInterruptionMuted = true
-            updateMuteState()
+        case .began(let reason):
+            if reason == .builtInMicMuted {
+                isMuted = true
+                recordingEngine?.setMuted(true)
+            }
         case .ended(let shouldResume):
-            isInterruptionMuted = false
             updateMuteState()
             if shouldResume {
                 audioSessionService.activateForRecording()
             }
+            syncIdleTimerForSessionState(reason: "audio interruption ended")
         }
     }
 
@@ -120,7 +162,7 @@ final class ActiveSessionViewModel {
         switch sessionState {
         case .recording:
             sessionState = .paused
-            UIApplication.shared.isIdleTimerDisabled = false
+            setIdleTimerDisabled(false, reason: "pause recording")
             taskBag.cancelTimerTask()
             Task { @MainActor [weak self] in
                 guard let self, var session = self.currentSession else { return }
@@ -130,7 +172,7 @@ final class ActiveSessionViewModel {
             }
         case .paused:
             sessionState = .recording
-            UIApplication.shared.isIdleTimerDisabled = true
+            setIdleTimerDisabled(true, reason: "resume recording")
             startTimerIfNeeded()
             Task { @MainActor [weak self] in
                 guard let self, var session = self.currentSession else { return }
@@ -145,6 +187,10 @@ final class ActiveSessionViewModel {
     }
 
     func stopSession() async -> String? {
+        await stopSession(reason: "manual stop")
+    }
+
+    private func stopSession(reason: String) async -> String? {
         switch sessionState {
         case .idle, .completed:
             return nil
@@ -155,12 +201,18 @@ final class ActiveSessionViewModel {
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
+        taskBag.cancelLocationLogTask()
+        taskBag.cancelSpeedMonitoringTask()
+
+        await logCurrentLocation()
+        await persistTopSpeed()
 
         cameraService.stop()
+        locationService.stopUpdating()
 
         audioSessionService.deactivate()
 
-        UIApplication.shared.isIdleTimerDisabled = false
+        setIdleTimerDisabled(false, reason: reason)
 
         chunkEndTimes[chunkIndex] = .now
 
@@ -182,6 +234,8 @@ final class ActiveSessionViewModel {
         if var session {
             session.endTime = .now
             session.status = "completed"
+            session.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
+            session.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
             session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
                 let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
                 partial += size
@@ -205,6 +259,12 @@ final class ActiveSessionViewModel {
         chunkEndTimes.removeAll(keepingCapacity: false)
         lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
+        lastKnownValidLocation = nil
+        lastProcessedLocationTimestamp = nil
+        speedService.reset()
+        currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
+        isAutoStopping = false
         return sessionId
     }
 
@@ -250,17 +310,135 @@ final class ActiveSessionViewModel {
         recordingEngine = engine
 
         sessionState = .recording
-        UIApplication.shared.isIdleTimerDisabled = true
+        setIdleTimerDisabled(true, reason: "start recording")
+        completedSessionID = nil
+        isAutoStopping = false
+        speedService.reset()
+        currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
         startTimerIfNeeded()
         startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
+        startLocationLoggingIfNeeded()
+        startSpeedMonitoringIfNeeded()
+//
+//#if DEBUG
+//        taskBag.setAutoStopTask(Task { [weak self] in
+//            try? await Task.sleep(for: .seconds(60))
+//            guard let self, !Task.isCancelled else { return }
+//            _ = await self.stopSession()
+//        })
+//#endif
+    }
 
-#if DEBUG
-        taskBag.setAutoStopTask(Task { [weak self] in
-            try? await Task.sleep(for: .seconds(60))
-            guard let self, !Task.isCancelled else { return }
-            _ = await self.stopSession()
-        })
-#endif
+    private func registerForLifecycleNotifications() {
+        didBecomeActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncIdleTimerForSessionState(reason: "app did become active")
+            }
+        }
+
+        willEnterForegroundObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willEnterForegroundNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncIdleTimerForSessionState(reason: "app will enter foreground")
+            }
+        }
+
+        willResignActiveObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.willResignActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.logger.warning("App will resign active while session state is \(String(describing: self.sessionState), privacy: .public)")
+                self.scheduleAutoStopIfNeeded(reason: "app will resign active")
+            }
+        }
+    }
+
+    private func registerForCaptureNotifications() {
+        let captureSession = cameraService.engine.captureSession
+
+        captureInterruptedObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.wasInterruptedNotification,
+            object: captureSession,
+            queue: .main
+        ) { [weak self] notification in
+            let reason = Self.captureInterruptionReason(from: notification) ?? "unknown"
+            Task { @MainActor in
+                guard let self else { return }
+                self.logger.error("Capture session interrupted: \(reason, privacy: .public)")
+                self.scheduleAutoStopIfNeeded(reason: "capture interrupted (\(reason))")
+            }
+        }
+
+        captureInterruptionEndedObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.interruptionEndedNotification,
+            object: captureSession,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                guard let self else { return }
+                self.logger.info("Capture session interruption ended")
+                self.syncIdleTimerForSessionState(reason: "capture interruption ended")
+            }
+        }
+
+        captureRuntimeErrorObserver = NotificationCenter.default.addObserver(
+            forName: AVCaptureSession.runtimeErrorNotification,
+            object: captureSession,
+            queue: .main
+        ) { [weak self] notification in
+            let message = Self.captureRuntimeErrorMessage(from: notification) ?? "unknown runtime error"
+            Task { @MainActor in
+                guard let self else { return }
+                self.logger.error("Capture session runtime error: \(message, privacy: .public)")
+                self.scheduleAutoStopIfNeeded(reason: "capture runtime error")
+            }
+        }
+    }
+
+    private func scheduleAutoStopIfNeeded(reason: String) {
+        guard sessionState == .recording || sessionState == .paused else { return }
+        guard !isAutoStopping else { return }
+        isAutoStopping = true
+
+        logger.error("Auto-stopping recording session: \(reason, privacy: .public)")
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            if let sessionId = await self.stopSession(reason: reason) {
+                self.completedSessionID = sessionId
+            }
+        }
+    }
+
+    private func syncIdleTimerForSessionState(reason: String) {
+        let shouldDisableIdleTimer = switch sessionState {
+        case .recording:
+            true
+        case .idle, .paused, .completed:
+            false
+        }
+
+        setIdleTimerDisabled(shouldDisableIdleTimer, reason: reason)
+    }
+
+    private func setIdleTimerDisabled(_ isDisabled: Bool, reason: String) {
+        let previousValue = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = isDisabled
+
+        if previousValue != isDisabled {
+            logger.info("Idle timer \(isDisabled ? "disabled" : "enabled", privacy: .public) — reason: \(reason, privacy: .public)")
+        }
     }
 
     private func startRecordingEngine(outputURL: URL, width: Int, height: Int) async -> RecordingEngine? {
@@ -402,9 +580,9 @@ final class ActiveSessionViewModel {
         case .portraitUpsideDown:
             270
         case .landscapeLeft:
-            180
-        case .landscapeRight:
             0
+        case .landscapeRight:
+            180
         default:
             90
         }
@@ -491,18 +669,169 @@ final class ActiveSessionViewModel {
         })
     }
 
+    private func startLocationLoggingIfNeeded() {
+        taskBag.setLocationLogTask(Task { [weak self] in
+            guard let self else { return }
+
+            await self.logCurrentLocation()
+            await self.persistTopSpeed()
+
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(120))
+                guard !Task.isCancelled else { break }
+                await self.logCurrentLocation()
+                await self.persistTopSpeed()
+            }
+        })
+    }
+
+    private func startSpeedMonitoringIfNeeded() {
+        taskBag.setSpeedMonitoringTask(Task { [weak self] in
+            while let self, !Task.isCancelled {
+                self.processLatestLocationIfNeeded()
+                try? await Task.sleep(for: .seconds(1))
+            }
+        })
+    }
+
+    private func processLatestLocationIfNeeded() {
+        guard let location = locationService.currentLocation else { return }
+        guard location.horizontalAccuracy >= 0 else { return }
+        guard lastProcessedLocationTimestamp != location.timestamp else { return }
+
+        lastProcessedLocationTimestamp = location.timestamp
+        speedService.update(from: location)
+        currentSpeed = speedService.currentSpeedFormatted
+        updateHUDSpeedText()
+        lastKnownValidLocation = location
+    }
+
+    private func logCurrentLocation() async {
+        guard let sessionId = currentSession?.id else { return }
+        guard let currentLocation = locationService.currentLocation else { return }
+
+        let persistedLocation: CLLocation
+        let isEstimated: Bool
+        if currentLocation.horizontalAccuracy < 0 {
+            guard let lastKnownValidLocation else { return }
+            persistedLocation = lastKnownValidLocation
+            isEstimated = true
+        } else {
+            lastKnownValidLocation = currentLocation
+            persistedLocation = currentLocation
+            isEstimated = false
+        }
+
+        let altitudeMetres: Double? = persistedLocation.verticalAccuracy < 0 ? nil : persistedLocation.altitude
+        let point = LocationPoint(
+            sessionId: sessionId,
+            latitude: persistedLocation.coordinate.latitude,
+            longitude: persistedLocation.coordinate.longitude,
+            altitudeMetres: altitudeMetres,
+            speedKmh: max(0, persistedLocation.speed * 3.6),
+            accuracyMetres: persistedLocation.horizontalAccuracy,
+            timestamp: .now,
+            isEstimated: isEstimated
+        )
+
+        do {
+            try await database.saveLocationPoint(point)
+        } catch {
+            logger.error("Failed to persist LocationPoint: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func persistTopSpeed() async {
+        guard var session = currentSession else { return }
+        session.topSpeedKmh = speedService.topSpeedKmh
+        currentSession = session
+
+        do {
+            try await database.saveSession(session)
+        } catch {
+            logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
+        }
+    }
+
+    private func calculateAverageSpeed(sessionId: String) async -> Double {
+        do {
+            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let movingPoints = points.filter { $0.speedKmh >= 2 }
+            guard !movingPoints.isEmpty else { return 0 }
+
+            let totalSpeed = movingPoints.reduce(0) { partialResult, point in
+                partialResult + point.speedKmh
+            }
+            return totalSpeed / Double(movingPoints.count)
+        } catch {
+            logger.error("Failed to calculate average speed: \(String(describing: error), privacy: .public)")
+            return 0
+        }
+    }
+
+    private func calculateTotalDistance(sessionId: String) async -> Double {
+        do {
+            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let validPoints = points.filter { !$0.isEstimated }
+            guard validPoints.count >= 2 else { return 0 }
+
+            var totalMetres: Double = 0
+            for index in 1..<validPoints.count {
+                let previous = CLLocation(
+                    latitude: validPoints[index - 1].latitude,
+                    longitude: validPoints[index - 1].longitude
+                )
+                let current = CLLocation(
+                    latitude: validPoints[index].latitude,
+                    longitude: validPoints[index].longitude
+                )
+                totalMetres += current.distance(from: previous)
+            }
+
+            return totalMetres
+        } catch {
+            logger.error("Failed to calculate total distance: \(String(describing: error), privacy: .public)")
+            return 0
+        }
+    }
+
+    private func updateHUDSpeedText() {
+        cameraService.engine.setHUDSpeedText("\(currentSpeed) km/h")
+    }
+
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
+    }
+
+    nonisolated private static func captureInterruptionReason(from notification: Notification) -> String? {
+        guard
+            let reasonValue = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int,
+            let reason = AVCaptureSession.InterruptionReason(rawValue: reasonValue)
+        else {
+            return nil
+        }
+
+        return switch reason {
+        case .audioDeviceInUseByAnotherClient: "audio device in use by another client"
+        case .videoDeviceInUseByAnotherClient: "video device in use by another client"
+        case .videoDeviceNotAvailableWithMultipleForegroundApps: "video device unavailable with multiple foreground apps"
+        case .videoDeviceNotAvailableDueToSystemPressure: "video device unavailable due to system pressure"
+        default: "unknown capture interruption reason"
+        }
+    }
+
+    nonisolated private static func captureRuntimeErrorMessage(from notification: Notification) -> String? {
+        (notification.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.localizedDescription
     }
 
     private func startChunkRotationIfNeeded(width: Int, height: Int) {
         taskBag.setChunkRotationTask(Task { [weak self] in
             let rotationIntervalSeconds: Int = {
-#if DEBUG
-                20
-#else
+//#if DEBUG
+//                20
+//#else
                 5 * 60
-#endif
+//#endif
             }()
             let rotationInterval: Duration = .seconds(rotationIntervalSeconds)
 
@@ -520,6 +849,8 @@ private final class TaskBag {
     private let timerTask = Mutex<Task<Void, Never>?>(nil)
     private let autoStopTask = Mutex<Task<Void, Never>?>(nil)
     private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
+    private let locationLogTask = Mutex<Task<Void, Never>?>(nil)
+    private let speedMonitoringTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -563,9 +894,39 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setLocationLogTask(_ task: Task<Void, Never>) {
+        locationLogTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelLocationLogTask() {
+        locationLogTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
+    nonisolated func setSpeedMonitoringTask(_ task: Task<Void, Never>) {
+        speedMonitoringTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelSpeedMonitoringTask() {
+        speedMonitoringTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
         cancelChunkRotationTask()
+        cancelLocationLogTask()
+        cancelSpeedMonitoringTask()
     }
 }

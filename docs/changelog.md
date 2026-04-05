@@ -46,6 +46,25 @@ All notable changes to this project will be documented in this file.
 - Wire `ActiveSessionView` to `ActiveSessionViewModel` for the end-to-end flow (start recording → chunk files on disk → stop → session saved → navigate to session summary).
 - Prevent auto-lock during active recording by toggling `UIApplication.shared.isIdleTimerDisabled`.
 - Optimise HUD overlay timestamp formatting by caching the formatted timestamp once per second (reduces per-frame overhead) with a DEBUG perf warning if a frame exceeds 16ms.
+- Added `LocationService` for M3 as an `@MainActor @Observable` wrapper around `CLLocationManager` with `nonisolated` delegate callbacks bridged to `@MainActor`.
+- Wired continuous location updates into the recording lifecycle so sessions request permission automatically, start publishing `currentLocation` on entry, and stop location updates when the session ends.
+- Added task-based two-minute location checkpoint logging in `ActiveSessionViewModel`, persisting `LocationPoint` rows at session start, every 120 seconds, and when the session stops.
+- Handle GPS signal loss during checkpoint logging by caching the last valid `CLLocation` and persisting that position with `isEstimated = true` when Core Location reports `horizontalAccuracy < 0`.
+- Added `SpeedService` for M3 as an `@MainActor @Observable` wrapper that converts `CLLocation.speed` into a formatted display value, defaults to km/h, optionally supports mph, and tracks top speed in memory.
+- Wired `SpeedService` into the active recording flow so valid location readings update live speed/top speed during recording, and `topSpeedKmh` is persisted to the `Session` record at each checkpoint and when the session ends.
+- Calculate `Session.averageSpeedKmh` on session end by querying persisted `LocationPoint` rows, excluding stationary samples below `2 km/h`, and saving the arithmetic mean with the final session record.
+- Calculate `Session.totalDistanceMetres` on session end by iterating persisted `LocationPoint` rows chronologically, skipping estimated points, and summing `CLLocation.distance(from:)` between consecutive valid coordinates.
+- Replace the burned-in HUD speed placeholder with live speed text by pushing `SpeedService.currentSpeedFormatted` through `ActiveSessionViewModel` into `CaptureEngine`, which now reads the value safely from a `Mutex<String>` on the capture queue.
+- Replace the placeholder session summary screen with a real 2×3 metrics grid backed by `SessionSummaryViewModel`, showing duration, distance, average speed, top speed, GPS point count, and file size along with Play / Share / Delete actions.
+- Upgrade `SessionSummaryViewModel` into the real M3 summary coordinator for data loading and cleanup: it now loads chunk counts, provides formatted summary strings, and deletes session files plus cascade-backed database records before dismissing the summary flow.
+- Reconcile M3 docs with the current branch by correcting the default recording preset, fixing the `LocationService` source path, and explicitly marking in-app playback as deferred to M4.
+- Fix `CameraPreviewRepresentable` so the live `AVCaptureVideoPreviewLayer` updates its rotation angle with interface orientation instead of remaining portrait in landscape.
+- Fix music-playback interruptions during recording by preventing `AVCaptureSession` from auto-configuring the shared audio session, leaving `AudioSessionService` in control of the `.mixWithOthers` recording policy.
+- Narrow recording auto-mute behavior so generic audio-session interruptions no longer mute the microphone path; BlackBox now keeps recording external-app audio scenarios live and only forces mute for explicit built-in microphone mute interruptions.
+- Fix Bluetooth-connected recording input loss by preferring the built-in microphone across audio route changes and allowing Bluetooth A2DP playback without switching the capture path away from the phone mic.
+- Re-apply the no-auto-lock policy on app foreground/active transitions from `ActiveSessionViewModel` so long recordings are less likely to lose the screen-awake state unexpectedly.
+- Fix long-session summary/media drift by auto-stopping and finalising the current recording when the app resigns active or `AVCaptureSession` is interrupted, and route those interruption-driven completions through the normal Session Summary flow.
+- Fix interruption/call mute alignment by back-filling silent audio across timestamp gaps before resumed audio samples are appended, so the audio track stays aligned with video after the interruption ends.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

@@ -37,6 +37,7 @@ final class RecordingEngine: @unchecked Sendable {
     nonisolated(unsafe) private var audioWriterInput: AVAssetWriterInput?
     nonisolated(unsafe) private var sessionStartTime: CMTime?
     nonisolated(unsafe) private var currentChunkURL: URL?
+    nonisolated(unsafe) private var lastAppendedAudioEndTime: CMTime?
 
     nonisolated func setMuted(_ muted: Bool) {
         _isMuted.withLock { $0 = muted }
@@ -100,6 +101,7 @@ final class RecordingEngine: @unchecked Sendable {
         videoWriterInput = videoInput
         audioWriterInput = audioInput
         sessionStartTime = nil
+        lastAppendedAudioEndTime = nil
 
         _isRecording.withLock { $0 = true }
 
@@ -174,12 +176,32 @@ final class RecordingEngine: @unchecked Sendable {
 
         guard audioInput.isReadyForMoreMediaData else { return }
 
+        if
+            let lastEndTime = lastAppendedAudioEndTime,
+            let gapDuration = Self.audioGapDuration(from: lastEndTime, to: sampleBuffer),
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+            let gapBuffer = Self.makeSilentGapAudioSampleBuffer(
+                formatDescription: formatDescription,
+                startTime: lastEndTime,
+                duration: gapDuration
+            ),
+            audioInput.isReadyForMoreMediaData
+        {
+            _ = audioInput.append(gapBuffer)
+            lastAppendedAudioEndTime = Self.audioEndTime(for: gapBuffer)
+        }
+
+        let appendedBuffer: CMSampleBuffer
         if _isMuted.withLock({ $0 }) {
             guard let silentBuffer = Self.makeSilentAudioSampleBuffer(like: sampleBuffer) else { return }
-            _ = audioInput.append(silentBuffer)
+            appendedBuffer = silentBuffer
         } else {
-            _ = audioInput.append(sampleBuffer)
+            appendedBuffer = sampleBuffer
         }
+
+        guard audioInput.isReadyForMoreMediaData else { return }
+        guard audioInput.append(appendedBuffer) else { return }
+        lastAppendedAudioEndTime = Self.audioEndTime(for: appendedBuffer)
     }
 
     nonisolated func stopWriting() async -> URL? {
@@ -216,6 +238,7 @@ final class RecordingEngine: @unchecked Sendable {
         audioWriterInput = nil
         sessionStartTime = nil
         currentChunkURL = nil
+        lastAppendedAudioEndTime = nil
 
         videoInput?.markAsFinished()
         audioInput?.markAsFinished()
@@ -246,6 +269,42 @@ final class RecordingEngine: @unchecked Sendable {
 }
 
 extension RecordingEngine {
+    nonisolated static func audioEndTime(for sampleBuffer: CMSampleBuffer) -> CMTime? {
+        let presentationTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let duration = CMSampleBufferGetDuration(sampleBuffer)
+
+        if duration.isValid, duration.isNumeric, duration > .zero {
+            return presentationTime + duration
+        }
+
+        let numSamples = CMSampleBufferGetNumSamples(sampleBuffer)
+        guard
+            numSamples > 0,
+            let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer),
+            let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription)
+        else {
+            return nil
+        }
+
+        let sampleRate = streamDescription.pointee.mSampleRate
+        guard sampleRate > 0 else { return nil }
+
+        let sampleDuration = CMTime(value: 1, timescale: CMTimeScale(sampleRate.rounded()))
+        return presentationTime + CMTimeMultiply(sampleDuration, multiplier: Int32(numSamples))
+    }
+
+    nonisolated static func audioGapDuration(from lastEndTime: CMTime, to sampleBuffer: CMSampleBuffer) -> CMTime? {
+        let nextStartTime = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let gapDuration = nextStartTime - lastEndTime
+        let minimumGap = CMTime(value: 1, timescale: 100)
+
+        guard gapDuration.isValid, gapDuration.isNumeric, gapDuration > minimumGap else {
+            return nil
+        }
+
+        return gapDuration
+    }
+
     nonisolated static func makeSilentAudioSampleBuffer(like sampleBuffer: CMSampleBuffer) -> CMSampleBuffer? {
         guard let formatDescription = CMSampleBufferGetFormatDescription(sampleBuffer) else { return nil }
         guard CMFormatDescriptionGetMediaType(formatDescription) == kCMMediaType_Audio else { return nil }
@@ -315,6 +374,68 @@ extension RecordingEngine {
                 )
             }
         }
+        guard createStatus == noErr else { return nil }
+        return silentSampleBuffer
+    }
+
+    nonisolated static func makeSilentGapAudioSampleBuffer(
+        formatDescription: CMFormatDescription,
+        startTime: CMTime,
+        duration: CMTime
+    ) -> CMSampleBuffer? {
+        guard CMFormatDescriptionGetMediaType(formatDescription) == kCMMediaType_Audio else { return nil }
+        guard let streamDescription = CMAudioFormatDescriptionGetStreamBasicDescription(formatDescription) else { return nil }
+
+        let asbd = streamDescription.pointee
+        guard asbd.mSampleRate > 0 else { return nil }
+
+        let sampleRate = asbd.mSampleRate
+        let sampleCount = max(1, Int((duration.seconds * sampleRate).rounded()))
+        let bytesPerFrame = max(1, Int(asbd.mBytesPerFrame))
+        let totalLength = sampleCount * bytesPerFrame
+
+        var blockBuffer: CMBlockBuffer?
+        let blockStatus = CMBlockBufferCreateWithMemoryBlock(
+            allocator: kCFAllocatorDefault,
+            memoryBlock: nil,
+            blockLength: totalLength,
+            blockAllocator: kCFAllocatorDefault,
+            customBlockSource: nil,
+            offsetToData: 0,
+            dataLength: totalLength,
+            flags: 0,
+            blockBufferOut: &blockBuffer
+        )
+        guard blockStatus == noErr, let blockBuffer else { return nil }
+
+        let fillStatus = CMBlockBufferFillDataBytes(
+            with: 0,
+            blockBuffer: blockBuffer,
+            offsetIntoDestination: 0,
+            dataLength: totalLength
+        )
+        guard fillStatus == noErr else { return nil }
+
+        let sampleDuration = CMTime(value: 1, timescale: CMTimeScale(sampleRate.rounded()))
+        var timingInfo = CMSampleTimingInfo(
+            duration: sampleDuration,
+            presentationTimeStamp: startTime,
+            decodeTimeStamp: .invalid
+        )
+        var sampleSize = bytesPerFrame
+        var silentSampleBuffer: CMSampleBuffer?
+        let createStatus = CMSampleBufferCreateReady(
+            allocator: kCFAllocatorDefault,
+            dataBuffer: blockBuffer,
+            formatDescription: formatDescription,
+            sampleCount: sampleCount,
+            sampleTimingEntryCount: 1,
+            sampleTimingArray: &timingInfo,
+            sampleSizeEntryCount: 1,
+            sampleSizeArray: &sampleSize,
+            sampleBufferOut: &silentSampleBuffer
+        )
+
         guard createStatus == noErr else { return nil }
         return silentSampleBuffer
     }

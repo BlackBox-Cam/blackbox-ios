@@ -4,6 +4,8 @@ import Foundation
 final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
+    let locationService: LocationServiceProtocol
+    let speedService: SpeedServiceProtocol
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
     let activeVideoCodec: VideoCodec
@@ -11,12 +13,16 @@ final class DependencyContainer {
     init(
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
+        locationService: LocationServiceProtocol,
+        speedService: SpeedServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         activeVideoCodec: VideoCodec
     ) {
         self.database = database
         self.cameraService = cameraService
+        self.locationService = locationService
+        self.speedService = speedService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.activeVideoCodec = activeVideoCodec
@@ -28,6 +34,8 @@ final class DependencyContainer {
         try self.init(
             database: DatabaseManager(),
             cameraService: CameraService(),
+            locationService: LocationService(),
+            speedService: SpeedService(),
             audioSessionService: AudioSessionService(),
             storageService: StorageService(),
             activeVideoCodec: activeCodec
@@ -39,12 +47,21 @@ final class DependencyContainer {
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
         ActiveSessionViewModel(
             cameraService: cameraService,
+            locationService: locationService,
+            speedService: speedService,
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
             activeVideoCodec: activeVideoCodec
         )
     }
-    // func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel { ... }
+
+    func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel {
+        SessionSummaryViewModel(
+            sessionId: sessionId,
+            database: database,
+            storageService: storageService
+        )
+    }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
 }

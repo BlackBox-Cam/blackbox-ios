@@ -47,13 +47,25 @@ struct ActiveSessionView: View {
         .task {
             await viewModel.onAppear()
         }
+        .onChange(of: viewModel.completedSessionID) { _, sessionId in
+            guard let sessionId else { return }
+            onStopSession(sessionId)
+        }
     }
 }
 
 #Preview {
     NavigationStack {
         ActiveSessionView(
-            viewModel: ActiveSessionViewModel(cameraService: CameraService(), audioSessionService: AudioSessionService(), storageService: StorageService(), database: try! DatabaseManager(), activeVideoCodec: .hevc),
+            viewModel: ActiveSessionViewModel(
+                cameraService: CameraService(),
+                locationService: LocationService(),
+                speedService: SpeedService(),
+                audioSessionService: AudioSessionService(),
+                storageService: StorageService(),
+                database: try! DatabaseManager(),
+                activeVideoCodec: .hevc
+            ),
             onStopSession: { _ in }
         )
     }

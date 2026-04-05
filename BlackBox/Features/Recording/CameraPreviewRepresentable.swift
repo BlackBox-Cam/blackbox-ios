@@ -15,6 +15,7 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
         if uiView.previewLayer.session !== session {
             uiView.previewLayer.session = session
         }
+        uiView.updatePreviewOrientationIfNeeded()
     }
 }
 
@@ -26,5 +27,42 @@ final class PreviewView: UIView {
             fatalError("PreviewView.layer is expected to be an AVCaptureVideoPreviewLayer")
         }
         return previewLayer
+    }
+
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        previewLayer.frame = bounds
+        updatePreviewOrientationIfNeeded()
+    }
+
+    override func didMoveToWindow() {
+        super.didMoveToWindow()
+        updatePreviewOrientationIfNeeded()
+    }
+
+    func updatePreviewOrientationIfNeeded() {
+        guard let connection = previewLayer.connection else { return }
+        guard let interfaceOrientation = window?.windowScene?.interfaceOrientation else { return }
+
+        let rotationAngle = rotationAngle(for: interfaceOrientation)
+        guard connection.isVideoRotationAngleSupported(rotationAngle) else { return }
+        guard connection.videoRotationAngle != rotationAngle else { return }
+
+        connection.videoRotationAngle = rotationAngle
+    }
+
+    private func rotationAngle(for interfaceOrientation: UIInterfaceOrientation) -> CGFloat {
+        switch interfaceOrientation {
+        case .portrait:
+            90
+        case .portraitUpsideDown:
+            270
+        case .landscapeLeft:
+            180
+        case .landscapeRight:
+            0
+        default:
+            90
+        }
     }
 }

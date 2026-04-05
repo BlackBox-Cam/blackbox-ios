@@ -17,9 +17,16 @@ struct HomeTabView: View {
                         }
                         )
                     case .sessionSummary(let sessionId):
-                        SessionSummaryView(sessionId: sessionId, onPlay: { id in
-                            coordinator.showPlayer(sessionId: id)
-                        })
+                        SessionSummaryView(
+                            viewModel: container.makeSessionSummaryViewModel(sessionId: sessionId),
+                            onPlay: {
+                                coordinator.showPlayer(sessionId: sessionId)
+                            },
+                            onShare: {},
+                            onDismiss: {
+                                coordinator.popToRoot()
+                            }
+                        )
                     case .videoPlayer(let sessionId):
                         VideoPlayerView(sessionId: sessionId)
                     }
