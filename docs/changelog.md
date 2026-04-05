@@ -64,6 +64,7 @@ All notable changes to this project will be documented in this file.
 - Fix Bluetooth-connected recording input loss by preferring the built-in microphone across audio route changes and allowing Bluetooth A2DP playback without switching the capture path away from the phone mic.
 - Re-apply the no-auto-lock policy on app foreground/active transitions from `ActiveSessionViewModel` so long recordings are less likely to lose the screen-awake state unexpectedly.
 - Fix long-session summary/media drift by auto-stopping and finalising the current recording when the app resigns active or `AVCaptureSession` is interrupted, and route those interruption-driven completions through the normal Session Summary flow.
+- Fix interruption/call mute alignment by back-filling silent audio across timestamp gaps before resumed audio samples are appended, so the audio track stays aligned with video after the interruption ends.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
