@@ -190,6 +190,12 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         sessionQueue.async { [self] in
             captureSession.beginConfiguration()
 
+            // We manage the shared AVAudioSession explicitly via AudioSessionService.
+            // Letting AVCaptureSession auto-configure it can override `.mixWithOthers`
+            // and cause recording to be interrupted when other apps start playback.
+            captureSession.usesApplicationAudioSession = true
+            captureSession.automaticallyConfiguresApplicationAudioSession = false
+
             // Default capture: preset-driven; fall back gracefully.
             if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
                 captureSession.sessionPreset = preset.captureSessionPreset

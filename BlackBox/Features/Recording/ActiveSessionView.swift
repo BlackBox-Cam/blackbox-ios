@@ -47,6 +47,10 @@ struct ActiveSessionView: View {
         .task {
             await viewModel.onAppear()
         }
+        .onChange(of: viewModel.completedSessionID) { _, sessionId in
+            guard let sessionId else { return }
+            onStopSession(sessionId)
+        }
     }
 }
 

@@ -58,6 +58,12 @@ All notable changes to this project will be documented in this file.
 - Replace the placeholder session summary screen with a real 2×3 metrics grid backed by `SessionSummaryViewModel`, showing duration, distance, average speed, top speed, GPS point count, and file size along with Play / Share / Delete actions.
 - Upgrade `SessionSummaryViewModel` into the real M3 summary coordinator for data loading and cleanup: it now loads chunk counts, provides formatted summary strings, and deletes session files plus cascade-backed database records before dismissing the summary flow.
 - Reconcile M3 docs with the current branch by correcting the default recording preset, fixing the `LocationService` source path, and explicitly marking in-app playback as deferred to M4.
+- Fix `CameraPreviewRepresentable` so the live `AVCaptureVideoPreviewLayer` updates its rotation angle with interface orientation instead of remaining portrait in landscape.
+- Fix music-playback interruptions during recording by preventing `AVCaptureSession` from auto-configuring the shared audio session, leaving `AudioSessionService` in control of the `.mixWithOthers` recording policy.
+- Narrow recording auto-mute behavior so generic audio-session interruptions no longer mute the microphone path; BlackBox now keeps recording external-app audio scenarios live and only forces mute for explicit built-in microphone mute interruptions.
+- Fix Bluetooth-connected recording input loss by preferring the built-in microphone across audio route changes and allowing Bluetooth A2DP playback without switching the capture path away from the phone mic.
+- Re-apply the no-auto-lock policy on app foreground/active transitions from `ActiveSessionViewModel` so long recordings are less likely to lose the screen-awake state unexpectedly.
+- Fix long-session summary/media drift by auto-stopping and finalising the current recording when the app resigns active or `AVCaptureSession` is interrupted, and route those interruption-driven completions through the normal Session Summary flow.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
