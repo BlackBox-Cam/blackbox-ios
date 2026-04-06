@@ -71,6 +71,7 @@ All notable changes to this project will be documented in this file.
 - Added `BlackBox/Services/VideoCompositionBuilder.swift` for M4 as the off-main-actor `AVMutableComposition` builder that concatenates video chunk URLs into a single playback/editing timeline and errors clearly when no chunks are available or composition tracks cannot be created.
 - Refined `VideoCompositionBuilder` to eliminate strict-concurrency warnings by keeping async AVFoundation asset loading inside a detached task that resumes a checked continuation, avoiding deprecated synchronous APIs and non-Sendable `Task.value` crossings.
 - Added `BlackBox/Features/Player/VideoPlayerViewModel.swift` for M4 as the `@MainActor @Observable` playback loader that fetches session chunks, builds a stitched composition, creates an `AVPlayer`, and publishes `Loadable<AVPlayer>` state with task cancellation on teardown.
+- Replaced the placeholder `BlackBox/Features/Player/VideoPlayerView.swift` with the real M4 player screen, including a session date/duration header, close/trim/share toolbar actions, full-screen playback presentation, and coordinator wiring through `DependencyContainer.makeVideoPlayerViewModel(sessionId:)` from the Home and History flows.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

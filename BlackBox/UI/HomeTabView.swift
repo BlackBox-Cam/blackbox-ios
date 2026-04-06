@@ -28,7 +28,13 @@ struct HomeTabView: View {
                             }
                         )
                     case .videoPlayer(let sessionId):
-                        VideoPlayerView(sessionId: sessionId)
+                        VideoPlayerView(
+                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
+                            onTrim: {
+                                coordinator.showTrim(sessionId: sessionId)
+                            },
+                            onShare: {}
+                        )
                     }
                 }
         }

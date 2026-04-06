@@ -16,10 +16,12 @@ struct HistoryTabView: View {
                         coordinator.showPlayer(sessionId: id)
                     })
                 case .videoPlayer(let sessionId):
-                    VideoPlayerView(sessionId: sessionId)
+                    VideoPlayerView(
+                        viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
+                        onShare: {}
+                    )
                 }
             }
         }
     }
 }
-

@@ -63,5 +63,12 @@ final class DependencyContainer {
             storageService: storageService
         )
     }
+
+    func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(
+            sessionId: sessionId,
+            database: database
+        )
+    }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
 }

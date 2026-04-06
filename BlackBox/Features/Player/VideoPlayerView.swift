@@ -1,24 +1,107 @@
 import SwiftUI
+import AVKit
 
 struct VideoPlayerView: View {
-    let sessionId: String
+    @State private var viewModel: VideoPlayerViewModel
+    @Environment(\.dismiss) private var dismiss
+
+    let onTrim: (() -> Void)?
+    let onShare: (() -> Void)?
+
+    init(
+        viewModel: VideoPlayerViewModel,
+        onTrim: (() -> Void)? = nil,
+        onShare: (() -> Void)? = nil
+    ) {
+        _viewModel = State(wrappedValue: viewModel)
+        self.onTrim = onTrim
+        self.onShare = onShare
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
-            Text("Video Player — placeholder")
-                .foregroundStyle(.secondary)
-
-            Text("Session ID: \(sessionId)")
-                .font(.footnote)
-                .foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            header
+            content
         }
-        .navigationTitle("Player")
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black)
+        .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("Close") {
+                    dismiss()
+                }
+            }
+
+            ToolbarItemGroup(placement: .topBarTrailing) {
+                if let onTrim {
+                    Button("Trim", systemImage: "scissors") {
+                        onTrim()
+                    }
+                }
+
+                if let onShare {
+                    Button("Share", systemImage: "square.and.arrow.up") {
+                        onShare()
+                    }
+                }
+            }
+        }
+        .toolbarBackground(.hidden, for: .navigationBar)
+        .toolbarColorScheme(.dark, for: .navigationBar)
+        .navigationBarTitleDisplayMode(.inline)
+        .task {
+            viewModel.onAppear()
+        }
+    }
+
+    private var header: some View {
+        VStack(spacing: 4) {
+            Text(viewModel.formattedSessionDate)
+                .font(.subheadline.weight(.semibold))
+                .foregroundStyle(.white)
+
+            Text(viewModel.formattedSessionDuration)
+                .font(.caption.monospacedDigit())
+                .foregroundStyle(.white.opacity(0.7))
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        .background(.black.opacity(0.9))
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        switch viewModel.playerState {
+        case .idle, .loading:
+            ProgressView("Loading video…")
+                .tint(.white)
+                .foregroundStyle(.white)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .loaded(let player):
+            VideoPlayerRepresentable(player: player)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed(let message):
+            ContentUnavailableView(
+                "Playback Error",
+                systemImage: "exclamationmark.triangle",
+                description: Text(message)
+            )
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .foregroundStyle(.white)
+        }
     }
 }
 
 #Preview {
     NavigationStack {
-        VideoPlayerView(sessionId: "example")
+        VideoPlayerView(
+            viewModel: VideoPlayerViewModel(
+                sessionId: "example",
+                database: try! DatabaseManager()
+            ),
+            onTrim: {},
+            onShare: {}
+        )
     }
 }
-
