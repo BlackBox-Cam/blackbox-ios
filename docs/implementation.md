@@ -103,3 +103,4 @@ M4 references:
   - raw-session merge supports trimmed ranges too
   - mixed-format merge re-encodes at the highest quality available
 - `BlackBox/Features/Player/VideoPlayerRepresentable.swift` provides the M4 `UIViewControllerRepresentable` bridge around `AVPlayerViewController`; it accepts an `AVPlayer`, shows native playback controls, disables Picture in Picture, and avoids redundant player resets during SwiftUI updates.
+- `BlackBox/Services/VideoCompositionBuilder.swift` provides the M4 off-main-actor composition builder that concatenates session chunk URLs into a single `AVMutableComposition` timeline for playback and later editing/export flows, using `Task.detached` plus a checked continuation so modern async AVFoundation loading APIs stay Swift-concurrency-clean under strict checking.
