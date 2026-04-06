@@ -15,6 +15,9 @@ Before implementing any trim/merge persistence logic, read `files/BlackBox_M4_Me
 - absolute source-media `startTime` / `endTime`
 - authoritative `durationSeconds`
 - flattened and deduplicated `sourceSessionIds` / `sourceChunkIds`
+- absolute `EditedClip.filePath`
+- raw-session merge support from both `SessionDetailView` and `VideoPlayerView`
+- merge support for trimmed session ranges, not just whole-session or saved-clip inputs
 
 ## Prerequisites
 
@@ -482,9 +485,17 @@ func cancelMergeSelection() {
 
 In `SavedClipsView`, add a toolbar Merge button that enters selection mode. Each row shows a checkmark when selected. A bottom bar shows "Merge N Clips" when `canMerge`.
 
+M4 scope clarification:
+
+- merge is not limited to the Clips tab
+- raw-session merge entry points also live in `SessionDetailView` and `VideoPlayerView`
+- users can merge trimmed ranges from sessions too, not just whole sessions
+
 ## Task 4.10 — Implement Merge (Remux Path)
 
-Uses passthrough when all clips share codec/resolution, re-encode otherwise.
+Uses passthrough when all inputs share codec/resolution, re-encode otherwise.
+
+When re-encoding is required, use the highest quality available.
 
 ```swift
 // Add to SavedClipsViewModel:

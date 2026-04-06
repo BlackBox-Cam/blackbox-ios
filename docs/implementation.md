@@ -97,3 +97,8 @@ M4 references:
   - `startTime` / `endTime` are absolute source-media timestamps
   - `durationSeconds` is the authoritative playback duration
   - `sourceSessionIds` / `sourceChunkIds` must preserve flattened, deduplicated provenance
+  - `filePath` remains absolute
+  - merge must support saved edited clips plus raw session media
+  - raw-session merge entry points live in both `SessionDetailView` and `VideoPlayerView`
+  - raw-session merge supports trimmed ranges too
+  - mixed-format merge re-encodes at the highest quality available

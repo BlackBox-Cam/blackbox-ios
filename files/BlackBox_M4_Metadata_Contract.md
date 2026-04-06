@@ -63,9 +63,11 @@ When merging edited clips:
 
 Do not store only intermediate edited-clip references as provenance.
 
-### 6. `filePath` must follow the app-wide path convention consistently
+### 6. `filePath` stays absolute
 
-The implementation must use one consistent path convention for `EditedClip.filePath` everywhere in M4.
+`EditedClip.filePath` must continue using an absolute filesystem path, matching the current branch storage behavior.
+
+M4 must not introduce path normalization, relative-path reconstruction, or mixed-format path persistence for edited clips.
 
 ---
 
@@ -136,7 +138,33 @@ JSON array of all known source chunk IDs represented by the edited output.
 
 - Same provenance rules as same-format merge
 - `codec` and `resolution` must describe the final exported output
+- when passthrough is not possible, re-encode using the highest quality available
 - `durationSeconds` still reflects actual playback duration
+
+---
+
+## Merge Source Scope
+
+M4 merge is source-agnostic and must support:
+
+- saved edited clips from the Clips tab
+- raw session media directly
+- combinations of raw-session inputs and edited-clip inputs
+
+Raw-session merge entry points must exist in both:
+
+- `SessionDetailView`
+- `VideoPlayerView`
+
+Raw-session merge must support:
+
+- whole sessions
+- trimmed ranges from sessions
+
+That means merge candidates may come from either:
+
+- exported edited clips already on disk
+- player/session-selected ranges that have not yet been persisted as standalone edited clips
 
 ---
 
