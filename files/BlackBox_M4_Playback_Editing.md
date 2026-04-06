@@ -10,6 +10,12 @@
 
 This milestone adds video playback, trimming, and merging. All ViewModels are `@MainActor @Observable final class` with `Loadable<T>` state. CPU-heavy composition building and thumbnail generation run off the main actor via `Task.detached`. Export operations show progress.
 
+Before implementing any trim/merge persistence logic, read `files/BlackBox_M4_Metadata_Contract.md`. It defines the authoritative `EditedClip` semantics for:
+
+- absolute source-media `startTime` / `endTime`
+- authoritative `durationSeconds`
+- flattened and deduplicated `sourceSessionIds` / `sourceChunkIds`
+
 ## Prerequisites
 
 - Milestone 3 is complete — sessions record with GPS and speed data.
