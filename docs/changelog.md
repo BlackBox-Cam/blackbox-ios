@@ -67,6 +67,7 @@ All notable changes to this project will be documented in this file.
 - Fix interruption/call mute alignment by back-filling silent audio across timestamp gaps before resumed audio samples are appended, so the audio track stays aligned with video after the interruption ends.
 - Added `files/BlackBox_M4_Metadata_Contract.md` as the authoritative M4 trim/merge provenance contract for `EditedClip`, and linked it from the M4 guide, AGENTS reference mapping, and living docs so future M4 work uses consistent timestamp and provenance semantics.
 - Expanded the M4 metadata contract with clarified product decisions: `EditedClip.filePath` remains absolute, merge supports both saved clips and raw session media, raw-session merge entry points live in `SessionDetailView` and `VideoPlayerView`, trimmed session ranges can be merged, and mixed-format inputs re-encode at the highest quality available.
+- Added `BlackBox/Features/Player/VideoPlayerRepresentable.swift` for M4 as the `UIViewControllerRepresentable` bridge around `AVPlayerViewController`, accepting an `AVPlayer`, showing native playback controls, disabling Picture in Picture, and guarding against redundant player reassignment on updates.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

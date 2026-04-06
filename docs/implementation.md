@@ -102,3 +102,4 @@ M4 references:
   - raw-session merge entry points live in both `SessionDetailView` and `VideoPlayerView`
   - raw-session merge supports trimmed ranges too
   - mixed-format merge re-encodes at the highest quality available
+- `BlackBox/Features/Player/VideoPlayerRepresentable.swift` provides the M4 `UIViewControllerRepresentable` bridge around `AVPlayerViewController`; it accepts an `AVPlayer`, shows native playback controls, disables Picture in Picture, and avoids redundant player resets during SwiftUI updates.
