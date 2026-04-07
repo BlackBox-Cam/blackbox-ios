@@ -44,7 +44,6 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var userMuted: Bool = false
     @ObservationIgnored private var lastKnownValidLocation: CLLocation?
     @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
-    @ObservationIgnored private var isAutoStopping = false
     @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver: NSObjectProtocol?
     @ObservationIgnored nonisolated(unsafe) private var willEnterForegroundObserver: NSObjectProtocol?
     @ObservationIgnored nonisolated(unsafe) private var willResignActiveObserver: NSObjectProtocol?
@@ -264,7 +263,6 @@ final class ActiveSessionViewModel {
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
-        isAutoStopping = false
         return sessionId
     }
 
@@ -312,7 +310,6 @@ final class ActiveSessionViewModel {
         sessionState = .recording
         setIdleTimerDisabled(true, reason: "start recording")
         completedSessionID = nil
-        isAutoStopping = false
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
@@ -359,7 +356,7 @@ final class ActiveSessionViewModel {
             Task { @MainActor in
                 guard let self else { return }
                 self.logger.warning("App will resign active while session state is \(String(describing: self.sessionState), privacy: .public)")
-                self.scheduleAutoStopIfNeeded(reason: "app will resign active")
+                self.syncIdleTimerForSessionState(reason: "app will resign active")
             }
         }
     }
@@ -376,7 +373,7 @@ final class ActiveSessionViewModel {
             Task { @MainActor in
                 guard let self else { return }
                 self.logger.error("Capture session interrupted: \(reason, privacy: .public)")
-                self.scheduleAutoStopIfNeeded(reason: "capture interrupted (\(reason))")
+                self.syncIdleTimerForSessionState(reason: "capture interrupted (\(reason))")
             }
         }
 
@@ -401,22 +398,7 @@ final class ActiveSessionViewModel {
             Task { @MainActor in
                 guard let self else { return }
                 self.logger.error("Capture session runtime error: \(message, privacy: .public)")
-                self.scheduleAutoStopIfNeeded(reason: "capture runtime error")
-            }
-        }
-    }
-
-    private func scheduleAutoStopIfNeeded(reason: String) {
-        guard sessionState == .recording || sessionState == .paused else { return }
-        guard !isAutoStopping else { return }
-        isAutoStopping = true
-
-        logger.error("Auto-stopping recording session: \(reason, privacy: .public)")
-
-        Task { @MainActor [weak self] in
-            guard let self else { return }
-            if let sessionId = await self.stopSession(reason: reason) {
-                self.completedSessionID = sessionId
+                self.syncIdleTimerForSessionState(reason: "capture runtime error")
             }
         }
     }
