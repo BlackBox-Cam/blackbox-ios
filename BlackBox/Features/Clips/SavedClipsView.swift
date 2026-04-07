@@ -1,16 +1,137 @@
 import SwiftUI
 
 struct SavedClipsView: View {
+    @State private var viewModel: SavedClipsViewModel
+
+    let onMerge: (([EditedClip]) -> Void)?
+
+    init(
+        viewModel: SavedClipsViewModel,
+        onMerge: (([EditedClip]) -> Void)? = nil
+    ) {
+        _viewModel = State(wrappedValue: viewModel)
+        self.onMerge = onMerge
+    }
+
     var body: some View {
-        Text("Saved Clips — placeholder")
-            .foregroundStyle(.secondary)
-            .navigationTitle("Clips")
+        Group {
+            switch viewModel.clips {
+            case .idle, .loading:
+                ProgressView("Loading clips…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .failed(let message):
+                ContentUnavailableView(
+                    "Unable to Load Clips",
+                    systemImage: "exclamationmark.triangle",
+                    description: Text(message)
+                )
+            case .loaded(let clips):
+                if clips.isEmpty {
+                    ContentUnavailableView(
+                        "No Saved Clips",
+                        systemImage: "film.stack",
+                        description: Text("Trimmed and merged clips will appear here.")
+                    )
+                } else {
+                    List(clips) { clip in
+                        SavedClipRow(
+                            clip: clip,
+                            isSelectingForMerge: viewModel.isSelectingForMerge,
+                            isSelected: viewModel.selectedClipIds.contains(clip.id),
+                            onTap: {
+                                guard viewModel.isSelectingForMerge else { return }
+                                viewModel.toggleSelection(clipId: clip.id)
+                            }
+                        )
+                        .listRowSeparator(.visible)
+                    }
+                    .listStyle(.plain)
+                }
+            }
+        }
+        .navigationTitle("Clips")
+        .toolbar {
+            ToolbarItem(placement: .topBarTrailing) {
+                if viewModel.isSelectingForMerge {
+                    Button("Cancel") {
+                        viewModel.cancelMergeSelection()
+                    }
+                } else {
+                    Button("Merge", systemImage: "square.stack.3d.down.right") {
+                        viewModel.beginMergeSelection()
+                    }
+                }
+            }
+        }
+        .safeAreaInset(edge: .bottom) {
+            if viewModel.isSelectingForMerge {
+                mergeActionBar
+            }
+        }
+        .task {
+            viewModel.onAppear()
+        }
     }
 }
 
 #Preview {
     NavigationStack {
-        SavedClipsView()
+        SavedClipsView(
+            viewModel: SavedClipsViewModel(database: try! DatabaseManager())
+        )
     }
 }
 
+private extension SavedClipsView {
+    var mergeActionBar: some View {
+        VStack {
+            Button(viewModel.mergeButtonTitle) {
+                onMerge?(viewModel.selectedClips)
+            }
+            .buttonStyle(.borderedProminent)
+            .disabled(!viewModel.canMerge)
+            .frame(maxWidth: .infinity)
+        }
+        .padding()
+        .background(.regularMaterial)
+    }
+}
+
+private struct SavedClipRow: View {
+    let clip: EditedClip
+    let isSelectingForMerge: Bool
+    let isSelected: Bool
+    let onTap: () -> Void
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack {
+                VStack(alignment: .leading) {
+                    Text(clip.createdAt.formatted(date: .abbreviated, time: .shortened))
+                        .foregroundStyle(.primary)
+                    Text(clip.durationSeconds.formatted(.number.precision(.fractionLength(0))) + " sec")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+
+                Spacer()
+
+                if isSelectingForMerge {
+                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
+                        .accessibilityHidden(true)
+                }
+            }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(accessibilityLabel)
+    }
+
+    private var accessibilityLabel: String {
+        if isSelectingForMerge {
+            return isSelected ? "Deselect clip" : "Select clip"
+        }
+
+        return "Saved clip"
+    }
+}

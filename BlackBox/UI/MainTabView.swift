@@ -14,7 +14,7 @@ struct MainTabView: View {
             }
 
             Tab("Clips", systemImage: "film.stack.fill") {
-                ClipsTabView()
+                ClipsTabView(container: container)
             }
 
             Tab("Settings", systemImage: "gearshape.fill") {
@@ -23,4 +23,3 @@ struct MainTabView: View {
         }
     }
 }
-
