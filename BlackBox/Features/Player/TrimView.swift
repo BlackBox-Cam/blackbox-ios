@@ -1,31 +1,29 @@
 import SwiftUI
 
 struct TrimView: View {
+    @State private var viewModel: TrimViewModel
     @Environment(\.dismiss) private var dismiss
 
-    let totalDurationSeconds: Double
-    let originalFileSizeBytes: Int64
-    let onConfirm: (ClosedRange<Double>) -> Void
-
-    @State private var startFraction: Double = 0
-    @State private var endFraction: Double = 1
-
     private let minimumSelectionFraction: Double = 0.01
+
+    init(viewModel: TrimViewModel) {
+        _viewModel = State(wrappedValue: viewModel)
+    }
 
     var body: some View {
         NavigationStack {
             VStack {
                 TrimTimelineView(
-                    startFraction: $startFraction,
-                    endFraction: $endFraction,
+                    startFraction: $viewModel.startFraction,
+                    endFraction: $viewModel.endFraction,
                     minimumSelectionFraction: minimumSelectionFraction,
-                    formattedStartTime: formattedTime(for: selectedStartSeconds),
-                    formattedEndTime: formattedTime(for: selectedEndSeconds)
+                    formattedStartTime: viewModel.formattedStartTime,
+                    formattedEndTime: viewModel.formattedEndTime
                 )
 
                 TrimSelectionDetailsView(
-                    formattedDuration: formattedTime(for: selectedDurationSeconds),
-                    formattedEstimatedSize: estimatedFileSizeBytes.formatted(.byteCount(style: .file))
+                    formattedDuration: viewModel.formattedSelectedDuration,
+                    formattedEstimatedSize: viewModel.formattedEstimatedSize
                 )
 
                 Spacer()
@@ -33,8 +31,7 @@ struct TrimView: View {
                 TrimActionBar(
                     onCancel: { dismiss() },
                     onConfirm: {
-                        onConfirm(selectedRange)
-                        dismiss()
+                        viewModel.exportTrimmedClip()
                     }
                 )
             }
@@ -48,46 +45,55 @@ struct TrimView: View {
                     }
                 }
             }
+            .overlay {
+                if viewModel.isExporting {
+                    exportingOverlay
+                }
+            }
+            .alert("Trim Export Failed", isPresented: errorIsPresented) {
+                Button("OK") {
+                    viewModel.dismissError()
+                }
+            } message: {
+                Text(viewModel.errorMessage ?? "")
+            }
+            .task {
+                viewModel.onAppear()
+            }
+            .onChange(of: viewModel.exportedClipId) { _, newValue in
+                if newValue != nil {
+                    dismiss()
+                }
+            }
         }
     }
 
-    private var selectedRange: ClosedRange<Double> {
-        selectedStartSeconds...selectedEndSeconds
-    }
+    private var exportingOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
 
-    private var selectedStartSeconds: Double {
-        totalDurationSeconds * startFraction
-    }
-
-    private var selectedEndSeconds: Double {
-        totalDurationSeconds * endFraction
-    }
-
-    private var selectedDurationSeconds: Double {
-        max(0, selectedEndSeconds - selectedStartSeconds)
-    }
-
-    private var estimatedFileSizeBytes: Int64 {
-        guard totalDurationSeconds > 0 else { return 0 }
-        let ratio = selectedDurationSeconds / totalDurationSeconds
-        return Int64(Double(originalFileSizeBytes) * ratio)
-    }
-
-    private func formattedTime(for seconds: Double) -> String {
-        let totalSeconds = max(Int(seconds.rounded(.down)), 0)
-        let hours = totalSeconds / 3600
-        let minutes = (totalSeconds % 3600) / 60
-        let remainingSeconds = totalSeconds % 60
-
-        if hours > 0 {
-            return "\(twoDigits(hours)):\(twoDigits(minutes)):\(twoDigits(remainingSeconds))"
+            VStack {
+                ProgressView(value: viewModel.exportProgress)
+                    .progressViewStyle(.linear)
+                Text("Exporting clip…")
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .background(.regularMaterial)
+            .clipShape(.rect(cornerRadius: 16))
         }
-
-        return "\(twoDigits(minutes)):\(twoDigits(remainingSeconds))"
     }
 
-    private func twoDigits(_ value: Int) -> String {
-        value.formatted(.number.precision(.integerLength(2)))
+    private var errorIsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.dismissError()
+                }
+            }
+        )
     }
 }
 
@@ -248,8 +254,10 @@ private struct TrimActionBar: View {
 
 #Preview {
     TrimView(
-        totalDurationSeconds: 245,
-        originalFileSizeBytes: 128_000_000,
-        onConfirm: { _ in }
+        viewModel: TrimViewModel(
+            sessionId: "preview",
+            database: try! DatabaseManager(),
+            videoEditorService: VideoEditorService()
+        )
     )
 }
