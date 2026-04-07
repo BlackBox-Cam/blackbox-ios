@@ -4,7 +4,6 @@ import Foundation
 final class VideoEditorService {
     enum VideoEditorError: Error {
         case missingExportSession
-        case exportFailed
         case failedToResolveDocumentsDirectory
     }
 
@@ -16,23 +15,30 @@ final class VideoEditorService {
     ) async throws -> URL {
         let outputURL = try clipOutputURL(for: clipId)
         try removeExistingFileIfNeeded(at: outputURL)
+        await progressHandler(0)
 
-        guard let exportSession = AVAssetExportSession(
-            asset: composition,
-            presetName: AVAssetExportPresetPassthrough
-        ) else {
-            throw VideoEditorError.missingExportSession
+        do {
+            try await export(
+                composition: composition,
+                timeRange: timeRange,
+                outputURL: outputURL,
+                presetName: AVAssetExportPresetPassthrough,
+                progressRange: 0...0.49,
+                progressHandler: progressHandler
+            )
+        } catch {
+            try removeExistingFileIfNeeded(at: outputURL)
+            try await export(
+                composition: composition,
+                timeRange: timeRange,
+                outputURL: outputURL,
+                presetName: AVAssetExportPresetHighestQuality,
+                progressRange: 0.5...1,
+                progressHandler: progressHandler
+            )
         }
 
-        exportSession.outputURL = outputURL
-        exportSession.outputFileType = .mp4
-        exportSession.timeRange = timeRange
-        exportSession.shouldOptimizeForNetworkUse = false
-
-        await progressHandler(0)
-        try await exportSession.export(to: outputURL, as: .mp4)
         await progressHandler(1)
-
         return outputURL
     }
 
@@ -54,5 +60,40 @@ final class VideoEditorService {
         let fileManager = FileManager.default
         guard fileManager.fileExists(atPath: url.path()) else { return }
         try fileManager.removeItem(at: url)
+    }
+
+    private func export(
+        composition: AVMutableComposition,
+        timeRange: CMTimeRange,
+        outputURL: URL,
+        presetName: String,
+        progressRange: ClosedRange<Double>,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) async throws {
+        guard let exportSession = AVAssetExportSession(asset: composition, presetName: presetName) else {
+            throw VideoEditorError.missingExportSession
+        }
+
+        exportSession.outputURL = outputURL
+        exportSession.outputFileType = .mp4
+        exportSession.timeRange = timeRange
+        exportSession.shouldOptimizeForNetworkUse = false
+
+        let progressTask = Task {
+            for await state in exportSession.states(updateInterval: 0.2) {
+                switch state {
+                case .exporting(let progress):
+                    let progressValue = progressRange.lowerBound + progress.fractionCompleted * (progressRange.upperBound - progressRange.lowerBound)
+                    await progressHandler(progressValue)
+                case .pending, .waiting:
+                    await progressHandler(progressRange.lowerBound)
+                @unknown default:
+                    break
+                }
+            }
+        }
+
+        defer { progressTask.cancel() }
+        try await exportSession.export(to: outputURL, as: .mp4)
     }
 }

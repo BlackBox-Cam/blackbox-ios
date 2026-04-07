@@ -76,7 +76,7 @@ struct TrimView: View {
             VStack {
                 ProgressView(value: viewModel.exportProgress)
                     .progressViewStyle(.linear)
-                Text("Exporting clip…")
+                Text("Exporting clip… \(viewModel.formattedExportProgress)")
                     .foregroundStyle(.secondary)
             }
             .padding()

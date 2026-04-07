@@ -62,6 +62,10 @@ final class TrimViewModel {
         estimatedFileSizeBytes.formatted(.byteCount(style: .file))
     }
 
+    var formattedExportProgress: String {
+        exportProgress.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     private var estimatedFileSizeBytes: Int64 {
         guard totalDurationSeconds > 0 else { return 0 }
         let ratio = selectedDurationSeconds / totalDurationSeconds
