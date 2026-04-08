@@ -96,6 +96,7 @@ All notable changes to this project will be documented in this file.
 - Wired M5 sharing through the current user entry points: Session Summary, session/clip playback, and Saved Clips now all route share actions through `ShareConfirmationItem` into the shared confirmation UI and `ShareService`, with segmented raw sessions being merged into a temporary MP4 for share/export when needed.
 - Replaced the placeholder Home screen with the first real M5 dashboard implementation, including a `HomeViewModel` backed by `Loadable<Session?>`, a start-recording hero button, a last-session summary card, and a storage-usage card with cap-aware progress and near-full warning copy.
 - Replaced the placeholder History screen with the first real M5 session list implementation, including `SessionHistoryViewModel`, a `Loadable<[Session]>`-driven scrollable list, swipe deletion, edit-mode multi-select bulk deletion, and coordinator-driven tap navigation into session detail.
+- Replaced the placeholder Settings screen with the first real M5 preferences form, wiring `@AppStorage` for recording quality, speed unit, default camera, audio capture, storage cap, auto-cleanup, cleanup policy, and appearance, and aligned Home’s storage-cap default handling with the new `No Cap` sentinel behavior.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

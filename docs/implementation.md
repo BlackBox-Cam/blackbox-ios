@@ -156,3 +156,5 @@ M5 progress:
 - `BlackBox/Features/History/SessionHistoryViewModel.swift` now provides the M5 history list state as an `@MainActor @Observable` model backed by `Loadable<[Session]>`, with async loading plus session deletion through `StorageService` and `DatabaseManager`.
 - `BlackBox/Features/History/SessionHistoryView.swift` now replaces the placeholder history screen with the real scrollable session list, including tap-to-open navigation, swipe-to-delete, edit-mode multi-select bulk delete, and empty/error loading states.
 - `BlackBox/App/DependencyContainer.swift` and `BlackBox/UI/HistoryTabView.swift` now inject `SessionHistoryViewModel` through the existing History coordinator flow.
+- `BlackBox/Features/Settings/SettingsView.swift` now replaces the placeholder settings screen with the real M5 SwiftUI `Form`, using `@AppStorage` for recording resolution, speed unit, default camera, record-audio preference, storage cap, auto-cleanup, cleanup policy, and appearance.
+- `BlackBox/Features/Home/HomeViewModel.swift` now treats an absent `storageCapGB` preference as the agreed default `20 GB`, while preserving explicit `No Cap` state when Settings stores `0`.

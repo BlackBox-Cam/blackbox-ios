@@ -21,11 +21,12 @@ final class HomeViewModel {
     }
 
     var storageCapGB: Int? {
-        let storedValue = UserDefaults.standard.integer(forKey: "storageCapGB")
-        if storedValue == 0 {
+        let defaults = UserDefaults.standard
+        if defaults.object(forKey: "storageCapGB") == nil {
             return 20
         }
 
+        let storedValue = defaults.integer(forKey: "storageCapGB")
         return storedValue > 0 ? storedValue : nil
     }
 
