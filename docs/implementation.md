@@ -139,3 +139,8 @@ M5 clarified implementation decisions:
     - `Delete largest edited clips first`
     - `Delete oldest edited clips first`
   - The default cleanup policy is `Delete largest edited clips first`.
+
+M5 progress:
+- `BlackBox/Services/ShareService.swift` now provides the first M5 sharing/export bridge as an `@MainActor @Observable` service with `share(fileURL:)` and `exportToFiles(fileURL:)` intents backed by a `UIViewControllerRepresentable` presenter.
+- `BlackBox/UI/MainTabView.swift` now mounts `SharePresenterView` once at the app-shell level so future share/export entry points can trigger system `UIActivityViewController` and `UIDocumentPickerViewController` presentation without each screen owning UIKit presentation logic.
+- `BlackBox/App/DependencyContainer.swift` now instantiates and shares a single `ShareService` across the app.

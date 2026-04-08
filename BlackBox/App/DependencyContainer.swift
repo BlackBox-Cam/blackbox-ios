@@ -20,6 +20,7 @@ final class DependencyContainer {
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
+    let shareService: ShareService
     let activeVideoCodec: VideoCodec
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
@@ -31,6 +32,7 @@ final class DependencyContainer {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
+        shareService: ShareService,
         activeVideoCodec: VideoCodec,
         clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController()
     ) {
@@ -41,6 +43,7 @@ final class DependencyContainer {
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.videoEditorService = videoEditorService
+        self.shareService = shareService
         self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
@@ -56,6 +59,7 @@ final class DependencyContainer {
             audioSessionService: AudioSessionService(),
             storageService: StorageService(),
             videoEditorService: VideoEditorService(),
+            shareService: ShareService(),
             activeVideoCodec: activeCodec,
             clipsLibraryRefreshController: ClipsLibraryRefreshController()
         )
