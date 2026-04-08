@@ -96,7 +96,7 @@ private enum SpeedUnit: String, CaseIterable {
     }
 }
 
-private enum CameraSelection: String, CaseIterable {
+enum CameraSelection: String, CaseIterable {
     case back
     case front
 
@@ -139,7 +139,7 @@ private enum StorageCapOption: Int, CaseIterable {
     }
 }
 
-private enum CleanupPolicy: String, CaseIterable {
+enum CleanupPolicy: String, CaseIterable {
     case off
     case deleteOldestSessionsFirst
     case deleteLargestEditedClipsFirst

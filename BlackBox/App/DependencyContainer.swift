@@ -49,15 +49,16 @@ final class DependencyContainer {
     }
 
     convenience init() throws {
+        let database = try DatabaseManager()
         let activeCodec = VideoCodecDetector.preferredCodecForRecording()
         UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
-        try self.init(
-            database: DatabaseManager(),
+        self.init(
+            database: database,
             cameraService: CameraService(),
             locationService: LocationService(),
             speedService: SpeedService(),
             audioSessionService: AudioSessionService(),
-            storageService: StorageService(),
+            storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),
             shareService: ShareService(),
             activeVideoCodec: activeCodec,

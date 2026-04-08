@@ -614,6 +614,9 @@ final class ActiveSessionViewModel {
 
         do {
             try await database.saveVideoChunk(chunk)
+            await storageService.enforceStorageCapIfNeeded(
+                excludingSessionIDs: currentSession.map { [$0.id] } ?? []
+            )
         } catch {
             logger.error("Failed to persist VideoChunk: \(String(describing: error), privacy: .public)")
         }

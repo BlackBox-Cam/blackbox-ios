@@ -68,11 +68,13 @@ struct SessionHistoryView: View {
 }
 
 #Preview {
+    let database = try! DatabaseManager()
+
     NavigationStack {
         SessionHistoryView(
             viewModel: SessionHistoryViewModel(
-                database: try! DatabaseManager(),
-                storageService: StorageService()
+                database: database,
+                storageService: StorageService(database: database)
             ),
             onOpenSession: { _ in }
         )

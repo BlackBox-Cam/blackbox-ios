@@ -9,17 +9,17 @@ final class CameraService: CameraServiceProtocol {
 
         static func loadDefaultCameraPosition() -> AVCaptureDevice.Position {
             switch UserDefaults.standard.string(forKey: defaultCameraPositionKey) {
-            case "front": .front
-            case "back": .back
+            case CameraSelection.front.rawValue : .front
+            case CameraSelection.back.rawValue : .back
             default: .back
             }
         }
 
         static func saveDefaultCameraPosition(_ position: AVCaptureDevice.Position) {
             let rawValue: String = switch position {
-            case .front: "front"
-            case .back: "back"
-            default: "back"
+            case .front: CameraSelection.front.rawValue
+            case .back: CameraSelection.back.rawValue
+            default: CameraSelection.back.rawValue
             }
             UserDefaults.standard.set(rawValue, forKey: defaultCameraPositionKey)
         }

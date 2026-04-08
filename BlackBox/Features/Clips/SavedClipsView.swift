@@ -137,13 +137,14 @@ struct SavedClipsView: View {
 
 #Preview {
     let clipsLibraryRefreshController = ClipsLibraryRefreshController()
+    let database = try! DatabaseManager()
 
     NavigationStack {
         SavedClipsView(
             viewModel: SavedClipsViewModel(
-                database: try! DatabaseManager(),
+                database: database,
                 videoEditorService: VideoEditorService(),
-                storageService: StorageService(),
+                storageService: StorageService(database: database),
                 clipsLibraryRefreshController: clipsLibraryRefreshController
             ),
             clipsLibraryRefreshController: clipsLibraryRefreshController,

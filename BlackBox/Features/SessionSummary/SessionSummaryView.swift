@@ -132,12 +132,14 @@ struct SessionSummaryView: View {
 }
 
 #Preview {
+    let database = try! DatabaseManager()
+
     NavigationStack {
         SessionSummaryView(
             viewModel: SessionSummaryViewModel(
                 sessionId: "example",
-                database: try! DatabaseManager(),
-                storageService: StorageService()
+                database: database,
+                storageService: StorageService(database: database)
             ),
             onPlay: {},
             onShare: { _ in },

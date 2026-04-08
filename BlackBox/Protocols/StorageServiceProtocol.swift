@@ -20,6 +20,7 @@ protocol StorageServiceProtocol: Sendable {
 
     /// Deletes oldest sessions until total used bytes are <= cap.
     func enforceStorageCap(capBytes: Int64) async throws
+    func enforceStorageCapIfNeeded(excludingSessionIDs: Set<String>) async
 
     func deleteSessionData(sessionId: String) async throws
     func deleteClipData(clipId: String, filePath: String) async throws

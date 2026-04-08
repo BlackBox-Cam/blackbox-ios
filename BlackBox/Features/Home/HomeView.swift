@@ -53,11 +53,13 @@ struct HomeView: View {
 }
 
 #Preview {
+    let database = try! DatabaseManager()
+
     NavigationStack {
         HomeView(
             viewModel: HomeViewModel(
-                database: try! DatabaseManager(),
-                storageService: StorageService()
+                database: database,
+                storageService: StorageService(database: database)
             ),
             onStartRecording: {}
         )

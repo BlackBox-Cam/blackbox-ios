@@ -55,6 +55,8 @@ struct ActiveSessionView: View {
 }
 
 #Preview {
+    let database = try! DatabaseManager()
+
     NavigationStack {
         ActiveSessionView(
             viewModel: ActiveSessionViewModel(
@@ -62,8 +64,8 @@ struct ActiveSessionView: View {
                 locationService: LocationService(),
                 speedService: SpeedService(),
                 audioSessionService: AudioSessionService(),
-                storageService: StorageService(),
-                database: try! DatabaseManager(),
+                storageService: StorageService(database: database),
+                database: database,
                 activeVideoCodec: .hevc
             ),
             onStopSession: { _ in }
