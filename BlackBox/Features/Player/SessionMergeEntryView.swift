@@ -32,14 +32,6 @@ struct SessionMergeEntryView: View {
                     mergeProgressOverlay
                 }
             }
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Close") {
-                        dismiss()
-                    }
-                    .minimumTouchTarget()
-                }
-            }
             .alert("Merge Setup Failed", isPresented: errorIsPresented) {
                 Button("OK") {
                     viewModel.dismissError()

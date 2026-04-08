@@ -95,14 +95,6 @@ struct ShareConfirmationView: View {
             .padding()
             .navigationTitle("Share Video")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        onCancel()
-                    }
-                    .minimumTouchTarget()
-                }
-            }
         }
     }
 

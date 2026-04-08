@@ -38,14 +38,6 @@ struct TrimView: View {
             .padding()
             .navigationTitle("Trim Clip")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                    .minimumTouchTarget()
-                }
-            }
             .overlay {
                 if viewModel.isExporting {
                     exportingOverlay
