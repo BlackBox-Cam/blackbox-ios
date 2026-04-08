@@ -266,11 +266,14 @@ private struct SessionMergeCandidateSummaryCard: View {
 }
 
 #Preview {
+    let clipsLibraryRefreshController = ClipsLibraryRefreshController()
+
     SessionMergeEntryView(
         viewModel: SessionMergeEntryViewModel(
             sessionId: "example-session",
             database: try! DatabaseManager(),
-            videoEditorService: VideoEditorService()
+            videoEditorService: VideoEditorService(),
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     )
 }

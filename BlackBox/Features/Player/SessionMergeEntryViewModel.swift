@@ -38,6 +38,7 @@ final class SessionMergeEntryViewModel {
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
+    private let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var mergeTask: Task<Void, Never>?
@@ -45,11 +46,13 @@ final class SessionMergeEntryViewModel {
     init(
         sessionId: String,
         database: DatabaseManagerProtocol,
-        videoEditorService: VideoEditorService
+        videoEditorService: VideoEditorService,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         self.sessionId = sessionId
         self.database = database
         self.videoEditorService = videoEditorService
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
 
     var selectedCandidate: MergeCandidate? {
@@ -223,6 +226,7 @@ final class SessionMergeEntryViewModel {
 
                 try await database.saveEditedClip(mergedClip)
                 try? removeTemporaryInputs(resolvedInputs)
+                clipsLibraryRefreshController.invalidate()
 
                 self.mergedClipId = mergedClipId
                 self.mergeProgress = 1

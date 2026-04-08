@@ -17,6 +17,7 @@ final class TrimViewModel {
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
+    private let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     @ObservationIgnored private var composition: AVMutableComposition?
     @ObservationIgnored private var session: Session?
@@ -27,11 +28,13 @@ final class TrimViewModel {
     init(
         sessionId: String,
         database: DatabaseManagerProtocol,
-        videoEditorService: VideoEditorService
+        videoEditorService: VideoEditorService,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         self.sessionId = sessionId
         self.database = database
         self.videoEditorService = videoEditorService
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
 
     var selectedStartSeconds: Double {
@@ -155,6 +158,7 @@ final class TrimViewModel {
                 )
 
                 try await database.saveEditedClip(clip)
+                clipsLibraryRefreshController.invalidate()
                 exportedClipId = clipId
                 exportProgress = 1
             } catch is CancellationError {

@@ -253,11 +253,14 @@ private struct TrimActionBar: View {
 }
 
 #Preview {
+    let clipsLibraryRefreshController = ClipsLibraryRefreshController()
+
     TrimView(
         viewModel: TrimViewModel(
             sessionId: "preview",
             database: try! DatabaseManager(),
-            videoEditorService: VideoEditorService()
+            videoEditorService: VideoEditorService(),
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     )
 }
