@@ -21,6 +21,7 @@ struct SessionDetailView: View {
                 Button("Play Video", systemImage: "play.rectangle") {
                     onPlay(sessionId)
                 }
+                .minimumTouchTarget(height: TouchTarget.minimum)
                 .buttonStyle(.borderedProminent)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Play session video")
@@ -28,6 +29,7 @@ struct SessionDetailView: View {
                 Button("Merge Session", systemImage: "square.stack.3d.down.right") {
                     onMerge(sessionId)
                 }
+                .minimumTouchTarget(height: TouchTarget.minimum)
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Merge session media")

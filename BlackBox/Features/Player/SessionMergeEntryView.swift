@@ -37,6 +37,7 @@ struct SessionMergeEntryView: View {
                     Button("Close") {
                         dismiss()
                     }
+                    .minimumTouchTarget()
                 }
             }
             .alert("Merge Setup Failed", isPresented: errorIsPresented) {
@@ -89,6 +90,7 @@ struct SessionMergeEntryView: View {
             Button("Merge Media", systemImage: "square.stack.3d.down.right") {
                 viewModel.executeMerge()
             }
+            .minimumTouchTarget(height: TouchTarget.minimum)
             .buttonStyle(.borderedProminent)
             .disabled(!viewModel.canExecuteMerge)
 
@@ -143,7 +145,7 @@ struct SessionMergeEntryView: View {
                                     )
                                     .accessibilityHidden(true)
                             }
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum, alignment: .leading)
                             .padding()
                             .background(.quaternary)
                             .clipShape(.rect(cornerRadius: 12))

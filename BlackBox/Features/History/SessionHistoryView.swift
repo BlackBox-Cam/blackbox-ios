@@ -56,6 +56,7 @@ struct SessionHistoryView: View {
                             editMode = .inactive
                         }
                     }
+                    .minimumTouchTarget()
                     .tint(.red)
                 }
             }

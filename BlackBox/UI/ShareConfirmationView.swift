@@ -79,14 +79,16 @@ struct ShareConfirmationView: View {
                         onShare()
                     }
                     .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .accessibilityLabel("Share video")
 
                     Button("Export to Files", systemImage: "folder") {
                         onExport()
                     }
                     .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .accessibilityLabel("Export video to Files")
                 }
             }
@@ -98,6 +100,7 @@ struct ShareConfirmationView: View {
                     Button("Cancel") {
                         onCancel()
                     }
+                    .minimumTouchTarget()
                 }
             }
         }

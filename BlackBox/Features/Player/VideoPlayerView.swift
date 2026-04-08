@@ -33,6 +33,7 @@ struct VideoPlayerView: View {
                 Button("Close") {
                     dismiss()
                 }
+                .minimumTouchTarget()
             }
 
             ToolbarItemGroup(placement: .topBarTrailing) {
@@ -40,12 +41,14 @@ struct VideoPlayerView: View {
                     Button("Trim", systemImage: "scissors") {
                         onTrim()
                     }
+                    .minimumTouchTarget()
                 }
 
                 if let onMerge {
                     Button("Merge", systemImage: "square.stack.3d.down.right") {
                         onMerge()
                     }
+                    .minimumTouchTarget()
                 }
 
                 if let onShare {
@@ -53,6 +56,7 @@ struct VideoPlayerView: View {
                         guard let item = viewModel.shareConfirmationItem else { return }
                         onShare(item)
                     }
+                    .minimumTouchTarget()
                 }
             }
         }

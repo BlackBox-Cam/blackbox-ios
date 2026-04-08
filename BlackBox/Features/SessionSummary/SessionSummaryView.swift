@@ -42,6 +42,7 @@ struct SessionSummaryView: View {
                 Button("Done") {
                     onDismiss()
                 }
+                .minimumTouchTarget()
             }
         }
         .task {
@@ -103,7 +104,8 @@ struct SessionSummaryView: View {
                     Button("Play", systemImage: "play.fill") {
                         onPlay()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.borderedProminent)
                     .accessibilityLabel("Play session video")
 
@@ -111,14 +113,16 @@ struct SessionSummaryView: View {
                         guard let item = viewModel.shareConfirmationItem else { return }
                         onShare(item)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Share session")
 
                     Button("Delete", systemImage: "trash") {
                         showDeleteConfirmation = true
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.bordered)
                     .tint(.red)
                     .disabled(viewModel.isDeleting)

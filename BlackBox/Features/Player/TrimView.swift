@@ -43,6 +43,7 @@ struct TrimView: View {
                     Button("Cancel") {
                         dismiss()
                     }
+                    .minimumTouchTarget()
                 }
             }
             .overlay {
@@ -242,11 +243,13 @@ private struct TrimActionBar: View {
     var body: some View {
         HStack {
             Button("Cancel", action: onCancel)
+                .minimumTouchTarget()
                 .buttonStyle(.bordered)
 
             Spacer()
 
             Button("Save Clip", systemImage: "checkmark", action: onConfirm)
+                .minimumTouchTarget()
                 .buttonStyle(.borderedProminent)
         }
     }

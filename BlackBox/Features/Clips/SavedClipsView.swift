@@ -87,10 +87,12 @@ struct SavedClipsView: View {
                     Button("Cancel") {
                         viewModel.cancelMergeSelection()
                     }
+                    .minimumTouchTarget()
                 } else {
                     Button("Merge", systemImage: "square.stack.3d.down.right") {
                         viewModel.beginMergeSelection()
                     }
+                    .minimumTouchTarget()
                 }
             }
         }
@@ -160,6 +162,7 @@ private extension SavedClipsView {
             Button(viewModel.mergeButtonTitle) {
                 viewModel.mergeSelectedClips()
             }
+            .minimumTouchTarget(height: TouchTarget.minimum)
             .buttonStyle(.borderedProminent)
             .disabled(!viewModel.canMerge)
             .frame(maxWidth: .infinity)
