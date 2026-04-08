@@ -128,6 +128,7 @@ final class SavedClipsViewModel {
                         }
                     }
                 )
+                let outputMetadata = try await videoEditorService.exportedVideoMetadata(at: outputURL)
 
                 let mergedClip = EditedClip(
                     id: clipId,
@@ -139,8 +140,8 @@ final class SavedClipsViewModel {
                     endTime: clipsToMerge.last?.endTime ?? .now,
                     durationSeconds: clipsToMerge.reduce(0) { $0 + $1.durationSeconds },
                     fileSizeBytes: try fileSize(at: outputURL),
-                    codec: requiresReencode ? "reencoded" : (codecs.first ?? "unknown"),
-                    resolution: requiresReencode ? "highest_quality" : (resolutions.first ?? "unknown")
+                    codec: outputMetadata.codec,
+                    resolution: outputMetadata.resolution
                 )
 
                 try await database.saveEditedClip(mergedClip)

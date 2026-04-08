@@ -205,6 +205,7 @@ final class SessionMergeEntryViewModel {
                         }
                     }
                 )
+                let outputMetadata = try await videoEditorService.exportedVideoMetadata(at: outputURL)
 
                 let mergedClip = EditedClip(
                     id: mergedClipId,
@@ -216,8 +217,8 @@ final class SessionMergeEntryViewModel {
                     endTime: mergeCandidates.map(\.endTime).max() ?? .now,
                     durationSeconds: mergeCandidates.reduce(0) { $0 + $1.durationSeconds },
                     fileSizeBytes: try fileSize(at: outputURL),
-                    codec: requiresReencode ? "reencoded" : (mergeCandidates.first?.codec ?? "unknown"),
-                    resolution: requiresReencode ? "highest_quality" : (mergeCandidates.first?.resolution ?? "unknown")
+                    codec: outputMetadata.codec,
+                    resolution: outputMetadata.resolution
                 )
 
                 try await database.saveEditedClip(mergedClip)
