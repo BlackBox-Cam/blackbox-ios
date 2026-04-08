@@ -73,11 +73,12 @@ A session represents a single continuous driving journey. The following rules go
 
 ### 3.2 Video Recording
 
-- The app must record video using the device's rear-facing camera by default (configurable in settings). During an active session, the user must be able to switch between the front and rear camera by double-tapping anywhere on the camera preview. The camera switch must complete within one second without interrupting the recording or losing any frames.
+- The app must record video using the device's rear-facing camera by default (configurable in settings). During an active session, the user must be able to switch between the front and rear camera without interrupting the recording or losing any frames.
 - Audio must be recorded by default alongside video. The user must be able to mute audio at any time during an active session. Muting and unmuting must take effect immediately without interrupting the video recording.
 - Recording must continue while the app is in the background or when the device screen is off.
 - The minimum supported recording resolution is 720p (1280x720) at 30 fps. Where hardware allows, 1080p (1920x1080) at 30 fps should be available as a user-selectable option.
 - The video feed must include a heads-up display (HUD) overlay showing the current timestamp and the current speed of the vehicle.
+- Recorded output is constrained to landscape geometry. If recording begins while the phone is upright, capture defaults to `landscapeLeft` until the user rotates into a supported landscape orientation. Front/rear camera switching must preserve the active landscape recording angle.
 - To prevent the loss of an entire session due to a crash or power failure, the recording must be segmented into chunks of no more than five minutes each. Each chunk is a self-contained, playable file.
 
 ### 3.3 Location Tracking
@@ -103,7 +104,9 @@ A session represents a single continuous driving journey. The following rules go
 - Compressed video files must be stored in the MP4 container format.
 - The application must display total storage consumed and estimated remaining recording time.
 - The user must be able to delete individual sessions or bulk-delete sessions older than a specified date.
-- An optional automatic cleanup setting must allow a maximum storage cap (e.g., 5 GB, 10 GB, 20 GB). When the cap is reached, the oldest session footage is automatically deleted.
+- An optional automatic cleanup setting must allow a configurable storage cap, including a default `20 GB` option and a `No Cap` option.
+- Cleanup policy must be user-selectable: `Off`, `Delete oldest sessions first`, `Delete largest edited clips first`, or `Delete oldest edited clips first`.
+- The application must warn the user when managed free space falls below `500 MB` and automatically pause active recording when managed free space falls below `100 MB`.
 
 ### 3.6 Video Playback and Editing
 
@@ -116,8 +119,8 @@ A session represents a single continuous driving journey. The following rules go
 ### 3.7 Sharing and Export
 
 - The user must be able to share any video file via the platform's native share sheet.
-- A share button must be accessible from the session detail view, the video player screen, and the clip list. The user should never be more than two taps away from sharing.
-- Before sharing, the app must display the file size.
+- A share button must be accessible from the session summary view, the session detail view, the video player screen, and the clip list. The user should never be more than two taps away from sharing.
+- Before sharing, the app must display the file size and warn when the file is large.
 - The app must support an export-to-files option.
 
 ## 4. Non-Functional Requirements
@@ -140,13 +143,14 @@ A session represents a single continuous driving journey. The following rules go
 
 | **Screen** | **Description** |
 | --- | --- |
-| **Home / Dashboard** | Large start-recording button. Last session summary. Total storage used. Navigation to history, clips, settings. |
+| **Home / Dashboard** | Large start-recording button. Tappable last-session summary card that opens session detail. Total storage used with storage warning state. Navigation to history, clips, settings. |
 | **Active Session** | Full-screen camera preview with HUD overlay (speed, elapsed time, recording indicator). Double-tap toggles cameras. Mute, pause, stop buttons at bottom. |
 | **Session Summary** | Duration, distance, average speed, top speed, location points, file size. Play, share, delete buttons. |
 | **Session History** | Scrollable list sorted by date. Swipe-to-delete and bulk delete. Tap opens detail view. |
+| **Session Detail** | Session metrics plus play, share, merge, and delete actions. |
 | **Video Player** | Full-screen player with scrub bar. Trim and share buttons in toolbar. Merge option. |
 | **Saved Clips** | List of trimmed/merged clips with thumbnails. Playback, share, export, delete. |
-| **Settings** | Resolution, speed unit, storage cap, default camera, audio preference, appearance. |
+| **Settings** | Resolution, speed unit, storage cap, cleanup policy, default camera, audio preference, appearance. |
 
 ### 5.2 Design Principles
 
@@ -154,6 +158,7 @@ A session represents a single continuous driving journey. The following rules go
 - **Minimal interaction while driving:** Start, pause, stop each require one tap.
 - **Dark mode by default:** Light mode toggle available.
 - **Large touch targets:** Minimum 48×48 dp for driving-context buttons.
+- **Driving controls:** Recording controls must provide a larger 56×56 touch target.
 
 ## 6. Data Model
 
