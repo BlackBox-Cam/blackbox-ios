@@ -42,7 +42,9 @@ struct HistoryTabView: View {
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
                 )
             case .merge(let sessionId):
-                SessionMergeEntryView(sessionId: sessionId)
+                SessionMergeEntryView(
+                    viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
+                )
             }
         }
     }

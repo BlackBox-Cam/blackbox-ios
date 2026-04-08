@@ -40,6 +40,10 @@ final class SavedClipsViewModel {
         return allClips.filter { selectedClipIds.contains($0.id) }
     }
 
+    var selectedMergeCandidates: [MergeCandidate] {
+        selectedClips.map { .editedClip($0) }
+    }
+
     var canMerge: Bool {
         selectedClipIds.count >= 2
     }

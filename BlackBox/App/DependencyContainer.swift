@@ -90,6 +90,13 @@ final class DependencyContainer {
         )
     }
 
+    func makeSessionMergeEntryViewModel(sessionId: String) -> SessionMergeEntryViewModel {
+        SessionMergeEntryViewModel(
+            sessionId: sessionId,
+            database: database
+        )
+    }
+
     func makeSavedClipsViewModel() -> SavedClipsViewModel {
         SavedClipsViewModel(
             database: database,
