@@ -139,15 +139,47 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
-    func deleteClipData(clipId: String) async throws {
+    func deleteClipData(clipId: String, filePath: String) async throws {
         return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
-            let clipsDir = root.appending(path: "clips", directoryHint: .isDirectory)
-            let clipURL = clipsDir.appending(path: clipId)
+            let clipURL = URL(fileURLWithPath: filePath)
+            let thumbnailsDir = root.appending(path: "thumbnails", directoryHint: .isDirectory)
+            let thumbnailURL = thumbnailsDir.appending(path: "\(clipId).jpg")
 
-            guard fileManager.fileExists(atPath: clipURL.path) else { return }
-            try fileManager.removeItem(at: clipURL)
+            if fileManager.fileExists(atPath: clipURL.path) {
+                try fileManager.removeItem(at: clipURL)
+            }
+
+            if fileManager.fileExists(atPath: thumbnailURL.path) {
+                try fileManager.removeItem(at: thumbnailURL)
+            }
+        }
+    }
+
+    func fetchThumbnailData(clipId: String) async throws -> Data? {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            let thumbnailURL = root
+                .appending(path: "thumbnails", directoryHint: .isDirectory)
+                .appending(path: "\(clipId).jpg")
+
+            guard fileManager.fileExists(atPath: thumbnailURL.path) else { return nil }
+            return try Data(contentsOf: thumbnailURL)
+        }
+    }
+
+    func saveThumbnailData(_ data: Data, clipId: String) async throws {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            try Self.ensureBaseLayoutExists(fileManager: fileManager, root: root)
+
+            let thumbnailURL = root
+                .appending(path: "thumbnails", directoryHint: .isDirectory)
+                .appending(path: "\(clipId).jpg")
+            try data.write(to: thumbnailURL, options: .atomic)
         }
     }
 }

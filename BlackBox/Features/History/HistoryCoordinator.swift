@@ -14,6 +14,14 @@ final class HistoryCoordinator {
         path.append(.videoPlayer(sessionId: sessionId))
     }
 
+    func showTrim(sessionId: String) {
+        sheet = .trim(sessionId: sessionId)
+    }
+
+    func showMerge(sessionId: String) {
+        sheet = .merge(sessionId: sessionId)
+    }
+
     func dismissSheet() {
         sheet = nil
     }
@@ -22,4 +30,3 @@ final class HistoryCoordinator {
         path.removeAll()
     }
 }
-

@@ -466,6 +466,7 @@ The project includes detailed implementation guides, a PRD, an architecture revi
 | M2 Guide | `files/BlackBox_M2_Recording_Pipeline.md` | CaptureEngine, CameraService, recording/segmentation, HEVC compression, HUD overlay, audio session handling |
 | M3 Guide | `files/BlackBox_M3_GPS_Speed.md` | LocationService, SpeedService, 2-minute logging, average/top speed, total distance, HUD speed via Mutex, session summary |
 | M4 Guide | `files/BlackBox_M4_Playback_Editing.md` | VideoPlayerRepresentable, VideoCompositionBuilder, trim (remux + re-encode), merge, SavedClipsView, thumbnails |
+| M4 Metadata Contract | `files/BlackBox_M4_Metadata_Contract.md` | Authoritative `EditedClip` provenance semantics for trim/merge work (`startTime`/`endTime`, `durationSeconds`, `sourceSessionIds`, `sourceChunkIds`) |
 | M5 Guide | `files/BlackBox_M5_Sharing_UI.md` | ShareService, export-to-files, HomeView/ViewModel, SessionHistoryView, SettingsView, auto-cleanup, dark mode, coordinator wiring |
 | M6 Guide | `files/BlackBox_M6_Thermal_Testing.md` | ThermalMonitor, thermal throttling, capture format downgrade, real-device testing, Thread Sanitiser validation |
 
@@ -498,18 +499,22 @@ When working on a specific area of the codebase, consult these references in ord
 
 #### Video Playback (`VideoPlayerView`, `VideoCompositionBuilder`)
 - **Primary:** `files/BlackBox_M4_Playback_Editing.md` Tasks 4.1–4.4 — `UIViewControllerRepresentable` wrapping `AVPlayerViewController`, `AVMutableComposition` for chunk stitching (runs off main actor), `Loadable<AVPlayer>` state
+- **Contract:** `files/BlackBox_M4_Metadata_Contract.md` — `EditedClip` provenance semantics shared across playback/editing flows
 - **PRD:** `files/BlackBox_PRD_Phase1.md` §7.7 (Playback and Editing Pipeline spec)
 
 #### Trimming
 - **Primary:** `files/BlackBox_M4_Playback_Editing.md` Tasks 4.5–4.8 — `TrimView` with draggable markers, `AVAssetExportSession` with `.passthrough` (remux), `.presetHighestQuality` fallback for non-keyframe cuts, progress polling, `EditedClip` persistence
+- **Contract:** `files/BlackBox_M4_Metadata_Contract.md` — absolute source timestamps + flattened provenance expectations for trimmed clips
 - **PRD:** `files/BlackBox_PRD_Phase1.md` §3.6 (Editing requirements — trim without re-encoding where possible)
 
 #### Merging
 - **Primary:** `files/BlackBox_M4_Playback_Editing.md` Tasks 4.9–4.12 — multi-select UI, format matching (passthrough for same codec/resolution, re-encode for mismatch), progress reporting, merged clip metadata
+- **Contract:** `files/BlackBox_M4_Metadata_Contract.md` — earliest/latest source timestamps, summed duration, and flattened provenance for merged clips
 - **PRD:** `files/BlackBox_PRD_Phase1.md` §3.6 (Merge requirements — same-format without re-encoding)
 
 #### Saved Clips
 - **Primary:** `files/BlackBox_M4_Playback_Editing.md` Tasks 4.13–4.16 — `SavedClipsView`, `SavedClipsViewModel` with `Loadable<[EditedClip]>`, thumbnail generation off main actor, swipe-to-delete with file + DB + thumbnail cleanup
+- **Contract:** `files/BlackBox_M4_Metadata_Contract.md` — reference for how clip provenance and timestamps should be interpreted in UI/view models
 
 #### Sharing and Export
 - **Primary:** `files/BlackBox_M5_Sharing_UI.md` Tasks 5.1–5.4 — `ShareService` via `UIActivityViewController`, export-to-files via `UIDocumentPickerViewController`, file size confirmation sheet, wiring to all entry points (SessionSummary, VideoPlayer, SavedClips)

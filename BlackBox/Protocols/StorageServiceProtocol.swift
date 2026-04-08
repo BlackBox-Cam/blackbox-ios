@@ -22,5 +22,7 @@ protocol StorageServiceProtocol: Sendable {
     func enforceStorageCap(capBytes: Int64) async throws
 
     func deleteSessionData(sessionId: String) async throws
-    func deleteClipData(clipId: String) async throws
+    func deleteClipData(clipId: String, filePath: String) async throws
+    func fetchThumbnailData(clipId: String) async throws -> Data?
+    func saveThumbnailData(_ data: Data, clipId: String) async throws
 }

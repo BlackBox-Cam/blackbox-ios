@@ -547,15 +547,17 @@ EditedClip ──── references Session IDs and Chunk IDs via JSON arrays
 | `id` | `String` (UUID) | Primary key |
 | `sourceSessionIds` | `String` (JSON) | Session IDs the clip derives from |
 | `sourceChunkIds` | `String` (JSON) | Chunk IDs used |
-| `filePath` | `String` | Relative path to clip file |
+| `filePath` | `String` | Absolute path to clip file |
 | `clipType` | `String` | `"trimmed"` or `"merged"` |
-| `startTime` | `Date` | Clip content start |
-| `endTime` | `Date` | Clip content end |
-| `durationSeconds` | `Double` | Total duration |
+| `startTime` | `Date` | Absolute source-media timestamp where the edited output begins |
+| `endTime` | `Date` | Absolute source-media timestamp where the edited output ends |
+| `durationSeconds` | `Double` | Actual playable duration of the edited output |
 | `fileSizeBytes` | `Int64` | File size |
 | `codec` | `String` | Codec used |
 | `resolution` | `String` | Resolution |
 | `createdAt` | `Date` | When the clip was created |
+
+M4 rule: `EditedClip.startTime` / `endTime` are provenance fields, not clip-local offsets. `durationSeconds` is the authoritative playback length. `EditedClip.filePath` remains absolute. See `files/BlackBox_M4_Metadata_Contract.md` for the full M4 trim/merge contract, including flattened `sourceSessionIds` / `sourceChunkIds`, raw-session merge entry points, trimmed-range merge support, and highest-quality re-encode expectations.
 
 ---
 

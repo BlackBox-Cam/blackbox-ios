@@ -8,10 +8,10 @@ enum RecordingDestination: Hashable {
 
 enum RecordingSheet: Identifiable {
     case trim(sessionId: String)
+    case merge(sessionId: String)
     case shareConfirmation(fileURL: URL, fileSize: Int64)
 
     var id: String {
         "\(self)"
     }
 }
-

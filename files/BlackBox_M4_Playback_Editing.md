@@ -10,6 +10,15 @@
 
 This milestone adds video playback, trimming, and merging. All ViewModels are `@MainActor @Observable final class` with `Loadable<T>` state. CPU-heavy composition building and thumbnail generation run off the main actor via `Task.detached`. Export operations show progress.
 
+Before implementing any trim/merge persistence logic, read `files/BlackBox_M4_Metadata_Contract.md`. It defines the authoritative `EditedClip` semantics for:
+
+- absolute source-media `startTime` / `endTime`
+- authoritative `durationSeconds`
+- flattened and deduplicated `sourceSessionIds` / `sourceChunkIds`
+- absolute `EditedClip.filePath`
+- raw-session merge support from both `SessionDetailView` and `VideoPlayerView`
+- merge support for trimmed session ranges, not just whole-session or saved-clip inputs
+
 ## Prerequisites
 
 - Milestone 3 is complete — sessions record with GPS and speed data.
@@ -476,9 +485,17 @@ func cancelMergeSelection() {
 
 In `SavedClipsView`, add a toolbar Merge button that enters selection mode. Each row shows a checkmark when selected. A bottom bar shows "Merge N Clips" when `canMerge`.
 
+M4 scope clarification:
+
+- merge is not limited to the Clips tab
+- raw-session merge entry points also live in `SessionDetailView` and `VideoPlayerView`
+- users can merge trimmed ranges from sessions too, not just whole sessions
+
 ## Task 4.10 — Implement Merge (Remux Path)
 
-Uses passthrough when all clips share codec/resolution, re-encode otherwise.
+Uses passthrough when all inputs share codec/resolution, re-encode otherwise.
+
+When re-encoding is required, use the highest quality available.
 
 ```swift
 // Add to SavedClipsViewModel:

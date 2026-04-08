@@ -28,14 +28,29 @@ struct HomeTabView: View {
                             }
                         )
                     case .videoPlayer(let sessionId):
-                        VideoPlayerView(sessionId: sessionId)
+                        VideoPlayerView(
+                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
+                            onTrim: {
+                                coordinator.showTrim(sessionId: sessionId)
+                            },
+                            onMerge: {
+                                coordinator.showMerge(sessionId: sessionId)
+                            },
+                            onShare: {}
+                        )
                     }
                 }
         }
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
             case .trim(let sessionId):
-                Text("Trim \(sessionId) — placeholder")
+                TrimView(
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                )
+            case .merge(let sessionId):
+                SessionMergeEntryView(
+                    viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
+                )
             case .shareConfirmation(let fileURL, let fileSize):
                 Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
             }

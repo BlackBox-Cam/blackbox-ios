@@ -8,6 +8,7 @@ final class DependencyContainer {
     let speedService: SpeedServiceProtocol
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
+    let videoEditorService: VideoEditorService
     let activeVideoCodec: VideoCodec
 
     init(
@@ -17,6 +18,7 @@ final class DependencyContainer {
         speedService: SpeedServiceProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
+        videoEditorService: VideoEditorService,
         activeVideoCodec: VideoCodec
     ) {
         self.database = database
@@ -25,6 +27,7 @@ final class DependencyContainer {
         self.speedService = speedService
         self.audioSessionService = audioSessionService
         self.storageService = storageService
+        self.videoEditorService = videoEditorService
         self.activeVideoCodec = activeVideoCodec
     }
 
@@ -38,6 +41,7 @@ final class DependencyContainer {
             speedService: SpeedService(),
             audioSessionService: AudioSessionService(),
             storageService: StorageService(),
+            videoEditorService: VideoEditorService(),
             activeVideoCodec: activeCodec
         )
     }
@@ -60,6 +64,44 @@ final class DependencyContainer {
         SessionSummaryViewModel(
             sessionId: sessionId,
             database: database,
+            storageService: storageService
+        )
+    }
+
+    func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(
+            sessionId: sessionId,
+            database: database
+        )
+    }
+
+    func makeVideoPlayerViewModel(clipId: String) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(
+            clipId: clipId,
+            database: database
+        )
+    }
+
+    func makeTrimViewModel(sessionId: String) -> TrimViewModel {
+        TrimViewModel(
+            sessionId: sessionId,
+            database: database,
+            videoEditorService: videoEditorService
+        )
+    }
+
+    func makeSessionMergeEntryViewModel(sessionId: String) -> SessionMergeEntryViewModel {
+        SessionMergeEntryViewModel(
+            sessionId: sessionId,
+            database: database,
+            videoEditorService: videoEditorService
+        )
+    }
+
+    func makeSavedClipsViewModel() -> SavedClipsViewModel {
+        SavedClipsViewModel(
+            database: database,
+            videoEditorService: videoEditorService,
             storageService: storageService
         )
     }
