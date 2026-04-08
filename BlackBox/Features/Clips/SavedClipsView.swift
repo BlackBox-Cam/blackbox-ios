@@ -32,6 +32,10 @@ struct SavedClipsView: View {
                     List(clips) { clip in
                         SavedClipRow(
                             clip: clip,
+                            thumbnail: viewModel.thumbnail(for: clip.id),
+                            formattedDuration: viewModel.formattedDuration(for: clip),
+                            formattedFileSize: viewModel.formattedFileSize(for: clip),
+                            badgeTitle: viewModel.badgeTitle(for: clip),
                             isSelectingForMerge: viewModel.isSelectingForMerge,
                             isSelected: viewModel.selectedClipIds.contains(clip.id),
                             onTap: {
@@ -138,6 +142,10 @@ private extension SavedClipsView {
 
 private struct SavedClipRow: View {
     let clip: EditedClip
+    let thumbnail: UIImage?
+    let formattedDuration: String
+    let formattedFileSize: String
+    let badgeTitle: String
     let isSelectingForMerge: Bool
     let isSelected: Bool
     let onTap: () -> Void
@@ -145,12 +153,27 @@ private struct SavedClipRow: View {
     var body: some View {
         Button(action: onTap) {
             HStack {
+                thumbnailView
+
                 VStack(alignment: .leading) {
-                    Text(clip.createdAt.formatted(date: .abbreviated, time: .shortened))
-                        .foregroundStyle(.primary)
-                    Text(clip.durationSeconds.formatted(.number.precision(.fractionLength(0))) + " sec")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    HStack {
+                        Text(clip.createdAt.formatted(date: .abbreviated, time: .shortened))
+                            .foregroundStyle(.primary)
+
+                        Text(badgeTitle)
+                            .font(.caption.bold())
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 4)
+                            .background(.quaternary)
+                            .clipShape(.capsule)
+                    }
+
+                    HStack {
+                        Text(formattedDuration)
+                        Text(formattedFileSize)
+                    }
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
                 }
 
                 Spacer()
@@ -166,11 +189,32 @@ private struct SavedClipRow: View {
         .accessibilityLabel(accessibilityLabel)
     }
 
+    @ViewBuilder
+    private var thumbnailView: some View {
+        Group {
+            if let thumbnail {
+                Image(uiImage: thumbnail)
+                    .resizable()
+                    .scaledToFill()
+            } else {
+                ZStack {
+                    RoundedRectangle(cornerRadius: 12)
+                        .fill(.quaternary)
+                    Image(systemName: "film")
+                        .foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(width: 96, height: 54)
+        .clipShape(.rect(cornerRadius: 12))
+        .accessibilityHidden(true)
+    }
+
     private var accessibilityLabel: String {
         if isSelectingForMerge {
             return isSelected ? "Deselect clip" : "Select clip"
         }
 
-        return "Saved clip"
+        return "\(badgeTitle) clip"
     }
 }

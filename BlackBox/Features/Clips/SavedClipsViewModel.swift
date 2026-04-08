@@ -1,5 +1,7 @@
 import Foundation
+import AVFoundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -10,12 +12,14 @@ final class SavedClipsViewModel {
     private(set) var isMerging = false
     private(set) var mergeProgress: Double = 0
     private(set) var errorMessage: String?
+    private(set) var thumbnailsByClipID: [String: UIImage] = [:]
 
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var mergeTask: Task<Void, Never>?
+    @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
@@ -57,6 +61,7 @@ final class SavedClipsViewModel {
             do {
                 let savedClips = try await database.fetchAllClips()
                 clips = .loaded(savedClips)
+                loadThumbnails(for: savedClips)
             } catch is CancellationError {
                 return
             } catch {
@@ -146,6 +151,70 @@ final class SavedClipsViewModel {
         errorMessage = nil
     }
 
+    func thumbnail(for clipId: String) -> UIImage? {
+        thumbnailsByClipID[clipId]
+    }
+
+    func formattedDuration(for clip: EditedClip) -> String {
+        let totalSeconds = max(Int(clip.durationSeconds.rounded(.down)), 0)
+        let hours = totalSeconds / 3600
+        let minutes = (totalSeconds % 3600) / 60
+        let seconds = totalSeconds % 60
+
+        if hours > 0 {
+            return "\(hours):\(twoDigits(minutes)):\(twoDigits(seconds))"
+        }
+
+        return "\(minutes):\(twoDigits(seconds))"
+    }
+
+    func formattedFileSize(for clip: EditedClip) -> String {
+        Int64(clip.fileSizeBytes).formatted(.byteCount(style: .file))
+    }
+
+    func badgeTitle(for clip: EditedClip) -> String {
+        clip.clipType == "merged" ? "Merged" : "Trimmed"
+    }
+
+    private func loadThumbnails(for clips: [EditedClip]) {
+        thumbnailTask?.cancel()
+        let clipsNeedingThumbnails = clips.filter { thumbnailsByClipID[$0.id] == nil }
+        guard !clipsNeedingThumbnails.isEmpty else { return }
+
+        thumbnailTask = Task { [weak self] in
+            guard let self else { return }
+
+            for clip in clipsNeedingThumbnails {
+                if Task.isCancelled { return }
+
+                do {
+                    let image = try await generateThumbnail(for: clip)
+                    if Task.isCancelled { return }
+                    thumbnailsByClipID[clip.id] = image
+                } catch {
+                    continue
+                }
+            }
+        }
+    }
+
+    private func generateThumbnail(for clip: EditedClip) async throws -> UIImage {
+        let url = URL(fileURLWithPath: clip.filePath)
+
+        return try await Task.detached(priority: .utility) {
+            let asset = AVURLAsset(url: url)
+            let generator = AVAssetImageGenerator(asset: asset)
+            generator.appliesPreferredTrackTransform = true
+            generator.maximumSize = CGSize(width: 320, height: 180)
+            let cgImage = try await generator.image(at: .zero).image
+            return UIImage(cgImage: cgImage)
+        }.value
+    }
+
+    private func twoDigits(_ value: Int) -> String {
+        value.formatted(.number.precision(.integerLength(2)))
+    }
+
     private func flattenedSourceSessionIds(from clips: [EditedClip]) throws -> String {
         let values = try clips.flatMap { try decodedJSONArray($0.sourceSessionIds) }
         return try jsonString(from: values)
@@ -174,5 +243,6 @@ final class SavedClipsViewModel {
     deinit {
         loadTask?.cancel()
         mergeTask?.cancel()
+        thumbnailTask?.cancel()
     }
 }
