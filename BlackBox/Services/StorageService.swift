@@ -189,7 +189,8 @@ final class StorageService: StorageServiceProtocol {
         return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
-            let clipURL = URL(fileURLWithPath: filePath)
+            let persistedURL = URL(fileURLWithPath: filePath)
+            let clipURL = MediaPathResolver.resolveClipURL(from: persistedURL) ?? persistedURL
             let thumbnailsDir = root.appending(path: "thumbnails", directoryHint: .isDirectory)
             let thumbnailURL = thumbnailsDir.appending(path: "\(clipId).jpg")
 

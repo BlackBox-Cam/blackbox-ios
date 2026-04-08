@@ -124,9 +124,13 @@ final class SavedClipsViewModel {
             guard let self else { return }
 
             let clipId = UUID().uuidString
-            let inputURLs = clipsToMerge.map { URL(fileURLWithPath: $0.filePath) }
 
             do {
+                let inputURLs = MediaPathResolver.resolveClipURLs(for: clipsToMerge)
+                guard inputURLs.count == clipsToMerge.count else {
+                    throw ClipFileError.missingClipFile
+                }
+
                 let outputURL = try await videoEditorService.exportMergedClip(
                     inputURLs: inputURLs,
                     clipId: clipId,
@@ -231,7 +235,7 @@ final class SavedClipsViewModel {
     }
 
     func shareConfirmationItem(for clip: EditedClip) -> ShareConfirmationItem {
-        let fileURL = URL(fileURLWithPath: clip.filePath)
+        let fileURL = MediaPathResolver.resolveClipURL(for: clip) ?? URL(fileURLWithPath: clip.filePath)
 
         return ShareConfirmationItem(
             source: .file(fileURL),
@@ -280,7 +284,9 @@ final class SavedClipsViewModel {
     }
 
     private func generateThumbnailData(for clip: EditedClip) async throws -> Data {
-        let url = URL(fileURLWithPath: clip.filePath)
+        guard let url = MediaPathResolver.resolveClipURL(for: clip) else {
+            throw ClipFileError.missingClipFile
+        }
 
         return try await Task.detached(priority: .utility) {
             let asset = AVURLAsset(url: url)
@@ -353,5 +359,13 @@ final class SavedClipsViewModel {
         mergeTask?.cancel()
         thumbnailTask?.cancel()
         deleteTask?.cancel()
+    }
+}
+
+private enum ClipFileError: LocalizedError {
+    case missingClipFile
+
+    var errorDescription: String? {
+        "This clip file is no longer available."
     }
 }

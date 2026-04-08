@@ -631,6 +631,7 @@ final class ActiveSessionViewModel {
         )
 
         do {
+            try applyExportProtection(to: url)
             try await database.saveVideoChunk(chunk)
             await storageService.enforceStorageCapIfNeeded(
                 excludingSessionIDs: currentSession.map { [$0.id] } ?? []
@@ -680,6 +681,13 @@ final class ActiveSessionViewModel {
         } else {
             logger.info("Recording saved: \(url.path, privacy: .public) — (size unavailable)")
         }
+    }
+
+    private func applyExportProtection(to url: URL) throws {
+        try (url as NSURL).setResourceValue(
+            URLFileProtection.completeUntilFirstUserAuthentication,
+            forKey: .fileProtectionKey
+        )
     }
 
     private func startTimerIfNeeded() {

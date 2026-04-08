@@ -109,6 +109,7 @@ final class VideoEditorService {
             progressHandler: progressHandler
         )
 
+        try applyExportProtection(to: outputURL)
         await progressHandler(1)
     }
 
@@ -180,5 +181,12 @@ final class VideoEditorService {
 
         defer { progressTask.cancel() }
         try await exportSession.export(to: outputURL, as: .mp4)
+    }
+
+    private func applyExportProtection(to url: URL) throws {
+        try (url as NSURL).setResourceValue(
+            URLFileProtection.none,
+            forKey: .fileProtectionKey
+        )
     }
 }

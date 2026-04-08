@@ -48,12 +48,27 @@ final class VideoPlayerViewModel {
                     }
 
                     let chunks = try await database.fetchVideoChunks(sessionId: sessionId)
-                    let urls = chunks.map { URL(fileURLWithPath: $0.filePath) }
-                    let composition = try await VideoCompositionBuilder.build(from: urls)
+                    let sortedChunks = chunks.sorted { $0.startTime < $1.startTime }
+                    let availableURLs = MediaPathResolver.resolveChunkURLs(for: sortedChunks)
+
+                    guard !availableURLs.isEmpty else {
+                        let message = "This session’s recording files are no longer available."
+                        session = .failed(message)
+                        clip = .idle
+                        playerState = .failed(message)
+                        return
+                    }
+
                     try Task.checkCancellation()
 
-                    let playerItem = AVPlayerItem(asset: composition)
-                    let player = AVPlayer(playerItem: playerItem)
+                    let player: AVPlayer
+                    if availableURLs.count == 1, let firstURL = availableURLs.first {
+                        player = AVPlayer(url: firstURL)
+                    } else {
+                        let composition = try await VideoCompositionBuilder.build(from: availableURLs)
+                        let playerItem = AVPlayerItem(asset: composition)
+                        player = AVPlayer(playerItem: playerItem)
+                    }
                     session = .loaded(loadedSession)
                     clip = .idle
                     playerState = .loaded(player)
@@ -67,7 +82,15 @@ final class VideoPlayerViewModel {
 
                     try Task.checkCancellation()
 
-                    let player = AVPlayer(url: URL(fileURLWithPath: loadedClip.filePath))
+                    guard let clipURL = MediaPathResolver.resolveClipURL(for: loadedClip) else {
+                        let message = "This clip file is no longer available."
+                        clip = .failed(message)
+                        session = .idle
+                        playerState = .failed(message)
+                        return
+                    }
+
+                    let player = AVPlayer(url: clipURL)
                     clip = .loaded(loadedClip)
                     session = .idle
                     playerState = .loaded(player)
@@ -140,9 +163,10 @@ final class VideoPlayerViewModel {
                 return nil
             }
 
+            let clipURL = MediaPathResolver.resolveClipURL(for: loadedClip) ?? URL(fileURLWithPath: loadedClip.filePath)
             return ShareConfirmationItem(
-                source: .file(URL(fileURLWithPath: loadedClip.filePath)),
-                fileName: URL(fileURLWithPath: loadedClip.filePath).lastPathComponent,
+                source: .file(clipURL),
+                fileName: clipURL.lastPathComponent,
                 durationSeconds: loadedClip.durationSeconds,
                 fileSizeBytes: loadedClip.fileSizeBytes
             )

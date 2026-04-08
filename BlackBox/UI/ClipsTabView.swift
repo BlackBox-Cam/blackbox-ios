@@ -4,6 +4,7 @@ struct ClipsTabView: View {
     let container: DependencyContainer
     @State private var coordinator = ClipsCoordinator()
     @State private var shareConfirmationItem: ShareConfirmationItem?
+    @State private var shareErrorMessage: String?
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
@@ -35,11 +36,15 @@ struct ClipsTabView: View {
                 onShare: {
                     shareConfirmationItem = nil
                     Task {
-                        try? await container.shareService.share(
-                            item: item,
-                            database: container.database,
-                            videoEditorService: container.videoEditorService
-                        )
+                        do {
+                            try await container.shareService.share(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        } catch {
+                            shareErrorMessage = error.localizedDescription
+                        }
                     }
                 },
                 onExport: {
@@ -57,5 +62,25 @@ struct ClipsTabView: View {
                 }
             )
         }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension ClipsTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }

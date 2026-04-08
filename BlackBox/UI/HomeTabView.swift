@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HomeTabView: View {
     @State private var coordinator = RecordingCoordinator()
+    @State private var shareErrorMessage: String?
     let container: DependencyContainer
 
     var body: some View {
@@ -65,11 +66,15 @@ struct HomeTabView: View {
                     onShare: {
                         coordinator.dismissSheet()
                         Task {
-                            try? await container.shareService.share(
-                                item: item,
-                                database: container.database,
-                                videoEditorService: container.videoEditorService
-                            )
+                            do {
+                                try await container.shareService.share(
+                                    item: item,
+                                    database: container.database,
+                                    videoEditorService: container.videoEditorService
+                                )
+                            } catch {
+                                shareErrorMessage = error.localizedDescription
+                            }
                         }
                     },
                     onExport: {
@@ -88,5 +93,25 @@ struct HomeTabView: View {
                 )
             }
         }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension HomeTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }

@@ -3,6 +3,7 @@ import SwiftUI
 struct HistoryTabView: View {
     @State private var coordinator = HistoryCoordinator()
     @State private var shareConfirmationItem: ShareConfirmationItem?
+    @State private var shareErrorMessage: String?
     let container: DependencyContainer
 
     var body: some View {
@@ -59,11 +60,15 @@ struct HistoryTabView: View {
                 onShare: {
                     shareConfirmationItem = nil
                     Task {
-                        try? await container.shareService.share(
-                            item: item,
-                            database: container.database,
-                            videoEditorService: container.videoEditorService
-                        )
+                        do {
+                            try await container.shareService.share(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        } catch {
+                            shareErrorMessage = error.localizedDescription
+                        }
                     }
                 },
                 onExport: {
@@ -81,5 +86,25 @@ struct HistoryTabView: View {
                 }
             )
         }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension HistoryTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }
