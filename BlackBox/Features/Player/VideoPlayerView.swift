@@ -7,13 +7,13 @@ struct VideoPlayerView: View {
 
     let onTrim: (() -> Void)?
     let onMerge: (() -> Void)?
-    let onShare: (() -> Void)?
+    let onShare: ((ShareConfirmationItem) -> Void)?
 
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
         onMerge: (() -> Void)? = nil,
-        onShare: (() -> Void)? = nil
+        onShare: ((ShareConfirmationItem) -> Void)? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onTrim = onTrim
@@ -50,7 +50,8 @@ struct VideoPlayerView: View {
 
                 if let onShare {
                     Button("Share", systemImage: "square.and.arrow.up") {
-                        onShare()
+                        guard let item = viewModel.shareConfirmationItem else { return }
+                        onShare(item)
                     }
                 }
             }
@@ -108,10 +109,10 @@ struct VideoPlayerView: View {
             viewModel: VideoPlayerViewModel(
                 sessionId: "example",
                 database: try! DatabaseManager()
-            ),
+            ), 
             onTrim: {},
             onMerge: {},
-            onShare: {}
+            onShare: { _ in }
         )
     }
 }

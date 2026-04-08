@@ -117,6 +117,38 @@ final class VideoPlayerViewModel {
         }
     }
 
+    var shareConfirmationItem: ShareConfirmationItem? {
+        switch source {
+        case .session:
+            guard case .loaded(let loadedSession) = session else {
+                return nil
+            }
+
+            let durationSeconds = max(
+                0,
+                (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)
+            )
+
+            return ShareConfirmationItem(
+                source: .session(loadedSession.id),
+                fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
+                durationSeconds: durationSeconds,
+                fileSizeBytes: loadedSession.totalFileSizeBytes
+            )
+        case .clip:
+            guard case .loaded(let loadedClip) = clip else {
+                return nil
+            }
+
+            return ShareConfirmationItem(
+                source: .file(URL(fileURLWithPath: loadedClip.filePath)),
+                fileName: URL(fileURLWithPath: loadedClip.filePath).lastPathComponent,
+                durationSeconds: loadedClip.durationSeconds,
+                fileSizeBytes: loadedClip.fileSizeBytes
+            )
+        }
+    }
+
     private func formattedDuration(seconds totalSeconds: Int) -> String {
         let hours = totalSeconds / 3_600
         let minutes = (totalSeconds % 3_600) / 60

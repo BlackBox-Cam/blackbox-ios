@@ -80,6 +80,21 @@ final class VideoEditorService {
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
         let outputURL = try clipOutputURL(for: clipId)
+        try await exportMergedFile(
+            inputURLs: inputURLs,
+            outputURL: outputURL,
+            requiresReencode: requiresReencode,
+            progressHandler: progressHandler
+        )
+        return outputURL
+    }
+
+    func exportMergedFile(
+        inputURLs: [URL],
+        outputURL: URL,
+        requiresReencode: Bool,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) async throws {
         try removeExistingFileIfNeeded(at: outputURL)
 
         let composition = try await VideoCompositionBuilder.build(from: inputURLs)
@@ -95,7 +110,6 @@ final class VideoEditorService {
         )
 
         await progressHandler(1)
-        return outputURL
     }
 
     private func clipOutputURL(for clipId: String) throws -> URL {

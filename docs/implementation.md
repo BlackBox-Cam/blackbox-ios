@@ -146,3 +146,7 @@ M5 progress:
 - `BlackBox/App/DependencyContainer.swift` now instantiates and shares a single `ShareService` across the app.
 - `BlackBox/UI/ShareConfirmationView.swift` now provides the reusable M5 share-confirmation sheet, showing the file name, duration, and file size with a warning banner for files larger than `50 MB`.
 - `BlackBox/Features/Recording/RecordingDestination.swift` now carries a typed `ShareConfirmationItem` sheet payload, and `BlackBox/UI/HomeTabView.swift` now renders the real confirmation UI instead of the earlier share placeholder.
+- `BlackBox/Features/SessionSummary/SessionSummaryViewModel.swift` and `BlackBox/Features/Player/VideoPlayerViewModel.swift` now expose typed share-confirmation metadata for session and clip playback sources, while their corresponding views forward share taps using `ShareConfirmationItem` instead of untyped callbacks.
+- `BlackBox/UI/HomeTabView.swift`, `BlackBox/UI/HistoryTabView.swift`, and `BlackBox/UI/ClipsTabView.swift` now wire share actions from Session Summary, Video Player, and Saved Clips into the shared confirmation sheet and ultimately into `ShareService`.
+- `BlackBox/Features/Clips/SavedClipsView.swift` now exposes both a direct swipe share action and a clip-row context menu share action, matching the agreed M5 Saved Clips affordance.
+- `BlackBox/Services/ShareService.swift` and `BlackBox/Services/VideoEditorService.swift` now reconcile segmented raw-session sharing by resolving session share requests into a temporary merged MP4 before presenting the share sheet or Files export flow.

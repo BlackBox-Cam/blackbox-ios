@@ -1,19 +1,28 @@
 import SwiftUI
 
 struct ShareConfirmationItem: Identifiable, Hashable {
-    let fileURL: URL
+    let source: ShareSource
+    let fileName: String
     let durationSeconds: Double
     let fileSizeBytes: Int64
 
-    var id: URL { fileURL }
-
-    var fileName: String {
-        fileURL.lastPathComponent
+    var id: String {
+        switch source {
+        case .file(let url):
+            return "file-\(url.path())"
+        case .session(let sessionId):
+            return "session-\(sessionId)"
+        }
     }
 
     var isLargeFileWarningRequired: Bool {
         fileSizeBytes > 50 * 1_048_576
     }
+}
+
+enum ShareSource: Hashable {
+    case file(URL)
+    case session(String)
 }
 
 struct ShareConfirmationView: View {
@@ -108,7 +117,8 @@ struct ShareConfirmationView: View {
 #Preview {
     ShareConfirmationView(
         item: ShareConfirmationItem(
-            fileURL: URL.documentsDirectory.appending(path: "Drive.mp4"),
+            source: .file(URL.documentsDirectory.appending(path: "Drive.mp4")),
+            fileName: "Drive.mp4",
             durationSeconds: 412,
             fileSizeBytes: 72 * 1_048_576
         ),

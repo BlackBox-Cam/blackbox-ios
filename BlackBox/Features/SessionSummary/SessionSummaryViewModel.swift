@@ -91,6 +91,22 @@ final class SessionSummaryViewModel {
         return loadedSession.totalFileSizeBytes.formatted(.byteCount(style: .file))
     }
 
+    var shareConfirmationItem: ShareConfirmationItem? {
+        guard case .loaded(let loadedSession) = session else { return nil }
+
+        let durationSeconds = max(
+            0,
+            (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)
+        )
+
+        return ShareConfirmationItem(
+            source: .session(loadedSession.id),
+            fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
+            durationSeconds: durationSeconds,
+            fileSizeBytes: loadedSession.totalFileSizeBytes
+        )
+    }
+
     func deleteSession() async -> Bool {
         guard !isDeleting else { return false }
 

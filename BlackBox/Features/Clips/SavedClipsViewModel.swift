@@ -230,6 +230,17 @@ final class SavedClipsViewModel {
         clip.clipType == "merged" ? "Merged" : "Trimmed"
     }
 
+    func shareConfirmationItem(for clip: EditedClip) -> ShareConfirmationItem {
+        let fileURL = URL(fileURLWithPath: clip.filePath)
+
+        return ShareConfirmationItem(
+            source: .file(fileURL),
+            fileName: fileURL.lastPathComponent,
+            durationSeconds: clip.durationSeconds,
+            fileSizeBytes: clip.fileSizeBytes
+        )
+    }
+
     private func loadThumbnails(for clips: [EditedClip]) {
         thumbnailTask?.cancel()
         let clipsNeedingThumbnails = clips.filter { thumbnailsByClipID[$0.id] == nil }

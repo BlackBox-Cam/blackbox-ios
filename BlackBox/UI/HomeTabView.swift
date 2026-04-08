@@ -22,7 +22,9 @@ struct HomeTabView: View {
                             onPlay: {
                                 coordinator.showPlayer(sessionId: sessionId)
                             },
-                            onShare: {},
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            },
                             onDismiss: {
                                 coordinator.popToRoot()
                             }
@@ -36,7 +38,9 @@ struct HomeTabView: View {
                             onMerge: {
                                 coordinator.showMerge(sessionId: sessionId)
                             },
-                            onShare: {}
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            }
                         )
                     }
                 }
@@ -56,11 +60,23 @@ struct HomeTabView: View {
                     item: item,
                     onShare: {
                         coordinator.dismissSheet()
-                        container.shareService.share(fileURL: item.fileURL)
+                        Task {
+                            try? await container.shareService.share(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        }
                     },
                     onExport: {
                         coordinator.dismissSheet()
-                        container.shareService.exportToFiles(fileURL: item.fileURL)
+                        Task {
+                            try? await container.shareService.exportToFiles(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        }
                     },
                     onCancel: {
                         coordinator.dismissSheet()

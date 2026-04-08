@@ -31,6 +31,7 @@ struct SessionDetailView: View {
                 .buttonStyle(.bordered)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityLabel("Merge session media")
+
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 

@@ -5,13 +5,13 @@ struct SessionSummaryView: View {
     @State private var showDeleteConfirmation = false
 
     let onPlay: () -> Void
-    let onShare: () -> Void
+    let onShare: (ShareConfirmationItem) -> Void
     let onDismiss: () -> Void
 
     init(
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
-        onShare: @escaping () -> Void,
+        onShare: @escaping (ShareConfirmationItem) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
@@ -108,7 +108,8 @@ struct SessionSummaryView: View {
                     .accessibilityLabel("Play session video")
 
                     Button("Share", systemImage: "square.and.arrow.up") {
-                        onShare()
+                        guard let item = viewModel.shareConfirmationItem else { return }
+                        onShare(item)
                     }
                     .frame(maxWidth: .infinity, minHeight: 44)
                     .buttonStyle(.bordered)
@@ -139,7 +140,7 @@ struct SessionSummaryView: View {
                 storageService: StorageService()
             ),
             onPlay: {},
-            onShare: {},
+            onShare: { _ in },
             onDismiss: {}
         )
     }

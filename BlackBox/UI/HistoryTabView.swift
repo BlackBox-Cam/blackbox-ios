@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HistoryTabView: View {
     @State private var coordinator = HistoryCoordinator()
+    @State private var shareConfirmationItem: ShareConfirmationItem?
     let container: DependencyContainer
 
     var body: some View {
@@ -30,7 +31,9 @@ struct HistoryTabView: View {
                         onMerge: {
                             coordinator.showMerge(sessionId: sessionId)
                         },
-                        onShare: {}
+                        onShare: { item in
+                            shareConfirmationItem = item
+                        }
                     )
                 }
             }
@@ -46,6 +49,34 @@ struct HistoryTabView: View {
                     viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
                 )
             }
+        }
+        .sheet(item: $shareConfirmationItem) { item in
+            ShareConfirmationView(
+                item: item,
+                onShare: {
+                    shareConfirmationItem = nil
+                    Task {
+                        try? await container.shareService.share(
+                            item: item,
+                            database: container.database,
+                            videoEditorService: container.videoEditorService
+                        )
+                    }
+                },
+                onExport: {
+                    shareConfirmationItem = nil
+                    Task {
+                        try? await container.shareService.exportToFiles(
+                            item: item,
+                            database: container.database,
+                            videoEditorService: container.videoEditorService
+                        )
+                    }
+                },
+                onCancel: {
+                    shareConfirmationItem = nil
+                }
+            )
         }
     }
 }

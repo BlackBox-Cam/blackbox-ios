@@ -5,15 +5,18 @@ struct SavedClipsView: View {
     @State private var clipPendingDeletion: EditedClip?
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let onOpenClip: (EditedClip) -> Void
+    let onShareClip: (ShareConfirmationItem) -> Void
 
     init(
         viewModel: SavedClipsViewModel,
         clipsLibraryRefreshController: ClipsLibraryRefreshController,
-        onOpenClip: @escaping (EditedClip) -> Void = { _ in }
+        onOpenClip: @escaping (EditedClip) -> Void = { _ in },
+        onShareClip: @escaping (ShareConfirmationItem) -> Void = { _ in }
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.onOpenClip = onOpenClip
+        self.onShareClip = onShareClip
     }
 
     var body: some View {
@@ -57,10 +60,19 @@ struct SavedClipsView: View {
                         .listRowSeparator(.visible)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if !viewModel.isSelectingForMerge {
+                                Button("Share", systemImage: "square.and.arrow.up") {
+                                    onShareClip(viewModel.shareConfirmationItem(for: clip))
+                                }
+
                                 Button("Delete", systemImage: "trash") {
                                     clipPendingDeletion = clip
                                 }
                                 .tint(.red)
+                            }
+                        }
+                        .contextMenu {
+                            Button("Share", systemImage: "square.and.arrow.up") {
+                                onShareClip(viewModel.shareConfirmationItem(for: clip))
                             }
                         }
                     }
@@ -135,7 +147,8 @@ struct SavedClipsView: View {
                 clipsLibraryRefreshController: clipsLibraryRefreshController
             ),
             clipsLibraryRefreshController: clipsLibraryRefreshController,
-            onOpenClip: { _ in }
+            onOpenClip: { _ in },
+            onShareClip: { _ in }
         )
     }
 }
