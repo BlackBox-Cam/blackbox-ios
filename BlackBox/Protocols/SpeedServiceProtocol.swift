@@ -8,4 +8,5 @@ protocol SpeedServiceProtocol {
 
     func update(from location: CLLocation)
     func reset()
+    func setUsesMph(_ usesMph: Bool)
 }

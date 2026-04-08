@@ -143,7 +143,8 @@ struct SessionSummaryView: View {
             viewModel: SessionSummaryViewModel(
                 sessionId: "example",
                 database: database,
-                storageService: StorageService(database: database)
+                storageService: StorageService(database: database),
+                appSettings: AppSettings()
             ),
             onPlay: {},
             onShare: { _ in },

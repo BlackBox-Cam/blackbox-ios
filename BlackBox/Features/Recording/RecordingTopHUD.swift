@@ -4,6 +4,7 @@ struct RecordingTopHUD: View {
     let sessionState: ActiveSessionViewModel.SessionState
     let formattedTime: String
     let currentSpeed: String
+    let speedUnitLabel: String
     let isMuted: Bool
 
     var body: some View {
@@ -11,7 +12,8 @@ struct RecordingTopHUD: View {
             BurnInHUDBox(
                 currentSpeed: currentSpeed,
                 sessionState: sessionState,
-                formattedTime: formattedTime
+                formattedTime: formattedTime,
+                speedUnitLabel: speedUnitLabel
             )
 
             Spacer()
@@ -38,6 +40,7 @@ private struct BurnInHUDBox: View {
     let currentSpeed: String
     let sessionState: ActiveSessionViewModel.SessionState
     let formattedTime: String
+    let speedUnitLabel: String
 
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
@@ -45,7 +48,7 @@ private struct BurnInHUDBox: View {
                 .font(.system(size: 18, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
 
-            Text("\(currentSpeed) km/h")
+            Text("\(currentSpeed) \(speedUnitLabel)")
                 .font(.system(size: 20, weight: .bold, design: .monospaced))
                 .foregroundStyle(.white)
         }
@@ -60,6 +63,6 @@ private struct BurnInHUDBox: View {
         let statePrefix =
             sessionState == .paused ? "Recording paused" : "Recording"
         return
-            "\(statePrefix), elapsed \(formattedTime), speed \(currentSpeed) kilometers per hour"
+            "\(statePrefix), elapsed \(formattedTime), speed \(currentSpeed) \(speedUnitLabel)"
     }
 }

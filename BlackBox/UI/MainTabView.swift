@@ -25,5 +25,8 @@ struct MainTabView: View {
         .background {
             SharePresenterView(shareService: container.shareService)
         }
+        .task(id: container.appSettings.revision) {
+            container.applySettings()
+        }
     }
 }

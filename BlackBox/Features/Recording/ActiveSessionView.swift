@@ -24,6 +24,7 @@ struct ActiveSessionView: View {
                     sessionState: viewModel.sessionState,
                     formattedTime: viewModel.formattedElapsedTime,
                     currentSpeed: viewModel.currentSpeed,
+                    speedUnitLabel: viewModel.speedUnitLabel,
                     isMuted: viewModel.isMuted
                 )
 
@@ -115,7 +116,9 @@ private extension ActiveSessionView {
                 audioSessionService: AudioSessionService(),
                 storageService: StorageService(database: database),
                 database: database,
-                activeVideoCodec: .hevc
+                activeVideoCodec: .hevc,
+                recordsAudio: true,
+                appSettings: AppSettings()
             ),
             onStopSession: { _ in }
         )

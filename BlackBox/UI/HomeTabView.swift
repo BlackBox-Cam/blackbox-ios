@@ -8,6 +8,7 @@ struct HomeTabView: View {
         NavigationStack(path: $coordinator.path) {
             HomeView(
                 viewModel: container.makeHomeViewModel(),
+                settings: container.appSettings,
                 onStartRecording: { coordinator.startSession() }
             )
                 .navigationDestination(for: RecordingDestination.self) { destination in

@@ -102,6 +102,7 @@ All notable changes to this project will be documented in this file.
 - Added the M5 touch-target audit layer by introducing a shared `UI/TouchTarget.swift` helper, enforcing `48×48 pt` minimum button targets across the app’s explicit action surfaces and preserving `56×56 pt` minimums for the recording controls used while driving.
 - Audited the M5 coordinator flows and confirmed the required Home, History, Clips, and immediate Settings-appearance paths are already wired correctly in the current tab-shell coordinators, so no additional code reconciliation was required for the accepted flow set.
 - Added the M5 storage-warning thresholds by centralizing shared `< 500 MB` warning and `< 100 MB` critical states, showing the new low-storage banner on Home, and auto-pausing active recording with an in-session critical banner once remaining storage falls below the critical threshold.
+- Wired persisted settings into a reactive app-wide settings surface so non-theme preferences no longer require relaunch: Home now refreshes when storage settings change, next recordings pick up updated camera/resolution/audio preferences, active/session speed formatting follows the current speed unit, and the shared speed/camera services are reconfigured when Settings values change.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

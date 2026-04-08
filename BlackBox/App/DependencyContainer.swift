@@ -13,6 +13,7 @@ final class ClipsLibraryRefreshController {
 
 @MainActor
 final class DependencyContainer {
+    let appSettings: AppSettings
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
@@ -25,6 +26,7 @@ final class DependencyContainer {
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     init(
+        appSettings: AppSettings,
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
         locationService: LocationServiceProtocol,
@@ -36,6 +38,7 @@ final class DependencyContainer {
         activeVideoCodec: VideoCodec,
         clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController()
     ) {
+        self.appSettings = appSettings
         self.database = database
         self.cameraService = cameraService
         self.locationService = locationService
@@ -49,14 +52,21 @@ final class DependencyContainer {
     }
 
     convenience init() throws {
+        let appSettings = AppSettings()
         let database = try DatabaseManager()
         let activeCodec = VideoCodecDetector.preferredCodecForRecording()
         UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
+        let cameraService = CameraService(
+            defaultPosition: appSettings.defaultCameraPosition,
+            recordingPreset: appSettings.recordingPreset
+        )
+        let speedService = SpeedService(usesMph: appSettings.usesMph)
         self.init(
+            appSettings: appSettings,
             database: database,
-            cameraService: CameraService(),
+            cameraService: cameraService,
             locationService: LocationService(),
-            speedService: SpeedService(),
+            speedService: speedService,
             audioSessionService: AudioSessionService(),
             storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),
@@ -64,6 +74,15 @@ final class DependencyContainer {
             activeVideoCodec: activeCodec,
             clipsLibraryRefreshController: ClipsLibraryRefreshController()
         )
+        applySettings()
+    }
+
+    func applySettings() {
+        cameraService.applySettings(
+            defaultPosition: appSettings.defaultCameraPosition,
+            recordingPreset: appSettings.recordingPreset
+        )
+        speedService.setUsesMph(appSettings.usesMph)
     }
 
     func makeHomeViewModel() -> HomeViewModel {
@@ -74,14 +93,17 @@ final class DependencyContainer {
     }
 
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
-        ActiveSessionViewModel(
+        applySettings()
+        return ActiveSessionViewModel(
             cameraService: cameraService,
             locationService: locationService,
             speedService: speedService,
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
-            activeVideoCodec: activeVideoCodec
+            activeVideoCodec: activeVideoCodec,
+            recordsAudio: appSettings.recordAudio,
+            appSettings: appSettings
         )
     }
 
@@ -89,7 +111,8 @@ final class DependencyContainer {
         SessionSummaryViewModel(
             sessionId: sessionId,
             database: database,
-            storageService: storageService
+            storageService: storageService,
+            appSettings: appSettings
         )
     }
 

@@ -14,4 +14,8 @@ protocol CameraServiceProtocol {
     func start()
     func stop()
     func toggleCamera()
+    func applySettings(
+        defaultPosition: AVCaptureDevice.Position,
+        recordingPreset: RecordingQualityPreset
+    )
 }

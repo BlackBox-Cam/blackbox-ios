@@ -27,9 +27,9 @@ final class CameraService: CameraServiceProtocol {
 
     private(set) var isRunning: Bool = false
     private(set) var currentPosition: AVCaptureDevice.Position
+    private(set) var recordingPreset: RecordingQualityPreset
 
     let engine: CaptureEngine
-    let recordingPreset: RecordingQualityPreset
 
     init(
         engine: CaptureEngine = CaptureEngine(),
@@ -67,6 +67,31 @@ final class CameraService: CameraServiceProtocol {
                 self?.currentPosition = newPosition
                 Defaults.saveDefaultCameraPosition(newPosition)
             }
+        }
+    }
+
+    func applySettings(
+        defaultPosition: AVCaptureDevice.Position,
+        recordingPreset: RecordingQualityPreset
+    ) {
+        self.recordingPreset = recordingPreset
+
+        guard !isRunning else {
+            Defaults.saveDefaultCameraPosition(defaultPosition)
+            return
+        }
+
+        engine.updateRecordingPreset(recordingPreset)
+
+        if currentPosition != defaultPosition {
+            engine.toggleCamera { [weak self] newPosition in
+                Task { @MainActor in
+                    self?.currentPosition = newPosition
+                    Defaults.saveDefaultCameraPosition(newPosition)
+                }
+            }
+        } else {
+            Defaults.saveDefaultCameraPosition(defaultPosition)
         }
     }
 }

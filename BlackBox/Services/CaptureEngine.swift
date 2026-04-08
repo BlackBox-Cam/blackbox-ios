@@ -333,6 +333,37 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
+    nonisolated func updateRecordingPreset(_ preset: RecordingQualityPreset) {
+        sessionQueue.async { [self] in
+            captureSession.beginConfiguration()
+
+            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+                captureSession.sessionPreset = preset.captureSessionPreset
+            } else if captureSession.canSetSessionPreset(.high) {
+                captureSession.sessionPreset = .high
+            }
+
+            if let camera = videoInput?.device {
+                do {
+                    try camera.lockForConfiguration()
+                    defer { camera.unlockForConfiguration() }
+
+                    let desiredFPS = Double(preset.frameRate)
+                    let ranges = camera.activeFormat.videoSupportedFrameRateRanges
+                    if ranges.contains(where: { $0.minFrameRate <= desiredFPS && desiredFPS <= $0.maxFrameRate }) {
+                        let duration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
+                        camera.activeVideoMinFrameDuration = duration
+                        camera.activeVideoMaxFrameDuration = duration
+                    }
+                } catch {
+                    // Keep current device defaults if reconfiguration fails.
+                }
+            }
+
+            captureSession.commitConfiguration()
+        }
+    }
+
     nonisolated func setVideoRotationAngle(_ angle: CGFloat) {
         sessionQueue.async { [self] in
             desiredVideoRotationAngle = angle

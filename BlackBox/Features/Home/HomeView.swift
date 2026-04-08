@@ -2,13 +2,16 @@ import SwiftUI
 
 struct HomeView: View {
     @State private var viewModel: HomeViewModel
+    let settings: AppSettings
     let onStartRecording: () -> Void
 
     init(
         viewModel: HomeViewModel,
+        settings: AppSettings,
         onStartRecording: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
+        self.settings = settings
         self.onStartRecording = onStartRecording
     }
 
@@ -49,6 +52,9 @@ struct HomeView: View {
         .task {
             viewModel.onAppear()
         }
+        .task(id: settings.revision) {
+            viewModel.refresh()
+        }
     }
 }
 
@@ -61,6 +67,7 @@ struct HomeView: View {
                 database: database,
                 storageService: StorageService(database: database)
             ),
+            settings: AppSettings(),
             onStartRecording: {}
         )
     }
@@ -207,7 +214,7 @@ private extension HomeView {
     }
 
     func formattedAverageSpeed(_ speedKmh: Double) -> String {
-        "\(speedKmh.formatted(.number.precision(.fractionLength(0)))) km/h avg"
+        settings.formatSpeed(speedKmh, includeAverageSuffix: true)
     }
 
     func formattedDuration(start: Date, end: Date?) -> String {

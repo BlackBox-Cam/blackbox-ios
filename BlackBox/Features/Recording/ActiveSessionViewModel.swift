@@ -30,6 +30,8 @@ final class ActiveSessionViewModel {
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
     private let activeVideoCodec: VideoCodec
+    private let recordsAudio: Bool
+    private let appSettings: AppSettings
 
     @ObservationIgnored private let taskBag = TaskBag()
     @ObservationIgnored private var currentSession: Session?
@@ -60,7 +62,9 @@ final class ActiveSessionViewModel {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
-        activeVideoCodec: VideoCodec = .hevc
+        activeVideoCodec: VideoCodec = .hevc,
+        recordsAudio: Bool = true,
+        appSettings: AppSettings
     ) {
         self.cameraService = cameraService
         self.locationService = locationService
@@ -69,6 +73,10 @@ final class ActiveSessionViewModel {
         self.storageService = storageService
         self.database = database
         self.activeVideoCodec = activeVideoCodec
+        self.recordsAudio = recordsAudio
+        self.appSettings = appSettings
+        self.userMuted = !recordsAudio
+        self.isMuted = !recordsAudio
 
         self.audioSessionService.onInterruption = { [weak self] event in
             self?.handleAudioInterruption(event)
@@ -90,10 +98,16 @@ final class ActiveSessionViewModel {
         return "\(twoDigits(hours)):\(twoDigits(minutes)):\(twoDigits(seconds))"
     }
 
+    var speedUnitLabel: String {
+        appSettings.speedUnitLabel
+    }
+
     func onAppear() async {
         locationService.requestPermission()
         locationService.startUpdating()
-        audioSessionService.activateForRecording()
+        if recordsAudio {
+            audioSessionService.activateForRecording()
+        }
         await startRecording()
         cameraService.start()
         await refreshStorageWarningState()
@@ -211,7 +225,9 @@ final class ActiveSessionViewModel {
         cameraService.stop()
         locationService.stopUpdating()
 
-        audioSessionService.deactivate()
+        if recordsAudio {
+            audioSessionService.deactivate()
+        }
 
         setIdleTimerDisabled(false, reason: reason)
 
@@ -803,7 +819,7 @@ final class ActiveSessionViewModel {
     }
 
     private func updateHUDSpeedText() {
-        cameraService.engine.setHUDSpeedText("\(currentSpeed) km/h")
+        cameraService.engine.setHUDSpeedText("\(currentSpeed) \(speedUnitLabel)")
     }
 
     private func twoDigits(_ value: Int) -> String {

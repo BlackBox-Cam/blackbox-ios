@@ -68,7 +68,7 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 | Video Player | `VideoPlayerView` | `VideoPlayerViewModel` | `Features/Player/` |
 | Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
 | Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
-| Settings | `SettingsView` | — (`@AppStorage` directly) | `Features/Settings/` |
+| Settings | `SettingsView` | — (`@AppStorage` directly, mirrored into `AppSettings`) | `Features/Settings/` |
 
 ### 2.2 ViewModels
 
@@ -186,6 +186,7 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 | `DatabaseManager` | `Sendable` | `DatabaseManagerProtocol` | All methods `async`. Blocking GRDB I/O via `Task.detached`. |
 | `StorageService` | `@MainActor` | `StorageServiceProtocol` | File system layout, storage calculation, auto-cleanup. File I/O runs off main actor. |
 | `ShareService` | `@MainActor` | — | Presents `UIActivityViewController` and `UIDocumentPickerViewController`. |
+| `AppSettings` | `@MainActor @Observable` | — | Mirrors `UserDefaults` into reactive app-wide settings state so services and screens update without relaunch. |
 
 ### 2.5 Engine Layer
 
