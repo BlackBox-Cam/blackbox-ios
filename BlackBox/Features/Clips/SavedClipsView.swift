@@ -2,11 +2,14 @@ import SwiftUI
 
 struct SavedClipsView: View {
     @State private var viewModel: SavedClipsViewModel
+    let onOpenClip: (EditedClip) -> Void
 
     init(
-        viewModel: SavedClipsViewModel
+        viewModel: SavedClipsViewModel,
+        onOpenClip: @escaping (EditedClip) -> Void = { _ in }
     ) {
         _viewModel = State(wrappedValue: viewModel)
+        self.onOpenClip = onOpenClip
     }
 
     var body: some View {
@@ -39,8 +42,12 @@ struct SavedClipsView: View {
                             isSelectingForMerge: viewModel.isSelectingForMerge,
                             isSelected: viewModel.selectedClipIds.contains(clip.id),
                             onTap: {
-                                guard viewModel.isSelectingForMerge else { return }
-                                viewModel.toggleSelection(clipId: clip.id)
+                                if viewModel.isSelectingForMerge {
+                                    viewModel.toggleSelection(clipId: clip.id)
+                                    return
+                                }
+
+                                onOpenClip(clip)
                             }
                         )
                         .listRowSeparator(.visible)
@@ -93,7 +100,8 @@ struct SavedClipsView: View {
                 database: try! DatabaseManager(),
                 videoEditorService: VideoEditorService(),
                 storageService: StorageService()
-            )
+            ),
+            onOpenClip: { _ in }
         )
     }
 }

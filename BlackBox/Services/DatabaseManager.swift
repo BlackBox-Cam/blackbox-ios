@@ -194,6 +194,14 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         }.value
     }
 
+    func fetchEditedClip(id: String) async throws -> EditedClip? {
+        try await Task.detached { [dbQueue] in
+            try dbQueue.read { db in
+                try EditedClip.fetchOne(db, key: id)
+            }
+        }.value
+    }
+
     func fetchAllClips() async throws -> [EditedClip] {
         try await Task.detached { [dbQueue] in
             try dbQueue.read { db in

@@ -14,6 +14,7 @@ protocol DatabaseManagerProtocol: Sendable {
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]
 
     func saveEditedClip(_ clip: EditedClip) async throws
+    func fetchEditedClip(id: String) async throws -> EditedClip?
     func fetchAllClips() async throws -> [EditedClip]
     func deleteClip(id: String) async throws
 }

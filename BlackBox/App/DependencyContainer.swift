@@ -75,6 +75,13 @@ final class DependencyContainer {
         )
     }
 
+    func makeVideoPlayerViewModel(clipId: String) -> VideoPlayerViewModel {
+        VideoPlayerViewModel(
+            clipId: clipId,
+            database: database
+        )
+    }
+
     func makeTrimViewModel(sessionId: String) -> TrimViewModel {
         TrimViewModel(
             sessionId: sessionId,
