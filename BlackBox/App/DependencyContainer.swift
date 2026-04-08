@@ -168,6 +168,7 @@ final class DependencyContainer {
         SessionDetailViewModel(
             sessionId: sessionId,
             database: database,
+            storageService: storageService,
             appSettings: appSettings
         )
     }

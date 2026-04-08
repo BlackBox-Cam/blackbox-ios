@@ -7,9 +7,11 @@ final class SessionDetailViewModel {
     private(set) var session: Loadable<Session> = .idle
     private(set) var locationPointCount: Int = 0
     private(set) var chunkCount: Int = 0
+    private(set) var isDeleting = false
 
     private let sessionId: String
     private let database: DatabaseManagerProtocol
+    private let storageService: StorageServiceProtocol
     private let appSettings: AppSettings
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -17,10 +19,12 @@ final class SessionDetailViewModel {
     init(
         sessionId: String,
         database: DatabaseManagerProtocol,
+        storageService: StorageServiceProtocol,
         appSettings: AppSettings
     ) {
         self.sessionId = sessionId
         self.database = database
+        self.storageService = storageService
         self.appSettings = appSettings
     }
 
@@ -100,6 +104,22 @@ final class SessionDetailViewModel {
             durationSeconds: max(0, (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)),
             fileSizeBytes: loadedSession.totalFileSizeBytes
         )
+    }
+
+    func deleteSession() async -> Bool {
+        guard !isDeleting else { return false }
+
+        isDeleting = true
+        defer { isDeleting = false }
+
+        do {
+            try await storageService.deleteSessionData(sessionId: sessionId)
+            try await database.deleteSession(id: sessionId)
+            return true
+        } catch {
+            session = .failed(error.localizedDescription)
+            return false
+        }
     }
 
     deinit {

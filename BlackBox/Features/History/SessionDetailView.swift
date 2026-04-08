@@ -2,20 +2,24 @@ import SwiftUI
 
 struct SessionDetailView: View {
     @State private var viewModel: SessionDetailViewModel
+    @State private var showDeleteConfirmation = false
     let onPlay: (_ sessionId: String) -> Void
     let onShare: (ShareConfirmationItem) -> Void
     let onMerge: (_ sessionId: String) -> Void
+    let onDelete: () -> Void
 
     init(
         viewModel: SessionDetailViewModel,
         onPlay: @escaping (_ sessionId: String) -> Void,
         onShare: @escaping (ShareConfirmationItem) -> Void,
-        onMerge: @escaping (_ sessionId: String) -> Void
+        onMerge: @escaping (_ sessionId: String) -> Void,
+        onDelete: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
         self.onShare = onShare
         self.onMerge = onMerge
+        self.onDelete = onDelete
     }
 
     var body: some View {
@@ -38,6 +42,18 @@ struct SessionDetailView: View {
         .task {
             viewModel.onAppear()
         }
+        .alert("Delete this session?", isPresented: $showDeleteConfirmation) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    if await viewModel.deleteSession() {
+                        onDelete()
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This will permanently delete the recording and all related telemetry.")
+        }
     }
 }
 
@@ -49,11 +65,13 @@ struct SessionDetailView: View {
             viewModel: SessionDetailViewModel(
                 sessionId: "example",
                 database: database,
+                storageService: StorageService(database: database),
                 appSettings: AppSettings()
             ),
             onPlay: { _ in },
             onShare: { _ in },
-            onMerge: { _ in }
+            onMerge: { _ in },
+            onDelete: {}
         )
     }
 }
@@ -123,6 +141,16 @@ private extension SessionDetailView {
                     .buttonStyle(.bordered)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .accessibilityLabel("Merge session media")
+
+                    Button("Delete Session", systemImage: "trash") {
+                        showDeleteConfirmation = true
+                    }
+                    .minimumTouchTarget(height: TouchTarget.minimum)
+                    .buttonStyle(.bordered)
+                    .tint(.red)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .disabled(viewModel.isDeleting)
+                    .accessibilityLabel("Delete session")
                 }
                 .padding(.horizontal)
             }

@@ -110,6 +110,7 @@ All notable changes to this project will be documented in this file.
 - Applied `URLFileProtection.completeUntilFirstUserAuthentication` to saved media that can later be shared or exported, covering finalized recording chunks plus trimmed, merged, and share-generated video outputs.
 - Closed the last M5 History gap by replacing the placeholder `SessionDetailView` with a real VM-backed detail screen that shows session metrics and supports the required Play, Share, and Merge actions through the History coordinator flow.
 - Fixed temporary-file cleanup for share/export by deleting merged-session files created under `URL.temporaryDirectory/BlackBoxShares` after share completion, Files export completion or cancellation, and immediate failures, while also removing failed partial exports from `VideoEditorService`.
+- Added session deletion to the History detail flow, wiring `SessionDetailView` through `SessionDetailViewModel` and `StorageService`/`DatabaseManager` so users can remove a session directly from the detail screen and immediately refresh the History list afterward.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

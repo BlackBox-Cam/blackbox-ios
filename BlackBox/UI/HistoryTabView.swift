@@ -2,6 +2,7 @@ import SwiftUI
 
 struct HistoryTabView: View {
     @State private var coordinator = HistoryCoordinator()
+    @State private var historyRevision = 0
     @State private var shareConfirmationItem: ShareConfirmationItem?
     @State private var shareErrorMessage: String?
     let container: DependencyContainer
@@ -14,6 +15,7 @@ struct HistoryTabView: View {
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }
             )
+            .id(historyRevision)
             .navigationDestination(for: HistoryDestination.self) { destination in
                 switch destination {
                 case .sessionDetail(let sessionId):
@@ -27,6 +29,10 @@ struct HistoryTabView: View {
                         },
                         onMerge: { id in
                             coordinator.showMerge(sessionId: id)
+                        },
+                        onDelete: {
+                            historyRevision += 1
+                            coordinator.popToRoot()
                         }
                     )
                 case .videoPlayer(let sessionId):
