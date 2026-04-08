@@ -150,3 +150,6 @@ M5 progress:
 - `BlackBox/UI/HomeTabView.swift`, `BlackBox/UI/HistoryTabView.swift`, and `BlackBox/UI/ClipsTabView.swift` now wire share actions from Session Summary, Video Player, and Saved Clips into the shared confirmation sheet and ultimately into `ShareService`.
 - `BlackBox/Features/Clips/SavedClipsView.swift` now exposes both a direct swipe share action and a clip-row context menu share action, matching the agreed M5 Saved Clips affordance.
 - `BlackBox/Services/ShareService.swift` and `BlackBox/Services/VideoEditorService.swift` now reconcile segmented raw-session sharing by resolving session share requests into a temporary merged MP4 before presenting the share sheet or Files export flow.
+- `BlackBox/Features/Home/HomeViewModel.swift` now provides the M5 Home dashboard state as an `@MainActor @Observable` model backed by `Loadable<Session?>`, loading the most recent session and current BlackBox disk usage via `.task`.
+- `BlackBox/Features/Home/HomeView.swift` now replaces the placeholder home screen with the real dashboard: start-recording hero button, last-session summary card, and storage-usage card with a cap-aware progress bar and near-full warning state.
+- `BlackBox/App/DependencyContainer.swift` and `BlackBox/UI/HomeTabView.swift` now construct and inject `HomeViewModel` through the MVVM-C app shell.

@@ -94,6 +94,7 @@ All notable changes to this project will be documented in this file.
 - Added the first M5 sharing infrastructure: `ShareService` now owns share/export intents, `SharePresenterView` bridges those intents into `UIActivityViewController` and `UIDocumentPickerViewController`, and `DependencyContainer` / `MainTabView` now mount the shared presenter once for app-wide reuse.
 - Added the reusable M5 share-confirmation sheet with file name, duration, file size, and a `> 50 MB` warning banner, and replaced the old Recording flow share placeholder with the real confirmation surface.
 - Wired M5 sharing through the current user entry points: Session Summary, session/clip playback, and Saved Clips now all route share actions through `ShareConfirmationItem` into the shared confirmation UI and `ShareService`, with segmented raw sessions being merged into a temporary MP4 for share/export when needed.
+- Replaced the placeholder Home screen with the first real M5 dashboard implementation, including a `HomeViewModel` backed by `Loadable<Session?>`, a start-recording hero button, a last-session summary card, and a storage-usage card with cap-aware progress and near-full warning copy.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

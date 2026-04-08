@@ -1,32 +1,196 @@
 import SwiftUI
 
 struct HomeView: View {
+    @State private var viewModel: HomeViewModel
     let onStartRecording: () -> Void
 
+    init(
+        viewModel: HomeViewModel,
+        onStartRecording: @escaping () -> Void
+    ) {
+        _viewModel = State(wrappedValue: viewModel)
+        self.onStartRecording = onStartRecording
+    }
+
     var body: some View {
-        VStack(spacing: 24) {
-            Spacer()
+        ScrollView {
+            VStack {
+                startRecordingButton
 
-            Button("Start Recording", action: onStartRecording)
-                .font(.title2.bold())
-                .frame(width: 200, height: 200)
-                .background(.red)
-                .foregroundStyle(.white)
-                .clipShape(.circle)
-                .accessibilityLabel("Start recording")
+                switch viewModel.lastSession {
+                case .idle, .loading:
+                    ProgressView("Loading last session…")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal)
+                case .loaded(let session):
+                    if let session {
+                        lastSessionCard(session)
+                    } else {
+                        ContentUnavailableView(
+                            "No Sessions Yet",
+                            systemImage: "clock.badge.questionmark",
+                            description: Text("Your most recent drive will appear here after you finish recording.")
+                        )
+                        .padding(.horizontal)
+                    }
+                case .failed(let message):
+                    ContentUnavailableView(
+                        "Unable to Load Home Data",
+                        systemImage: "exclamationmark.triangle",
+                        description: Text(message)
+                    )
+                    .padding(.horizontal)
+                }
 
-            Text("Home Screen — placeholder")
-                .foregroundStyle(.secondary)
-
-            Spacer()
+                storageSection
+            }
         }
         .navigationTitle("BlackBox")
+        .task {
+            viewModel.onAppear()
+        }
     }
 }
 
 #Preview {
     NavigationStack {
-        HomeView(onStartRecording: {})
+        HomeView(
+            viewModel: HomeViewModel(
+                database: try! DatabaseManager(),
+                storageService: StorageService()
+            ),
+            onStartRecording: {}
+        )
     }
 }
 
+private extension HomeView {
+    var startRecordingButton: some View {
+        Button(action: onStartRecording) {
+            VStack {
+                Image(systemName: "record.circle.fill")
+                    .font(.system(size: 64))
+                    .accessibilityHidden(true)
+
+                Text("Start Recording")
+                    .font(.title3.bold())
+            }
+            .foregroundStyle(.white)
+            .frame(width: 200, height: 200)
+            .background(.red)
+            .clipShape(.circle)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.top, 40)
+        .padding(.bottom)
+        .accessibilityLabel("Start recording")
+    }
+
+    func lastSessionCard(_ session: Session) -> some View {
+        VStack(alignment: .leading) {
+            Text("Last Session")
+                .font(.headline)
+
+            HStack {
+                Label(
+                    session.startTime.formatted(date: .abbreviated, time: .shortened),
+                    systemImage: "calendar"
+                )
+
+                Spacer()
+
+                Label(
+                    formattedDistance(session.totalDistanceMetres),
+                    systemImage: "road.lanes"
+                )
+            }
+            .foregroundStyle(.secondary)
+
+            HStack {
+                Label(
+                    formattedAverageSpeed(session.averageSpeedKmh),
+                    systemImage: "speedometer"
+                )
+
+                Spacer()
+
+                Label(
+                    formattedDuration(start: session.startTime, end: session.endTime),
+                    systemImage: "clock"
+                )
+            }
+            .foregroundStyle(.secondary)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .padding(.horizontal)
+    }
+
+    var storageSection: some View {
+        VStack(alignment: .leading) {
+            Text("Storage")
+                .font(.headline)
+
+            if let storageCapGB = viewModel.storageCapGB,
+               let storageUsageFraction = viewModel.storageUsageFraction {
+                HStack {
+                    Text(
+                        "\(formattedStorageUsed) of \(storageCapGB.formatted(.number)) GB used"
+                    )
+                    .foregroundStyle(.secondary)
+
+                    Spacer()
+
+                    if viewModel.isStorageWarning {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(.yellow)
+                            .accessibilityHidden(true)
+                    }
+                }
+
+                ProgressView(value: storageUsageFraction)
+                    .tint(viewModel.isStorageWarning ? .red : .accentColor)
+
+                if viewModel.isStorageWarning {
+                    Text("Storage is nearly full. Cleanup rules may remove older media when the cap is exceeded.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            } else {
+                Text("\(formattedStorageUsed) used")
+                    .foregroundStyle(.secondary)
+
+                Text("No storage cap is currently set.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .cardStyle()
+        .padding(.horizontal)
+        .padding(.bottom)
+    }
+
+    var formattedStorageUsed: String {
+        viewModel.totalStorageUsedBytes.formatted(.byteCount(style: .file))
+    }
+
+    func formattedDistance(_ metres: Double) -> String {
+        if metres >= 1_000 {
+            return "\((metres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
+        }
+
+        return "\(metres.formatted(.number.precision(.fractionLength(0)))) m"
+    }
+
+    func formattedAverageSpeed(_ speedKmh: Double) -> String {
+        "\(speedKmh.formatted(.number.precision(.fractionLength(0)))) km/h avg"
+    }
+
+    func formattedDuration(start: Date, end: Date?) -> String {
+        let duration = max(0, (end ?? .now).timeIntervalSince(start))
+        return Duration.seconds(duration).formatted(
+            .time(pattern: .hourMinuteSecond(padHourToLength: 2))
+        )
+    }
+}

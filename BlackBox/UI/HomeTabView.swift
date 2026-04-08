@@ -6,7 +6,10 @@ struct HomeTabView: View {
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
-            HomeView(onStartRecording: { coordinator.startSession() })
+            HomeView(
+                viewModel: container.makeHomeViewModel(),
+                onStartRecording: { coordinator.startSession() }
+            )
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
                     case .activeSession:
