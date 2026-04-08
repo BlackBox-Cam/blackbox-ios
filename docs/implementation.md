@@ -153,3 +153,6 @@ M5 progress:
 - `BlackBox/Features/Home/HomeViewModel.swift` now provides the M5 Home dashboard state as an `@MainActor @Observable` model backed by `Loadable<Session?>`, loading the most recent session and current BlackBox disk usage via `.task`.
 - `BlackBox/Features/Home/HomeView.swift` now replaces the placeholder home screen with the real dashboard: start-recording hero button, last-session summary card, and storage-usage card with a cap-aware progress bar and near-full warning state.
 - `BlackBox/App/DependencyContainer.swift` and `BlackBox/UI/HomeTabView.swift` now construct and inject `HomeViewModel` through the MVVM-C app shell.
+- `BlackBox/Features/History/SessionHistoryViewModel.swift` now provides the M5 history list state as an `@MainActor @Observable` model backed by `Loadable<[Session]>`, with async loading plus session deletion through `StorageService` and `DatabaseManager`.
+- `BlackBox/Features/History/SessionHistoryView.swift` now replaces the placeholder history screen with the real scrollable session list, including tap-to-open navigation, swipe-to-delete, edit-mode multi-select bulk delete, and empty/error loading states.
+- `BlackBox/App/DependencyContainer.swift` and `BlackBox/UI/HistoryTabView.swift` now inject `SessionHistoryViewModel` through the existing History coordinator flow.

@@ -132,5 +132,11 @@ final class DependencyContainer {
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
-    // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
+
+    func makeSessionHistoryViewModel() -> SessionHistoryViewModel {
+        SessionHistoryViewModel(
+            database: database,
+            storageService: storageService
+        )
+    }
 }

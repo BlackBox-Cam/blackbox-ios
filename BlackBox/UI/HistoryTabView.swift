@@ -7,9 +7,12 @@ struct HistoryTabView: View {
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
-            SessionHistoryView(onOpenSession: { sessionId in
-                coordinator.showSessionDetail(sessionId: sessionId)
-            })
+            SessionHistoryView(
+                viewModel: container.makeSessionHistoryViewModel(),
+                onOpenSession: { sessionId in
+                    coordinator.showSessionDetail(sessionId: sessionId)
+                }
+            )
             .navigationDestination(for: HistoryDestination.self) { destination in
                 switch destination {
                 case .sessionDetail(let sessionId):
