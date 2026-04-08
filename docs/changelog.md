@@ -100,6 +100,7 @@ All notable changes to this project will be documented in this file.
 - Added M5 auto-cleanup integration by making `StorageService` enforce the configured storage cap after each finalized recording chunk, deleting persisted sessions or edited clips through coordinated file-system and database cleanup while protecting the active recording session from removal.
 - Added the M5 theming layer by introducing `UI/Theme.swift`, moving the app shell to a reactive appearance preference instead of a hardcoded dark scheme, and replacing the Settings theme picker with an immediate-apply Light Mode toggle while keeping dark mode as the default.
 - Added the M5 touch-target audit layer by introducing a shared `UI/TouchTarget.swift` helper, enforcing `48×48 pt` minimum button targets across the app’s explicit action surfaces and preserving `56×56 pt` minimums for the recording controls used while driving.
+- Audited the M5 coordinator flows and confirmed the required Home, History, Clips, and immediate Settings-appearance paths are already wired correctly in the current tab-shell coordinators, so no additional code reconciliation was required for the accepted flow set.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
