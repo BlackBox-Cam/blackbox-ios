@@ -161,7 +161,12 @@ final class ActiveSessionViewModel {
     }
 
     func toggleCamera() {
+        let nextPosition: AVCaptureDevice.Position =
+            cameraService.currentPosition == .front ? .back : .front
         cameraService.toggleCamera()
+        cameraService.engine.setVideoRotationAngle(
+            currentCaptureVideoRotationAngle(for: nextPosition)
+        )
     }
 
     func toggleMute() {
@@ -690,9 +695,7 @@ final class ActiveSessionViewModel {
         for cameraPosition: AVCaptureDevice.Position
     ) -> CGFloat {
         return switch UIDevice.current.orientation {
-        case .portrait, .portraitUpsideDown, .faceUp, .faceDown, .unknown:
-            cameraPosition == .front ? 180 : 0
-        case .landscapeLeft:
+        case .portrait, .portraitUpsideDown, .faceUp, .faceDown, .landscapeLeft, .unknown:
             cameraPosition == .front ? 180 : 0
         case .landscapeRight:
             cameraPosition == .front ? 0 : 180

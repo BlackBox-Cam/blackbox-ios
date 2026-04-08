@@ -57,16 +57,12 @@ final class PreviewView: UIView {
 
     private func rotationAngle(for interfaceOrientation: UIInterfaceOrientation) -> CGFloat {
         switch interfaceOrientation {
-        case .portrait:
-            90
-        case .portraitUpsideDown:
-            270
-        case .landscapeLeft:
+        case .portrait, .portraitUpsideDown, .landscapeLeft, .unknown:
             cameraPosition == .front ? 0 : 180
         case .landscapeRight:
             cameraPosition == .front ? 180 : 0
-        default:
-            90
+        @unknown default:
+            cameraPosition == .front ? 0 : 180
         }
     }
 }

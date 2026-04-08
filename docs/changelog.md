@@ -116,6 +116,8 @@ All notable changes to this project will be documented in this file.
 - Fixed front-camera preview rotation by making `CameraPreviewRepresentable` use camera-position-aware landscape angle mapping, so rotating the phone no longer turns the front preview in the opposite direction.
 - Fixed front-camera recorded playback rotation by making `ActiveSessionViewModel` apply the matching camera-position-aware landscape rotation mapping when configuring the capture connection, so front-camera videos no longer play back rotated opposite to device movement.
 - Limited recording sessions to landscape capture angles by making `ActiveSessionViewModel` use only `landscapeLeft` / `landscapeRight` rotation values and default portrait starts to `landscapeLeft`, keeping recorded chunks in a landscape geometry even when recording begins with the phone upright.
+- Fixed front→back recording rotation after in-session camera switches by reapplying the target camera’s landscape capture angle immediately after `toggleCamera()`, so later footage no longer ends up upside down when the session started on the front camera.
+- Synced the architecture, implementation, and PRD docs with the current codebase by documenting the reactive settings surface, session-library refresh controller, stale media-path resolver, topmost-controller share/export presentation, expanded storage and cleanup rules, session detail flow, and the final landscape-only recording behavior.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
