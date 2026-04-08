@@ -38,8 +38,8 @@ struct SessionSummaryView: View {
         .navigationTitle("Summary")
         .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Done") {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("", systemImage: "x") {
                     onDismiss()
                 }
                 .minimumTouchTarget()

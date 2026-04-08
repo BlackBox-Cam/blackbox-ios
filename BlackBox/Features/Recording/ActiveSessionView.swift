@@ -11,7 +11,10 @@ struct ActiveSessionView: View {
 
     var body: some View {
         ZStack {
-            CameraPreviewRepresentable(session: viewModel.captureSession)
+            CameraPreviewRepresentable(
+                session: viewModel.captureSession,
+                cameraPosition: viewModel.cameraPosition
+            )
                 .ignoresSafeArea()
                 .onTapGesture(count: 2) {
                     viewModel.toggleCamera()

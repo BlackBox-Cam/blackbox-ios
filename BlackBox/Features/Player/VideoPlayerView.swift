@@ -29,13 +29,6 @@ struct VideoPlayerView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.black)
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Close") {
-                    dismiss()
-                }
-                .minimumTouchTarget()
-            }
-
             ToolbarItemGroup(placement: .topBarTrailing) {
                 if let onTrim {
                     Button("Trim", systemImage: "scissors") {

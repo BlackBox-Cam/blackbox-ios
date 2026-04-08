@@ -113,6 +113,9 @@ All notable changes to this project will be documented in this file.
 - Added session deletion to the History detail flow, wiring `SessionDetailView` through `SessionDetailViewModel` and `StorageService`/`DatabaseManager` so users can remove a session directly from the detail screen and immediately refresh the History list afterward.
 - Moved the History bulk-delete action out of the bottom toolbar and into a bottom safe-area inset so the destructive button stays fully tappable above the tab bar during multi-select mode.
 - Added Home navigation for the last session card and introduced a shared session-library refresh controller so Home updates after completed recordings and session deletions across Home and History flows without requiring a relaunch or manual refresh.
+- Fixed front-camera preview rotation by making `CameraPreviewRepresentable` use camera-position-aware landscape angle mapping, so rotating the phone no longer turns the front preview in the opposite direction.
+- Fixed front-camera recorded playback rotation by making `ActiveSessionViewModel` apply the matching camera-position-aware landscape rotation mapping when configuring the capture connection, so front-camera videos no longer play back rotated opposite to device movement.
+- Limited recording sessions to landscape capture angles by making `ActiveSessionViewModel` use only `landscapeLeft` / `landscapeRight` rotation values and default portrait starts to `landscapeLeft`, keeping recorded chunks in a landscape geometry even when recording begins with the phone upright.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

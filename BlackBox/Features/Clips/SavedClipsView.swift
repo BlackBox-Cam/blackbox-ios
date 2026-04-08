@@ -60,14 +60,14 @@ struct SavedClipsView: View {
                         .listRowSeparator(.visible)
                         .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if !viewModel.isSelectingForMerge {
-                                Button("Share", systemImage: "square.and.arrow.up") {
-                                    onShareClip(viewModel.shareConfirmationItem(for: clip))
-                                }
-
                                 Button("Delete", systemImage: "trash") {
                                     clipPendingDeletion = clip
                                 }
                                 .tint(.red)
+                                
+                                Button("Share", systemImage: "square.and.arrow.up") {
+                                    onShareClip(viewModel.shareConfirmationItem(for: clip))
+                                }
                             }
                         }
                         .contextMenu {

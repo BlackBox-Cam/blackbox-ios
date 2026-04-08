@@ -3,6 +3,7 @@ import SwiftUI
 
 struct CameraPreviewRepresentable: UIViewRepresentable {
     let session: AVCaptureSession
+    let cameraPosition: AVCaptureDevice.Position
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
@@ -15,11 +16,14 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
         if uiView.previewLayer.session !== session {
             uiView.previewLayer.session = session
         }
+        uiView.cameraPosition = cameraPosition
         uiView.updatePreviewOrientationIfNeeded()
     }
 }
 
 final class PreviewView: UIView {
+    var cameraPosition: AVCaptureDevice.Position = .back
+
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
     var previewLayer: AVCaptureVideoPreviewLayer {
@@ -58,9 +62,9 @@ final class PreviewView: UIView {
         case .portraitUpsideDown:
             270
         case .landscapeLeft:
-            180
+            cameraPosition == .front ? 0 : 180
         case .landscapeRight:
-            0
+            cameraPosition == .front ? 180 : 0
         default:
             90
         }
