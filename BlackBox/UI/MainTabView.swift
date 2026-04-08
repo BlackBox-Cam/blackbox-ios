@@ -21,6 +21,7 @@ struct MainTabView: View {
                 SettingsTabView()
             }
         }
+        .tint(AppTheme.accentColor)
         .background {
             SharePresenterView(shareService: container.shareService)
         }

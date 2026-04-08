@@ -9,6 +9,7 @@ import SwiftUI
 
 @main
 struct BlackBoxApp: App {
+    @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
     @State private var container: DependencyContainer?
     @State private var launchError: Error?
 
@@ -16,7 +17,7 @@ struct BlackBoxApp: App {
         WindowGroup {
             if let container {
                 MainTabView(container: container)
-                    .preferredColorScheme(.dark)
+                    .preferredColorScheme(preferredColorScheme)
             } else if let launchError {
                 ContentUnavailableView(
                     "Unable to Start",
@@ -42,5 +43,9 @@ struct BlackBoxApp: App {
         } catch {
             launchError = error
         }
+    }
+
+    private var preferredColorScheme: ColorScheme {
+        AppTheme.preferredColorScheme(for: appearance)
     }
 }

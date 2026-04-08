@@ -98,6 +98,7 @@ All notable changes to this project will be documented in this file.
 - Replaced the placeholder History screen with the first real M5 session list implementation, including `SessionHistoryViewModel`, a `Loadable<[Session]>`-driven scrollable list, swipe deletion, edit-mode multi-select bulk deletion, and coordinator-driven tap navigation into session detail.
 - Replaced the placeholder Settings screen with the first real M5 preferences form, wiring `@AppStorage` for recording quality, speed unit, default camera, audio capture, storage cap, auto-cleanup, cleanup policy, and appearance, and aligned Home’s storage-cap default handling with the new `No Cap` sentinel behavior.
 - Added M5 auto-cleanup integration by making `StorageService` enforce the configured storage cap after each finalized recording chunk, deleting persisted sessions or edited clips through coordinated file-system and database cleanup while protecting the active recording session from removal.
+- Added the M5 theming layer by introducing `UI/Theme.swift`, moving the app shell to a reactive appearance preference instead of a hardcoded dark scheme, and replacing the Settings theme picker with an immediate-apply Light Mode toggle while keeping dark mode as the default.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

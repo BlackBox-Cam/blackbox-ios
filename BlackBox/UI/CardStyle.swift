@@ -4,7 +4,7 @@ private struct CardStyle: ViewModifier {
     func body(content: Content) -> some View {
         content
             .padding()
-            .background(.ultraThinMaterial)
+            .background(AppTheme.cardMaterial)
             .clipShape(.rect(cornerRadius: 12))
     }
 }

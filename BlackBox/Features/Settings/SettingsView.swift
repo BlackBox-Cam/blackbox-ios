@@ -8,7 +8,7 @@ struct SettingsView: View {
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
-    @AppStorage("appearance") private var appearance = AppearancePreference.dark.rawValue
+    @AppStorage("appearance") private var appearance = "dark"
 
     var body: some View {
         Form {
@@ -52,11 +52,7 @@ struct SettingsView: View {
             }
 
             Section("Appearance") {
-                Picker("Theme", selection: $appearance) {
-                    ForEach(AppearancePreference.allCases, id: \.rawValue) { option in
-                        Text(option.title).tag(option.rawValue)
-                    }
-                }
+                Toggle("Light Mode", isOn: isLightModeBinding)
             }
         }
         .navigationTitle("Settings")
@@ -70,6 +66,17 @@ struct SettingsView: View {
 }
 
 private extension SettingsView {
+    var isLightModeBinding: Binding<Bool> {
+        Binding(
+            get: {
+                appearance == "light"
+            },
+            set: { isLightMode in
+                appearance = isLightMode ? "light" : "dark"
+            }
+        )
+    }
+
     func title(for preset: RecordingQualityPreset) -> String {
         switch preset {
         case .high:
@@ -155,20 +162,6 @@ enum CleanupPolicy: String, CaseIterable {
             return "Delete Largest Edited Clips First"
         case .deleteOldestEditedClipsFirst:
             return "Delete Oldest Edited Clips First"
-        }
-    }
-}
-
-private enum AppearancePreference: String, CaseIterable {
-    case dark
-    case light
-
-    var title: String {
-        switch self {
-        case .dark:
-            return "Dark"
-        case .light:
-            return "Light"
         }
     }
 }
