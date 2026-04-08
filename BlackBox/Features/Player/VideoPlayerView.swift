@@ -6,15 +6,18 @@ struct VideoPlayerView: View {
     @Environment(\.dismiss) private var dismiss
 
     let onTrim: (() -> Void)?
+    let onMerge: (() -> Void)?
     let onShare: (() -> Void)?
 
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
+        onMerge: (() -> Void)? = nil,
         onShare: (() -> Void)? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onTrim = onTrim
+        self.onMerge = onMerge
         self.onShare = onShare
     }
 
@@ -36,6 +39,12 @@ struct VideoPlayerView: View {
                 if let onTrim {
                     Button("Trim", systemImage: "scissors") {
                         onTrim()
+                    }
+                }
+
+                if let onMerge {
+                    Button("Merge", systemImage: "square.stack.3d.down.right") {
+                        onMerge()
                     }
                 }
 
@@ -101,6 +110,7 @@ struct VideoPlayerView: View {
                 database: try! DatabaseManager()
             ),
             onTrim: {},
+            onMerge: {},
             onShare: {}
         )
     }

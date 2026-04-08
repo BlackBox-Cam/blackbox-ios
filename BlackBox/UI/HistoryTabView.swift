@@ -12,14 +12,23 @@ struct HistoryTabView: View {
             .navigationDestination(for: HistoryDestination.self) { destination in
                 switch destination {
                 case .sessionDetail(let sessionId):
-                    SessionDetailView(sessionId: sessionId, onPlay: { id in
-                        coordinator.showPlayer(sessionId: id)
-                    })
+                    SessionDetailView(
+                        sessionId: sessionId,
+                        onPlay: { id in
+                            coordinator.showPlayer(sessionId: id)
+                        },
+                        onMerge: { id in
+                            coordinator.showMerge(sessionId: id)
+                        }
+                    )
                 case .videoPlayer(let sessionId):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
                         onTrim: {
                             coordinator.showTrim(sessionId: sessionId)
+                        },
+                        onMerge: {
+                            coordinator.showMerge(sessionId: sessionId)
                         },
                         onShare: {}
                     )
@@ -32,6 +41,8 @@ struct HistoryTabView: View {
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
                 )
+            case .merge(let sessionId):
+                SessionMergeEntryView(sessionId: sessionId)
             }
         }
     }

@@ -18,6 +18,10 @@ final class HistoryCoordinator {
         sheet = .trim(sessionId: sessionId)
     }
 
+    func showMerge(sessionId: String) {
+        sheet = .merge(sessionId: sessionId)
+    }
+
     func dismissSheet() {
         sheet = nil
     }

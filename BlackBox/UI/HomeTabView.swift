@@ -33,6 +33,9 @@ struct HomeTabView: View {
                             onTrim: {
                                 coordinator.showTrim(sessionId: sessionId)
                             },
+                            onMerge: {
+                                coordinator.showMerge(sessionId: sessionId)
+                            },
                             onShare: {}
                         )
                     }
@@ -44,6 +47,8 @@ struct HomeTabView: View {
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
                 )
+            case .merge(let sessionId):
+                SessionMergeEntryView(sessionId: sessionId)
             case .shareConfirmation(let fileURL, let fileSize):
                 Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
             }
