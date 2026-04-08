@@ -18,9 +18,20 @@ struct HistoryTabView: View {
                 case .videoPlayer(let sessionId):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
+                        onTrim: {
+                            coordinator.showTrim(sessionId: sessionId)
+                        },
                         onShare: {}
                     )
                 }
+            }
+        }
+        .sheet(item: $coordinator.sheet) { sheet in
+            switch sheet {
+            case .trim(let sessionId):
+                TrimView(
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                )
             }
         }
     }

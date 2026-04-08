@@ -82,6 +82,7 @@ All notable changes to this project will be documented in this file.
 - Persist Saved Clips thumbnails into `BlackBox/thumbnails/` through `StorageService`, reusing cached JPEG thumbnails on reload and keeping thumbnail generation off the main actor with `AVAssetImageGenerator`.
 - Wired M4 Saved Clips playback: clip row taps now navigate through `ClipsCoordinator` / `ClipsDestination` into `VideoPlayerView`, and `VideoPlayerViewModel` can now load either a stitched session composition or a single persisted `EditedClip` by ID.
 - Added confirmed swipe-to-delete for M4 Saved Clips, removing the clip file, cached thumbnail, and `EditedClip` record together while updating the list state in place.
+- Replaced the remaining trim placeholders in the Home and History playback flows with the real `TrimView` sheet, adding History trim sheet routing so session playback can open the actual trim UI from both entry points.
 - Adjusted interruption handling in `ActiveSessionViewModel` so app/capture interruptions now pause the active recording session instead of finalising it, cancel recording-side timer/logging tasks while paused, persist the session as `paused`, and resume the session state/tasks when interruption-ended notifications arrive.
 - Revised the interruption handling change so app/capture interruption notifications no longer pause or finalise the session; the recording state is left untouched and only the independent audio interruption path continues to react when the OS reports microphone-specific interruption events.
 

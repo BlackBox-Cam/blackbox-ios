@@ -41,7 +41,9 @@ struct HomeTabView: View {
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
             case .trim(let sessionId):
-                Text("Trim \(sessionId) — placeholder")
+                TrimView(
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                )
             case .shareConfirmation(let fileURL, let fileSize):
                 Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
             }

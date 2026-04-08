@@ -6,8 +6,9 @@ enum HistoryDestination: Hashable {
 }
 
 enum HistorySheet: Identifiable {
+    case trim(sessionId: String)
+
     var id: String {
         "\(self)"
     }
 }
-
