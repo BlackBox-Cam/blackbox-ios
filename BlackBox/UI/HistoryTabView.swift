@@ -18,9 +18,12 @@ struct HistoryTabView: View {
                 switch destination {
                 case .sessionDetail(let sessionId):
                     SessionDetailView(
-                        sessionId: sessionId,
+                        viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),
                         onPlay: { id in
                             coordinator.showPlayer(sessionId: id)
+                        },
+                        onShare: { item in
+                            shareConfirmationItem = item
                         },
                         onMerge: { id in
                             coordinator.showMerge(sessionId: id)

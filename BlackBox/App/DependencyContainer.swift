@@ -163,4 +163,12 @@ final class DependencyContainer {
             storageService: storageService
         )
     }
+
+    func makeSessionDetailViewModel(sessionId: String) -> SessionDetailViewModel {
+        SessionDetailViewModel(
+            sessionId: sessionId,
+            database: database,
+            appSettings: appSettings
+        )
+    }
 }
