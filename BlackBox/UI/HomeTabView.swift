@@ -51,8 +51,21 @@ struct HomeTabView: View {
                 SessionMergeEntryView(
                     viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
                 )
-            case .shareConfirmation(let fileURL, let fileSize):
-                Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
+            case .shareConfirmation(let item):
+                ShareConfirmationView(
+                    item: item,
+                    onShare: {
+                        coordinator.dismissSheet()
+                        container.shareService.share(fileURL: item.fileURL)
+                    },
+                    onExport: {
+                        coordinator.dismissSheet()
+                        container.shareService.exportToFiles(fileURL: item.fileURL)
+                    },
+                    onCancel: {
+                        coordinator.dismissSheet()
+                    }
+                )
             }
         }
     }

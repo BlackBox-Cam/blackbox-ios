@@ -144,3 +144,5 @@ M5 progress:
 - `BlackBox/Services/ShareService.swift` now provides the first M5 sharing/export bridge as an `@MainActor @Observable` service with `share(fileURL:)` and `exportToFiles(fileURL:)` intents backed by a `UIViewControllerRepresentable` presenter.
 - `BlackBox/UI/MainTabView.swift` now mounts `SharePresenterView` once at the app-shell level so future share/export entry points can trigger system `UIActivityViewController` and `UIDocumentPickerViewController` presentation without each screen owning UIKit presentation logic.
 - `BlackBox/App/DependencyContainer.swift` now instantiates and shares a single `ShareService` across the app.
+- `BlackBox/UI/ShareConfirmationView.swift` now provides the reusable M5 share-confirmation sheet, showing the file name, duration, and file size with a warning banner for files larger than `50 MB`.
+- `BlackBox/Features/Recording/RecordingDestination.swift` now carries a typed `ShareConfirmationItem` sheet payload, and `BlackBox/UI/HomeTabView.swift` now renders the real confirmation UI instead of the earlier share placeholder.
