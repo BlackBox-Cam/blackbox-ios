@@ -10,7 +10,9 @@ final class SavedClipsViewModel {
     private(set) var isSelectingForMerge = false
     private(set) var selectedClipIds: Set<String> = []
     private(set) var isMerging = false
+    private(set) var isDeleting = false
     private(set) var mergeProgress: Double = 0
+    private(set) var errorTitle = "Clips Error"
     private(set) var errorMessage: String?
     private(set) var thumbnailsByClipID: [String: UIImage] = [:]
 
@@ -21,6 +23,7 @@ final class SavedClipsViewModel {
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var mergeTask: Task<Void, Never>?
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
+    @ObservationIgnored private var deleteTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
@@ -101,7 +104,7 @@ final class SavedClipsViewModel {
 
         isMerging = true
         mergeProgress = 0
-        errorMessage = nil
+        clearError()
 
         mergeTask?.cancel()
         mergeTask = Task { [weak self] in
@@ -143,7 +146,7 @@ final class SavedClipsViewModel {
             } catch is CancellationError {
                 return
             } catch {
-                errorMessage = error.localizedDescription
+                presentError(title: "Merge Failed", message: error.localizedDescription)
             }
 
             isMerging = false
@@ -151,7 +154,38 @@ final class SavedClipsViewModel {
     }
 
     func dismissError() {
+        errorTitle = "Clips Error"
         errorMessage = nil
+    }
+
+    func deleteClip(_ clip: EditedClip) {
+        guard !isDeleting else { return }
+
+        isDeleting = true
+        clearError()
+        deleteTask?.cancel()
+
+        deleteTask = Task { [weak self] in
+            guard let self else { return }
+            defer { isDeleting = false }
+
+            do {
+                try await storageService.deleteClipData(clipId: clip.id, filePath: clip.filePath)
+                try await database.deleteClip(id: clip.id)
+
+                removeClipFromState(id: clip.id)
+                thumbnailsByClipID.removeValue(forKey: clip.id)
+                selectedClipIds.remove(clip.id)
+
+                if isSelectingForMerge, selectedClipIds.isEmpty {
+                    isSelectingForMerge = false
+                }
+            } catch is CancellationError {
+                return
+            } catch {
+                presentError(title: "Delete Failed", message: error.localizedDescription)
+            }
+        }
     }
 
     func thumbnail(for clipId: String) -> UIImage? {
@@ -238,6 +272,22 @@ final class SavedClipsViewModel {
         value.formatted(.number.precision(.integerLength(2)))
     }
 
+    private func removeClipFromState(id: String) {
+        guard case .loaded(let currentClips) = clips else { return }
+        let updatedClips = currentClips.filter { $0.id != id }
+        clips = .loaded(updatedClips)
+    }
+
+    private func clearError() {
+        errorTitle = "Clips Error"
+        errorMessage = nil
+    }
+
+    private func presentError(title: String, message: String) {
+        errorTitle = title
+        errorMessage = message
+    }
+
     private func flattenedSourceSessionIds(from clips: [EditedClip]) throws -> String {
         let values = try clips.flatMap { try decodedJSONArray($0.sourceSessionIds) }
         return try jsonString(from: values)
@@ -267,5 +317,6 @@ final class SavedClipsViewModel {
         loadTask?.cancel()
         mergeTask?.cancel()
         thumbnailTask?.cancel()
+        deleteTask?.cancel()
     }
 }

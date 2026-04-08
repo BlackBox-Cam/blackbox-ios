@@ -2,6 +2,7 @@ import SwiftUI
 
 struct SavedClipsView: View {
     @State private var viewModel: SavedClipsViewModel
+    @State private var clipPendingDeletion: EditedClip?
     let onOpenClip: (EditedClip) -> Void
 
     init(
@@ -51,6 +52,14 @@ struct SavedClipsView: View {
                             }
                         )
                         .listRowSeparator(.visible)
+                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                            if !viewModel.isSelectingForMerge {
+                                Button("Delete", systemImage: "trash") {
+                                    clipPendingDeletion = clip
+                                }
+                                .tint(.red)
+                            }
+                        }
                     }
                     .listStyle(.plain)
                 }
@@ -80,12 +89,26 @@ struct SavedClipsView: View {
                 mergeProgressOverlay
             }
         }
-        .alert("Merge Failed", isPresented: errorIsPresented) {
+        .alert(viewModel.errorTitle, isPresented: errorIsPresented) {
             Button("OK") {
                 viewModel.dismissError()
             }
         } message: {
             Text(viewModel.errorMessage ?? "")
+        }
+        .alert(
+            "Delete Clip?",
+            isPresented: clipDeletionIsPresented,
+            presenting: clipPendingDeletion
+        ) { clip in
+            Button("Delete", role: .destructive) {
+                viewModel.deleteClip(clip)
+            }
+            Button("Cancel", role: .cancel) {
+                clipPendingDeletion = nil
+            }
+        } message: { clip in
+            Text("This removes the clip file, cached thumbnail, and saved metadata for \(viewModel.badgeTitle(for: clip).lowercased()) clip playback.")
         }
         .task {
             viewModel.onAppear()
@@ -143,6 +166,17 @@ private extension SavedClipsView {
             set: { isPresented in
                 if !isPresented {
                     viewModel.dismissError()
+                }
+            }
+        )
+    }
+
+    var clipDeletionIsPresented: Binding<Bool> {
+        Binding(
+            get: { clipPendingDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    clipPendingDeletion = nil
                 }
             }
         )
