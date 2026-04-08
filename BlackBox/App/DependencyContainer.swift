@@ -84,7 +84,10 @@ final class DependencyContainer {
     }
 
     func makeSavedClipsViewModel() -> SavedClipsViewModel {
-        SavedClipsViewModel(database: database)
+        SavedClipsViewModel(
+            database: database,
+            videoEditorService: videoEditorService
+        )
     }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
 }

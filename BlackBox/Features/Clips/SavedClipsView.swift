@@ -3,14 +3,10 @@ import SwiftUI
 struct SavedClipsView: View {
     @State private var viewModel: SavedClipsViewModel
 
-    let onMerge: (([EditedClip]) -> Void)?
-
     init(
-        viewModel: SavedClipsViewModel,
-        onMerge: (([EditedClip]) -> Void)? = nil
+        viewModel: SavedClipsViewModel
     ) {
         _viewModel = State(wrappedValue: viewModel)
-        self.onMerge = onMerge
     }
 
     var body: some View {
@@ -68,6 +64,18 @@ struct SavedClipsView: View {
                 mergeActionBar
             }
         }
+        .overlay {
+            if viewModel.isMerging {
+                mergeProgressOverlay
+            }
+        }
+        .alert("Merge Failed", isPresented: errorIsPresented) {
+            Button("OK") {
+                viewModel.dismissError()
+            }
+        } message: {
+            Text(viewModel.errorMessage ?? "")
+        }
         .task {
             viewModel.onAppear()
         }
@@ -77,7 +85,10 @@ struct SavedClipsView: View {
 #Preview {
     NavigationStack {
         SavedClipsView(
-            viewModel: SavedClipsViewModel(database: try! DatabaseManager())
+            viewModel: SavedClipsViewModel(
+                database: try! DatabaseManager(),
+                videoEditorService: VideoEditorService()
+            )
         )
     }
 }
@@ -86,7 +97,7 @@ private extension SavedClipsView {
     var mergeActionBar: some View {
         VStack {
             Button(viewModel.mergeButtonTitle) {
-                onMerge?(viewModel.selectedClips)
+                viewModel.mergeSelectedClips()
             }
             .buttonStyle(.borderedProminent)
             .disabled(!viewModel.canMerge)
@@ -94,6 +105,34 @@ private extension SavedClipsView {
         }
         .padding()
         .background(.regularMaterial)
+    }
+
+    var mergeProgressOverlay: some View {
+        ZStack {
+            Color.black.opacity(0.35)
+                .ignoresSafeArea()
+
+            VStack {
+                ProgressView(value: viewModel.mergeProgress)
+                    .progressViewStyle(.linear)
+                Text("Merging clips… \(viewModel.formattedMergeProgress)")
+                    .foregroundStyle(.secondary)
+            }
+            .padding()
+            .background(.regularMaterial)
+            .clipShape(.rect(cornerRadius: 16))
+        }
+    }
+
+    var errorIsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.errorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.dismissError()
+                }
+            }
+        )
     }
 }
 

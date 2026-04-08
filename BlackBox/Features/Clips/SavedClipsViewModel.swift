@@ -7,13 +7,22 @@ final class SavedClipsViewModel {
     private(set) var clips: Loadable<[EditedClip]> = .idle
     private(set) var isSelectingForMerge = false
     private(set) var selectedClipIds: Set<String> = []
+    private(set) var isMerging = false
+    private(set) var mergeProgress: Double = 0
+    private(set) var errorMessage: String?
 
     private let database: DatabaseManagerProtocol
+    private let videoEditorService: VideoEditorService
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var mergeTask: Task<Void, Never>?
 
-    init(database: DatabaseManagerProtocol) {
+    init(
+        database: DatabaseManagerProtocol,
+        videoEditorService: VideoEditorService
+    ) {
         self.database = database
+        self.videoEditorService = videoEditorService
     }
 
     var selectedClips: [EditedClip] {
@@ -27,6 +36,10 @@ final class SavedClipsViewModel {
 
     var mergeButtonTitle: String {
         "Merge (\(selectedClipIds.count))"
+    }
+
+    var formattedMergeProgress: String {
+        mergeProgress.formatted(.percent.precision(.fractionLength(0)))
     }
 
     func onAppear() {
@@ -70,7 +83,98 @@ final class SavedClipsViewModel {
         }
     }
 
+    func mergeSelectedClips() {
+        guard canMerge, !isMerging else { return }
+
+        let clipsToMerge = selectedClips.sorted { $0.createdAt < $1.createdAt }
+        let codecs = Set(clipsToMerge.map(\.codec))
+        let resolutions = Set(clipsToMerge.map(\.resolution))
+        guard codecs.count == 1, resolutions.count == 1 else {
+            errorMessage = "Selected clips do not share the same codec and resolution."
+            return
+        }
+
+        isMerging = true
+        mergeProgress = 0
+        errorMessage = nil
+
+        mergeTask?.cancel()
+        mergeTask = Task { [weak self] in
+            guard let self else { return }
+
+            let clipId = UUID().uuidString
+            let inputURLs = clipsToMerge.map { URL(fileURLWithPath: $0.filePath) }
+
+            do {
+                let outputURL = try await videoEditorService.exportMergedClipPassthrough(
+                    inputURLs: inputURLs,
+                    clipId: clipId,
+                    progressHandler: { [weak self] progress in
+                        await MainActor.run {
+                            self?.mergeProgress = progress
+                        }
+                    }
+                )
+
+                let mergedClip = EditedClip(
+                    id: clipId,
+                    sourceSessionIds: try flattenedSourceSessionIds(from: clipsToMerge),
+                    sourceChunkIds: try flattenedSourceChunkIds(from: clipsToMerge),
+                    filePath: outputURL.path(),
+                    clipType: "merged",
+                    startTime: clipsToMerge.first?.startTime ?? .now,
+                    endTime: clipsToMerge.last?.endTime ?? .now,
+                    durationSeconds: clipsToMerge.reduce(0) { $0 + $1.durationSeconds },
+                    fileSizeBytes: try fileSize(at: outputURL),
+                    codec: codecs.first ?? "unknown",
+                    resolution: resolutions.first ?? "unknown"
+                )
+
+                try await database.saveEditedClip(mergedClip)
+                cancelMergeSelection()
+                mergeProgress = 1
+                loadClips()
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+
+            isMerging = false
+        }
+    }
+
+    func dismissError() {
+        errorMessage = nil
+    }
+
+    private func flattenedSourceSessionIds(from clips: [EditedClip]) throws -> String {
+        let values = try clips.flatMap { try decodedJSONArray($0.sourceSessionIds) }
+        return try jsonString(from: values)
+    }
+
+    private func flattenedSourceChunkIds(from clips: [EditedClip]) throws -> String {
+        let values = try clips.flatMap { try decodedJSONArray($0.sourceChunkIds) }
+        return try jsonString(from: values)
+    }
+
+    private func decodedJSONArray(_ json: String) throws -> [String] {
+        let data = Data(json.utf8)
+        return try JSONDecoder().decode([String].self, from: data)
+    }
+
+    private func jsonString(from values: [String]) throws -> String {
+        let data = try JSONEncoder().encode(Array(Set(values)).sorted())
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func fileSize(at url: URL) throws -> Int64 {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey])
+        return Int64(values.fileSize ?? 0)
+    }
+
     deinit {
         loadTask?.cancel()
+        mergeTask?.cancel()
     }
 }
