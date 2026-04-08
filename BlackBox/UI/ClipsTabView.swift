@@ -8,6 +8,7 @@ struct ClipsTabView: View {
         NavigationStack(path: $coordinator.path) {
             SavedClipsView(
                 viewModel: container.makeSavedClipsViewModel(),
+                clipsLibraryRefreshController: container.clipsLibraryRefreshController,
                 onOpenClip: { clip in
                     coordinator.showVideoPlayer(clipId: clip.id)
                 }

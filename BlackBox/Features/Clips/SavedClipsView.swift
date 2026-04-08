@@ -3,13 +3,16 @@ import SwiftUI
 struct SavedClipsView: View {
     @State private var viewModel: SavedClipsViewModel
     @State private var clipPendingDeletion: EditedClip?
+    let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let onOpenClip: (EditedClip) -> Void
 
     init(
         viewModel: SavedClipsViewModel,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController,
         onOpenClip: @escaping (EditedClip) -> Void = { _ in }
     ) {
         _viewModel = State(wrappedValue: viewModel)
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.onOpenClip = onOpenClip
     }
 
@@ -52,7 +55,7 @@ struct SavedClipsView: View {
                             }
                         )
                         .listRowSeparator(.visible)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
                             if !viewModel.isSelectingForMerge {
                                 Button("Delete", systemImage: "trash") {
                                     clipPendingDeletion = clip
@@ -113,17 +116,25 @@ struct SavedClipsView: View {
         .task {
             viewModel.onAppear()
         }
+        .task(id: clipsLibraryRefreshController.revision) {
+            guard clipsLibraryRefreshController.revision > 0 else { return }
+            viewModel.refresh()
+        }
     }
 }
 
 #Preview {
+    let clipsLibraryRefreshController = ClipsLibraryRefreshController()
+
     NavigationStack {
         SavedClipsView(
             viewModel: SavedClipsViewModel(
                 database: try! DatabaseManager(),
                 videoEditorService: VideoEditorService(),
-                storageService: StorageService()
+                storageService: StorageService(),
+                clipsLibraryRefreshController: clipsLibraryRefreshController
             ),
+            clipsLibraryRefreshController: clipsLibraryRefreshController,
             onOpenClip: { _ in }
         )
     }

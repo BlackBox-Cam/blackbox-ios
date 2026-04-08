@@ -1,4 +1,15 @@
 import Foundation
+import Observation
+
+@MainActor
+@Observable
+final class ClipsLibraryRefreshController {
+    private(set) var revision: Int = 0
+
+    func invalidate() {
+        revision += 1
+    }
+}
 
 @MainActor
 final class DependencyContainer {
@@ -10,6 +21,7 @@ final class DependencyContainer {
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
     let activeVideoCodec: VideoCodec
+    let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     init(
         database: DatabaseManagerProtocol,
@@ -19,7 +31,8 @@ final class DependencyContainer {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
-        activeVideoCodec: VideoCodec
+        activeVideoCodec: VideoCodec,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController()
     ) {
         self.database = database
         self.cameraService = cameraService
@@ -29,6 +42,7 @@ final class DependencyContainer {
         self.storageService = storageService
         self.videoEditorService = videoEditorService
         self.activeVideoCodec = activeVideoCodec
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
 
     convenience init() throws {
@@ -42,7 +56,8 @@ final class DependencyContainer {
             audioSessionService: AudioSessionService(),
             storageService: StorageService(),
             videoEditorService: VideoEditorService(),
-            activeVideoCodec: activeCodec
+            activeVideoCodec: activeCodec,
+            clipsLibraryRefreshController: ClipsLibraryRefreshController()
         )
     }
 
@@ -86,7 +101,8 @@ final class DependencyContainer {
         TrimViewModel(
             sessionId: sessionId,
             database: database,
-            videoEditorService: videoEditorService
+            videoEditorService: videoEditorService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
 
@@ -94,7 +110,8 @@ final class DependencyContainer {
         SessionMergeEntryViewModel(
             sessionId: sessionId,
             database: database,
-            videoEditorService: videoEditorService
+            videoEditorService: videoEditorService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
 
@@ -102,7 +119,8 @@ final class DependencyContainer {
         SavedClipsViewModel(
             database: database,
             videoEditorService: videoEditorService,
-            storageService: storageService
+            storageService: storageService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
     // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }

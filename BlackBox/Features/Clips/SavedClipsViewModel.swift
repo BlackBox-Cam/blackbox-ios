@@ -19,6 +19,7 @@ final class SavedClipsViewModel {
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
     private let storageService: StorageServiceProtocol
+    private let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var mergeTask: Task<Void, Never>?
@@ -28,11 +29,13 @@ final class SavedClipsViewModel {
     init(
         database: DatabaseManagerProtocol,
         videoEditorService: VideoEditorService,
-        storageService: StorageServiceProtocol
+        storageService: StorageServiceProtocol,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         self.database = database
         self.videoEditorService = videoEditorService
         self.storageService = storageService
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
 
     var selectedClips: [EditedClip] {
@@ -58,12 +61,18 @@ final class SavedClipsViewModel {
 
     func onAppear() {
         guard case .idle = clips else { return }
-        loadClips()
+        loadClips(showLoadingState: true)
     }
 
-    func loadClips() {
+    func refresh() {
+        loadClips(showLoadingState: false)
+    }
+
+    private func loadClips(showLoadingState: Bool) {
         loadTask?.cancel()
-        clips = .loading
+        if showLoadingState || !isShowingLoadedClips {
+            clips = .loading
+        }
 
         loadTask = Task { [weak self] in
             guard let self else { return }
@@ -147,7 +156,8 @@ final class SavedClipsViewModel {
                 try await database.saveEditedClip(mergedClip)
                 cancelMergeSelection()
                 mergeProgress = 1
-                loadClips()
+                refresh()
+                clipsLibraryRefreshController.invalidate()
             } catch is CancellationError {
                 return
             } catch {
@@ -185,6 +195,8 @@ final class SavedClipsViewModel {
                 if isSelectingForMerge, selectedClipIds.isEmpty {
                     isSelectingForMerge = false
                 }
+
+                clipsLibraryRefreshController.invalidate()
             } catch is CancellationError {
                 return
             } catch {
@@ -281,6 +293,13 @@ final class SavedClipsViewModel {
         guard case .loaded(let currentClips) = clips else { return }
         let updatedClips = currentClips.filter { $0.id != id }
         clips = .loaded(updatedClips)
+    }
+
+    private var isShowingLoadedClips: Bool {
+        if case .loaded = clips {
+            return true
+        }
+        return false
     }
 
     private func clearError() {
