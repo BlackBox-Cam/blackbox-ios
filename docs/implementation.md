@@ -124,3 +124,18 @@ M4 references:
 - `BlackBox/Features/Player/SessionMergeEntryViewModel.swift` now also executes raw-session and mixed-source merges by resolving raw whole-session candidates to chunk URLs, materializing trimmed raw ranges through the existing trim exporter when needed, combining them with selected saved clips, and exporting the merged result through `VideoEditorService`.
 - `BlackBox/Services/VideoEditorService.swift` now also inspects exported merged assets to derive actual output codec and presentation resolution, and both merge persistence paths now store those real output values instead of placeholder metadata.
 - `BlackBox/App/DependencyContainer.swift`, `BlackBox/Features/Clips/SavedClipsView.swift`, `BlackBox/Features/Clips/SavedClipsViewModel.swift`, and the clip-producing trim/merge view models now share a small clips-library refresh controller so the Saved Clips screen reloads automatically after new trimmed or merged clips are persisted, even when the Clips tab remains mounted.
+
+M5 clarified implementation decisions:
+- `files/BlackBox_M5_Sharing_UI.md` remains the primary guide, with the following project-level clarifications agreed before implementation work starts:
+  - Sharing uses one reusable share-confirmation surface across Session Summary, Video Player, Saved Clips, and the upgraded History detail flow.
+  - Saved Clips sharing/export uses a context menu plus an additional direct affordance where appropriate.
+  - `SessionDetailView` is in scope for M5 upgrade work and is expected to become a real detail screen, not remain a placeholder.
+  - Home relies on tab navigation for moving to History / Clips / Settings; M5 Home does not need extra navigation shortcuts for those tabs.
+  - Settings should follow the repo’s MVVM-oriented guidance rather than forcing the older guide snippet literally where that would conflict with current project patterns.
+  - Storage cap settings expand beyond the original fixed options: default is `20 GB`, users can choose a broader cap range, and users can also choose no cap.
+  - Storage cleanup policy is explicitly user-configurable in Settings with these options:
+    - `Off`
+    - `Delete oldest sessions first`
+    - `Delete largest edited clips first`
+    - `Delete oldest edited clips first`
+  - The default cleanup policy is `Delete largest edited clips first`.

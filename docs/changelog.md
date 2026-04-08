@@ -90,6 +90,7 @@ All notable changes to this project will be documented in this file.
 - Fixed Saved Clips auto-refresh so newly saved trimmed or merged clips now appear without manually leaving and re-entering the Clips tab, using a shared clips-library invalidation signal between trim/merge flows and the Clips screen.
 - Adjusted interruption handling in `ActiveSessionViewModel` so app/capture interruptions now pause the active recording session instead of finalising it, cancel recording-side timer/logging tasks while paused, persist the session as `paused`, and resume the session state/tasks when interruption-ended notifications arrive.
 - Revised the interruption handling change so app/capture interruption notifications no longer pause or finalise the session; the recording state is left untouched and only the independent audio interruption path continues to react when the OS reports microphone-specific interruption events.
+- Clarified the pre-implementation M5 scope in `docs/implementation.md`: M5 will use one reusable share-confirmation surface, upgrade `SessionDetailView`, keep Home tab navigation simple, broaden storage-cap options with a 20 GB default and no-cap support, and expose explicit Settings cleanup-policy choices with `Delete largest edited clips first` as the default policy.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
