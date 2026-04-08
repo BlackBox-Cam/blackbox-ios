@@ -6,6 +6,7 @@ import Observation
 final class HomeViewModel {
     private(set) var lastSession: Loadable<Session?> = .idle
     private(set) var totalStorageUsedBytes: Int64 = 0
+    private(set) var storageWarningState: StorageWarningState = .ok
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
@@ -40,9 +41,12 @@ final class HomeViewModel {
         return min(Double(totalStorageUsedBytes) / Double(storageCapBytes), 1)
     }
 
+    var remainingManagedBytes: Int64? {
+        storageWarningState.remainingBytes
+    }
+
     var isStorageWarning: Bool {
-        guard let storageUsageFraction else { return false }
-        return storageUsageFraction >= 0.9
+        storageWarningState.isWarning
     }
 
     func onAppear() {
@@ -69,9 +73,11 @@ final class HomeViewModel {
 
                 let session = try await mostRecentSession
                 let totalUsedBytes = try await usedBytes
+                let storageWarningState = try await storageService.storageWarningState()
                 try Task.checkCancellation()
 
                 self.totalStorageUsedBytes = totalUsedBytes
+                self.storageWarningState = storageWarningState
                 lastSession = .loaded(session)
             } catch is CancellationError {
                 return

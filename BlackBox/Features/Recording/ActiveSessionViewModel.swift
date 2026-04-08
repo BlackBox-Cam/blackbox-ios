@@ -21,6 +21,7 @@ final class ActiveSessionViewModel {
     private(set) var currentSpeed: String = "0"
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
+    private(set) var storageWarningState: StorageWarningState = .ok
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
@@ -95,6 +96,7 @@ final class ActiveSessionViewModel {
         audioSessionService.activateForRecording()
         await startRecording()
         cameraService.start()
+        await refreshStorageWarningState()
     }
 
     deinit {
@@ -617,9 +619,29 @@ final class ActiveSessionViewModel {
             await storageService.enforceStorageCapIfNeeded(
                 excludingSessionIDs: currentSession.map { [$0.id] } ?? []
             )
+            await refreshStorageWarningState()
         } catch {
             logger.error("Failed to persist VideoChunk: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    private func refreshStorageWarningState() async {
+        do {
+            let warningState = try await storageService.storageWarningState()
+            storageWarningState = warningState
+
+            if case .critical = warningState,
+               sessionState == .recording {
+                pauseRecordingForCriticalStorage()
+            }
+        } catch {
+            storageWarningState = .ok
+        }
+    }
+
+    private func pauseRecordingForCriticalStorage() {
+        guard sessionState == .recording else { return }
+        togglePause()
     }
 
     private func chunkIndexFromURL(_ url: URL) -> Int? {

@@ -69,6 +69,38 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
+    func remainingManagedBytes() async throws -> Int64 {
+        let defaults = UserDefaults.standard
+        let usedBytes = try await totalUsedBytes()
+
+        if defaults.object(forKey: "storageCapGB") == nil {
+            let defaultCapBytes = Int64(20) * 1_073_741_824
+            return max(0, defaultCapBytes - usedBytes)
+        }
+
+        let configuredCap = defaults.integer(forKey: "storageCapGB")
+        if configuredCap > 0 {
+            let capBytes = Int64(configuredCap) * 1_073_741_824
+            return max(0, capBytes - usedBytes)
+        }
+
+        return try await availableBytes()
+    }
+
+    func storageWarningState() async throws -> StorageWarningState {
+        let remainingBytes = try await remainingManagedBytes()
+
+        if remainingBytes < StorageWarningState.criticalThresholdBytes {
+            return .critical(remainingBytes: remainingBytes)
+        }
+
+        if remainingBytes < StorageWarningState.warningThresholdBytes {
+            return .warning(remainingBytes: remainingBytes)
+        }
+
+        return .ok
+    }
+
     func estimateRemainingRecordingSeconds(averageBytesPerSecond: Int64) async throws -> Int {
         guard averageBytesPerSecond > 0 else { throw StorageError.invalidAverageByteRate }
         let available = try await availableBytes()

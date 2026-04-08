@@ -15,6 +15,12 @@ protocol StorageServiceProtocol: Sendable {
     /// Approximate available bytes on the underlying volume.
     func availableBytes() async throws -> Int64
 
+    /// Remaining managed bytes within the configured storage cap, or available bytes when no cap exists.
+    func remainingManagedBytes() async throws -> Int64
+
+    /// Warning state for the current storage situation.
+    func storageWarningState() async throws -> StorageWarningState
+
     /// Estimates remaining recording time given an expected average byte rate.
     func estimateRemainingRecordingSeconds(averageBytesPerSecond: Int64) async throws -> Int
 

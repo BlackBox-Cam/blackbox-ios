@@ -154,9 +154,7 @@ private extension HomeView {
                     .tint(viewModel.isStorageWarning ? .red : .accentColor)
 
                 if viewModel.isStorageWarning {
-                    Text("Storage is nearly full. Cleanup rules may remove older media when the cap is exceeded.")
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
+                    storageWarningBanner
                 }
             } else {
                 Text("\(formattedStorageUsed) used")
@@ -165,6 +163,10 @@ private extension HomeView {
                 Text("No storage cap is currently set.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
+
+                if viewModel.isStorageWarning {
+                    storageWarningBanner
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -175,6 +177,25 @@ private extension HomeView {
 
     var formattedStorageUsed: String {
         viewModel.totalStorageUsedBytes.formatted(.byteCount(style: .file))
+    }
+
+    @ViewBuilder
+    var storageWarningBanner: some View {
+        if let remainingBytes = viewModel.remainingManagedBytes {
+            HStack {
+                Image(systemName: "exclamationmark.triangle.fill")
+                    .foregroundStyle(AppTheme.warningColor)
+                    .accessibilityHidden(true)
+
+                Text("Storage running low. \(remainingBytes.formatted(.byteCount(style: .file))) remaining before recording is paused.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .padding()
+            .background(AppTheme.warningColor.opacity(0.12))
+            .clipShape(.rect(cornerRadius: 12))
+        }
     }
 
     func formattedDistance(_ metres: Double) -> String {
