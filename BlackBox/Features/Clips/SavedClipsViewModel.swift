@@ -89,10 +89,7 @@ final class SavedClipsViewModel {
         let clipsToMerge = selectedClips.sorted { $0.createdAt < $1.createdAt }
         let codecs = Set(clipsToMerge.map(\.codec))
         let resolutions = Set(clipsToMerge.map(\.resolution))
-        guard codecs.count == 1, resolutions.count == 1 else {
-            errorMessage = "Selected clips do not share the same codec and resolution."
-            return
-        }
+        let requiresReencode = codecs.count > 1 || resolutions.count > 1
 
         isMerging = true
         mergeProgress = 0
@@ -106,9 +103,10 @@ final class SavedClipsViewModel {
             let inputURLs = clipsToMerge.map { URL(fileURLWithPath: $0.filePath) }
 
             do {
-                let outputURL = try await videoEditorService.exportMergedClipPassthrough(
+                let outputURL = try await videoEditorService.exportMergedClip(
                     inputURLs: inputURLs,
                     clipId: clipId,
+                    requiresReencode: requiresReencode,
                     progressHandler: { [weak self] progress in
                         await MainActor.run {
                             self?.mergeProgress = progress
@@ -126,8 +124,8 @@ final class SavedClipsViewModel {
                     endTime: clipsToMerge.last?.endTime ?? .now,
                     durationSeconds: clipsToMerge.reduce(0) { $0 + $1.durationSeconds },
                     fileSizeBytes: try fileSize(at: outputURL),
-                    codec: codecs.first ?? "unknown",
-                    resolution: resolutions.first ?? "unknown"
+                    codec: requiresReencode ? "reencoded" : (codecs.first ?? "unknown"),
+                    resolution: requiresReencode ? "highest_quality" : (resolutions.first ?? "unknown")
                 )
 
                 try await database.saveEditedClip(mergedClip)

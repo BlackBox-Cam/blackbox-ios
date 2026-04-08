@@ -5,7 +5,6 @@ final class VideoEditorService {
     enum VideoEditorError: Error {
         case missingExportSession
         case failedToResolveDocumentsDirectory
-        case mergeRequiresMatchingFormats
     }
 
     func exportTrimmedClip(
@@ -43,9 +42,10 @@ final class VideoEditorService {
         return outputURL
     }
 
-    func exportMergedClipPassthrough(
+    func exportMergedClip(
         inputURLs: [URL],
         clipId: String,
+        requiresReencode: Bool,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
         let outputURL = try clipOutputURL(for: clipId)
@@ -58,7 +58,7 @@ final class VideoEditorService {
             composition: composition,
             timeRange: CMTimeRange(start: .zero, duration: composition.duration),
             outputURL: outputURL,
-            presetName: AVAssetExportPresetPassthrough,
+            presetName: requiresReencode ? AVAssetExportPresetHighestQuality : AVAssetExportPresetPassthrough,
             progressRange: 0...1,
             progressHandler: progressHandler
         )
