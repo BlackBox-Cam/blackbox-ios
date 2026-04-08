@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import AVFoundation
 
 @MainActor
 @Observable
@@ -21,22 +22,34 @@ final class SessionMergeEntryViewModel {
     }
 
     private(set) var loadState: Loadable<Session> = .idle
+    private(set) var savedClipsState: Loadable<[EditedClip]> = .idle
     private(set) var errorMessage: String?
     private(set) var sessionDurationSeconds: Double = 0
     private(set) var chunks: [VideoChunk] = []
+    private(set) var isMerging = false
+    private(set) var mergeProgress: Double = 0
+    private(set) var mergedClipId: String?
 
     var selectionMode: MergeSelectionMode = .wholeSession
     var startFraction: Double = 0
     var endFraction: Double = 1
+    var selectedSavedClipIds: Set<String> = []
 
     private let sessionId: String
     private let database: DatabaseManagerProtocol
+    private let videoEditorService: VideoEditorService
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var mergeTask: Task<Void, Never>?
 
-    init(sessionId: String, database: DatabaseManagerProtocol) {
+    init(
+        sessionId: String,
+        database: DatabaseManagerProtocol,
+        videoEditorService: VideoEditorService
+    ) {
         self.sessionId = sessionId
         self.database = database
+        self.videoEditorService = videoEditorService
     }
 
     var selectedCandidate: MergeCandidate? {
@@ -75,6 +88,21 @@ final class SessionMergeEntryViewModel {
         }
     }
 
+    var selectedSavedClips: [EditedClip] {
+        guard case .loaded(let clips) = savedClipsState else { return [] }
+        return clips.filter { selectedSavedClipIds.contains($0.id) }
+    }
+
+    var mergeCandidates: [MergeCandidate] {
+        let savedClipCandidates = selectedSavedClips.map { MergeCandidate.editedClip($0) }
+        guard let selectedCandidate else { return savedClipCandidates }
+        return [selectedCandidate] + savedClipCandidates
+    }
+
+    var canExecuteMerge: Bool {
+        !mergeCandidates.isEmpty && !isMerging
+    }
+
     var selectedStartSeconds: Double {
         sessionDurationSeconds * startFraction
     }
@@ -100,10 +128,15 @@ final class SessionMergeEntryViewModel {
         return "\(selectedCandidate.candidateKindTitle) • \(formattedSelectedDuration)"
     }
 
+    var formattedMergeProgress: String {
+        mergeProgress.formatted(.percent.precision(.fractionLength(0)))
+    }
+
     func onAppear() {
         guard case .idle = loadState else { return }
 
         loadState = .loading
+        savedClipsState = .loading
         loadTask = Task { [weak self] in
             guard let self else { return }
 
@@ -121,13 +154,86 @@ final class SessionMergeEntryViewModel {
 
                 self.chunks = chunks.sorted { $0.startTime < $1.startTime }
                 self.sessionDurationSeconds = max(totalDuration(from: self.chunks), 0)
+                let savedClips = try await database.fetchAllClips()
                 loadState = .loaded(session)
+                savedClipsState = .loaded(savedClips)
             } catch is CancellationError {
                 return
             } catch {
                 loadState = .failed(error.localizedDescription)
+                savedClipsState = .failed(error.localizedDescription)
                 errorMessage = error.localizedDescription
             }
+        }
+    }
+
+    func toggleSavedClipSelection(_ clipId: String) {
+        if selectedSavedClipIds.contains(clipId) {
+            selectedSavedClipIds.remove(clipId)
+        } else {
+            selectedSavedClipIds.insert(clipId)
+        }
+    }
+
+    func executeMerge() {
+        guard canExecuteMerge else { return }
+
+        isMerging = true
+        mergeProgress = 0
+        errorMessage = nil
+        mergeTask?.cancel()
+
+        mergeTask = Task { [weak self] in
+            guard let self else { return }
+
+            let mergeCandidates = self.mergeCandidates
+            let mergedClipId = UUID().uuidString
+            var resolvedInputs: [ResolvedMergeInput] = []
+
+            do {
+                resolvedInputs = try await resolveInputs(for: mergeCandidates)
+                let inputURLs = resolvedInputs.flatMap(\.inputURLs)
+                let requiresReencode = Set(mergeCandidates.map(\.codec)).count > 1 || Set(mergeCandidates.map(\.resolution)).count > 1
+
+                let outputURL = try await videoEditorService.exportMergedClip(
+                    inputURLs: inputURLs,
+                    clipId: mergedClipId,
+                    requiresReencode: requiresReencode,
+                    progressHandler: { [weak self] progress in
+                        await MainActor.run {
+                            self?.mergeProgress = progress
+                        }
+                    }
+                )
+
+                let mergedClip = EditedClip(
+                    id: mergedClipId,
+                    sourceSessionIds: try jsonString(from: mergeCandidates.flatMap(\.sourceSessionIds)),
+                    sourceChunkIds: try jsonString(from: mergeCandidates.flatMap(\.sourceChunkIds)),
+                    filePath: outputURL.path(),
+                    clipType: "merged",
+                    startTime: mergeCandidates.map(\.startTime).min() ?? .now,
+                    endTime: mergeCandidates.map(\.endTime).max() ?? .now,
+                    durationSeconds: mergeCandidates.reduce(0) { $0 + $1.durationSeconds },
+                    fileSizeBytes: try fileSize(at: outputURL),
+                    codec: requiresReencode ? "reencoded" : (mergeCandidates.first?.codec ?? "unknown"),
+                    resolution: requiresReencode ? "highest_quality" : (mergeCandidates.first?.resolution ?? "unknown")
+                )
+
+                try await database.saveEditedClip(mergedClip)
+                try? removeTemporaryInputs(resolvedInputs)
+
+                self.mergedClipId = mergedClipId
+                self.mergeProgress = 1
+            } catch is CancellationError {
+                try? removeTemporaryInputs(resolvedInputs)
+                return
+            } catch {
+                try? removeTemporaryInputs(resolvedInputs)
+                errorMessage = error.localizedDescription
+            }
+
+            isMerging = false
         }
     }
 
@@ -182,7 +288,85 @@ final class SessionMergeEntryViewModel {
         value.formatted(.number.precision(.integerLength(2)))
     }
 
+    private func resolveInputs(for candidates: [MergeCandidate]) async throws -> [ResolvedMergeInput] {
+        var resolvedInputs: [ResolvedMergeInput] = []
+
+        for candidate in candidates {
+            switch candidate {
+            case .editedClip(let clip):
+                resolvedInputs.append(
+                    ResolvedMergeInput(
+                        inputURLs: [URL(fileURLWithPath: clip.filePath)],
+                        temporaryURLs: []
+                    )
+                )
+            case .rawSessionRange(let selection):
+                let sessionChunks = chunks.filter { selection.sourceChunkIds.contains($0.id) }
+                if selection.isWholeSession {
+                    resolvedInputs.append(
+                        ResolvedMergeInput(
+                            inputURLs: sessionChunks.map { URL(fileURLWithPath: $0.filePath) },
+                            temporaryURLs: []
+                        )
+                    )
+                    continue
+                }
+
+                let composition = try await VideoCompositionBuilder.build(from: chunks.map { URL(fileURLWithPath: $0.filePath) })
+                let startOffset = max(selection.selectedStartTime.timeIntervalSince(selection.sessionStartTime), 0)
+                let timeRange = CMTimeRange(
+                    start: CMTime(seconds: startOffset, preferredTimescale: 600),
+                    duration: CMTime(seconds: selection.durationSeconds, preferredTimescale: 600)
+                )
+                let tempClipId = UUID().uuidString
+                let tempURL = try await videoEditorService.exportTrimmedClip(
+                    composition: composition,
+                    timeRange: timeRange,
+                    clipId: tempClipId,
+                    progressHandler: { [weak self] progress in
+                        await MainActor.run {
+                            self?.mergeProgress = min(progress * 0.5, 0.5)
+                        }
+                    }
+                )
+
+                resolvedInputs.append(
+                    ResolvedMergeInput(
+                        inputURLs: [tempURL],
+                        temporaryURLs: [tempURL]
+                    )
+                )
+            }
+        }
+
+        return resolvedInputs
+    }
+
+    private func removeTemporaryInputs(_ resolvedInputs: [ResolvedMergeInput]) throws {
+        let fileManager = FileManager.default
+        for url in resolvedInputs.flatMap(\.temporaryURLs) {
+            guard fileManager.fileExists(atPath: url.path) else { continue }
+            try fileManager.removeItem(at: url)
+        }
+    }
+
+    private func jsonString(from values: [String]) throws -> String {
+        let data = try JSONEncoder().encode(Array(Set(values)).sorted())
+        return String(decoding: data, as: UTF8.self)
+    }
+
+    private func fileSize(at url: URL) throws -> Int64 {
+        let values = try url.resourceValues(forKeys: [.fileSizeKey])
+        return Int64(values.fileSize ?? 0)
+    }
+
     deinit {
         loadTask?.cancel()
+        mergeTask?.cancel()
     }
+}
+
+private struct ResolvedMergeInput: Sendable {
+    let inputURLs: [URL]
+    let temporaryURLs: [URL]
 }
