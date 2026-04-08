@@ -16,6 +16,7 @@ final class SavedClipsViewModel {
 
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
+    private let storageService: StorageServiceProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var mergeTask: Task<Void, Never>?
@@ -23,10 +24,12 @@ final class SavedClipsViewModel {
 
     init(
         database: DatabaseManagerProtocol,
-        videoEditorService: VideoEditorService
+        videoEditorService: VideoEditorService,
+        storageService: StorageServiceProtocol
     ) {
         self.database = database
         self.videoEditorService = videoEditorService
+        self.storageService = storageService
     }
 
     var selectedClips: [EditedClip] {
@@ -188,9 +191,18 @@ final class SavedClipsViewModel {
                 if Task.isCancelled { return }
 
                 do {
-                    let image = try await generateThumbnail(for: clip)
+                    if let cachedImage = try await cachedThumbnail(for: clip.id) {
+                        if Task.isCancelled { return }
+                        thumbnailsByClipID[clip.id] = cachedImage
+                        continue
+                    }
+
+                    let data = try await generateThumbnailData(for: clip)
                     if Task.isCancelled { return }
-                    thumbnailsByClipID[clip.id] = image
+                    try await storageService.saveThumbnailData(data, clipId: clip.id)
+                    if let image = UIImage(data: data) {
+                        thumbnailsByClipID[clip.id] = image
+                    }
                 } catch {
                     continue
                 }
@@ -198,7 +210,14 @@ final class SavedClipsViewModel {
         }
     }
 
-    private func generateThumbnail(for clip: EditedClip) async throws -> UIImage {
+    private func cachedThumbnail(for clipId: String) async throws -> UIImage? {
+        guard let data = try await storageService.fetchThumbnailData(clipId: clipId) else {
+            return nil
+        }
+        return UIImage(data: data)
+    }
+
+    private func generateThumbnailData(for clip: EditedClip) async throws -> Data {
         let url = URL(fileURLWithPath: clip.filePath)
 
         return try await Task.detached(priority: .utility) {
@@ -207,7 +226,11 @@ final class SavedClipsViewModel {
             generator.appliesPreferredTrackTransform = true
             generator.maximumSize = CGSize(width: 320, height: 180)
             let cgImage = try await generator.image(at: .zero).image
-            return UIImage(cgImage: cgImage)
+            let image = UIImage(cgImage: cgImage)
+            guard let data = image.jpegData(compressionQuality: 0.8) else {
+                throw CocoaError(.coderInvalidValue)
+            }
+            return data
         }.value
     }
 

@@ -91,7 +91,8 @@ struct SavedClipsView: View {
         SavedClipsView(
             viewModel: SavedClipsViewModel(
                 database: try! DatabaseManager(),
-                videoEditorService: VideoEditorService()
+                videoEditorService: VideoEditorService(),
+                storageService: StorageService()
             )
         )
     }
