@@ -180,7 +180,12 @@ final class VideoEditorService {
         }
 
         defer { progressTask.cancel() }
-        try await exportSession.export(to: outputURL, as: .mp4)
+        do {
+            try await exportSession.export(to: outputURL, as: .mp4)
+        } catch {
+            try? removeExistingFileIfNeeded(at: outputURL)
+            throw error
+        }
     }
 
     private func applyExportProtection(to url: URL) throws {

@@ -2,10 +2,13 @@ import Observation
 import AVFoundation
 import SwiftUI
 import UIKit
+import UniformTypeIdentifiers
 
 @MainActor
 @Observable
 final class ShareService {
+    @ObservationIgnored private var activeExportDelegates: [ObjectIdentifier: DocumentPickerCleanupDelegate] = [:]
+
     enum ShareServiceError: LocalizedError {
         case sessionNotFound
         case noVideoChunks
@@ -31,12 +34,32 @@ final class ShareService {
 
     private func share(fileURL: URL) async throws {
         await Task.yield()
-        try present(.share(resolvedPresentationURL(for: fileURL)))
+        let asset = PresentationAsset(
+            fileURL: resolvedPresentationURL(for: fileURL),
+            cleanupURLs: cleanupURLs(for: fileURL)
+        )
+
+        do {
+            try present(.share(asset))
+        } catch {
+            cleanup(asset.cleanupURLs)
+            throw error
+        }
     }
 
     private func exportToFiles(fileURL: URL) async throws {
         await Task.yield()
-        try present(.export(resolvedPresentationURL(for: fileURL)))
+        let asset = PresentationAsset(
+            fileURL: resolvedPresentationURL(for: fileURL),
+            cleanupURLs: cleanupURLs(for: fileURL)
+        )
+
+        do {
+            try present(.export(asset))
+        } catch {
+            cleanup(asset.cleanupURLs)
+            throw error
+        }
     }
 
     func share(
@@ -94,12 +117,17 @@ final class ShareService {
 
             let requiresReencode = Set(chunks.map(\.codec)).count > 1 || Set(chunks.map(\.resolution)).count > 1
             let outputURL = shareExportURL(for: session)
-            try await videoEditorService.exportMergedFile(
-                inputURLs: resolvedChunkURLs,
-                outputURL: outputURL,
-                requiresReencode: requiresReencode,
-                progressHandler: { _ in }
-            )
+            do {
+                try await videoEditorService.exportMergedFile(
+                    inputURLs: resolvedChunkURLs,
+                    outputURL: outputURL,
+                    requiresReencode: requiresReencode,
+                    progressHandler: { _ in }
+                )
+            } catch {
+                cleanup([outputURL])
+                throw error
+            }
             return outputURL
         }
     }
@@ -142,15 +170,15 @@ final class ShareService {
 
 
         switch request {
-        case .share(let fileURL):
+        case .share(let asset):
             let itemProvider = NSItemProvider()
-            itemProvider.suggestedName = fileURL.deletingPathExtension().lastPathComponent
+            itemProvider.suggestedName = asset.fileURL.deletingPathExtension().lastPathComponent
             itemProvider.registerFileRepresentation(
                 forTypeIdentifier: UTType.mpeg4Movie.identifier,
                 fileOptions: [],
                 visibility: .all
             ) { completion in
-                completion(fileURL, false, nil)
+                completion(asset.fileURL, false, nil)
                 return nil
             }
 
@@ -158,12 +186,46 @@ final class ShareService {
                 activityItems: [itemProvider],
                 applicationActivities: nil
             )
+            activityController.completionWithItemsHandler = { [weak self] _, _, _, _ in
+                Task { @MainActor [weak self] in
+                    self?.cleanup(asset.cleanupURLs)
+                }
+            }
             configurePopover(for: activityController, in: presentingViewController)
             presentingViewController.present(activityController, animated: true)
-        case .export(let fileURL):
-            let documentPicker = UIDocumentPickerViewController(forExporting: [fileURL])
+        case .export(let asset):
+            let documentPicker = UIDocumentPickerViewController(forExporting: [asset.fileURL])
+            let delegate = DocumentPickerCleanupDelegate { [weak self] in
+                Task { @MainActor [weak self] in
+                    self?.cleanup(asset.cleanupURLs)
+                    self?.activeExportDelegates.removeValue(forKey: ObjectIdentifier(documentPicker))
+                }
+            }
+            documentPicker.delegate = delegate
+            activeExportDelegates[ObjectIdentifier(documentPicker)] = delegate
             configurePopover(for: documentPicker, in: presentingViewController)
             presentingViewController.present(documentPicker, animated: true)
+        }
+    }
+
+    private func cleanupURLs(for fileURL: URL) -> [URL] {
+        let shareDirectory = URL.temporaryDirectory
+            .appending(path: "BlackBoxShares", directoryHint: .isDirectory)
+            .standardizedFileURL
+        let standardizedURL = fileURL.standardizedFileURL
+
+        guard standardizedURL.path().hasPrefix(shareDirectory.path()) else {
+            return []
+        }
+
+        return [standardizedURL]
+    }
+
+    private func cleanup(_ urls: [URL]) {
+        let fileManager = FileManager.default
+        for url in urls {
+            guard fileManager.fileExists(atPath: url.path()) else { continue }
+            try? fileManager.removeItem(at: url)
         }
     }
 
@@ -206,8 +268,13 @@ final class ShareService {
 }
 
 enum ShareRequest: Equatable {
-    case share(URL)
-    case export(URL)
+    case share(PresentationAsset)
+    case export(PresentationAsset)
+}
+
+struct PresentationAsset: Equatable {
+    let fileURL: URL
+    let cleanupURLs: [URL]
 }
 
 struct SharePresenterView: UIViewControllerRepresentable {
@@ -226,5 +293,29 @@ final class SharePresenterHostViewController: UIViewController {
         view = UIView()
         view.isHidden = true
         view.isUserInteractionEnabled = false
+    }
+}
+
+@MainActor
+private final class DocumentPickerCleanupDelegate: NSObject, UIDocumentPickerDelegate {
+    private let onFinish: () -> Void
+    private var hasFinished = false
+
+    init(onFinish: @escaping () -> Void) {
+        self.onFinish = onFinish
+    }
+
+    func documentPickerWasCancelled(_ controller: UIDocumentPickerViewController) {
+        finishIfNeeded()
+    }
+
+    func documentPicker(_ controller: UIDocumentPickerViewController, didPickDocumentsAt urls: [URL]) {
+        finishIfNeeded()
+    }
+
+    private func finishIfNeeded() {
+        guard !hasFinished else { return }
+        hasFinished = true
+        onFinish()
     }
 }

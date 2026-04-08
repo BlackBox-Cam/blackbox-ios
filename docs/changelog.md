@@ -109,6 +109,7 @@ All notable changes to this project will be documented in this file.
 - Replaced the tab-shell `try? await container.shareService.share(...)` calls with `do/catch` handling so Home, History, and Clips now show a `Share Failed` alert with the underlying error message when a share request cannot be completed.
 - Applied `URLFileProtection.completeUntilFirstUserAuthentication` to saved media that can later be shared or exported, covering finalized recording chunks plus trimmed, merged, and share-generated video outputs.
 - Closed the last M5 History gap by replacing the placeholder `SessionDetailView` with a real VM-backed detail screen that shows session metrics and supports the required Play, Share, and Merge actions through the History coordinator flow.
+- Fixed temporary-file cleanup for share/export by deleting merged-session files created under `URL.temporaryDirectory/BlackBoxShares` after share completion, Files export completion or cancellation, and immediate failures, while also removing failed partial exports from `VideoEditorService`.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
