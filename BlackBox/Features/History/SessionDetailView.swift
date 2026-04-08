@@ -66,6 +66,7 @@ struct SessionDetailView: View {
                 sessionId: "example",
                 database: database,
                 storageService: StorageService(database: database),
+                sessionLibraryRefreshController: SessionLibraryRefreshController(),
                 appSettings: AppSettings()
             ),
             onPlay: { _ in },

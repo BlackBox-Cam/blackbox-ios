@@ -3,16 +3,22 @@ import SwiftUI
 struct HomeView: View {
     @State private var viewModel: HomeViewModel
     let settings: AppSettings
+    let sessionLibraryRefreshController: SessionLibraryRefreshController
     let onStartRecording: () -> Void
+    let onOpenLastSession: (String) -> Void
 
     init(
         viewModel: HomeViewModel,
         settings: AppSettings,
-        onStartRecording: @escaping () -> Void
+        sessionLibraryRefreshController: SessionLibraryRefreshController,
+        onStartRecording: @escaping () -> Void,
+        onOpenLastSession: @escaping (String) -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.settings = settings
+        self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.onStartRecording = onStartRecording
+        self.onOpenLastSession = onOpenLastSession
     }
 
     var body: some View {
@@ -55,6 +61,9 @@ struct HomeView: View {
         .task(id: settings.revision) {
             viewModel.refresh()
         }
+        .task(id: sessionLibraryRefreshController.revision) {
+            viewModel.refresh()
+        }
     }
 }
 
@@ -68,7 +77,9 @@ struct HomeView: View {
                 storageService: StorageService(database: database)
             ),
             settings: AppSettings(),
-            onStartRecording: {}
+            sessionLibraryRefreshController: SessionLibraryRefreshController(),
+            onStartRecording: {},
+            onOpenLastSession: { _ in }
         )
     }
 }
@@ -96,43 +107,49 @@ private extension HomeView {
     }
 
     func lastSessionCard(_ session: Session) -> some View {
-        VStack(alignment: .leading) {
-            Text("Last Session")
-                .font(.headline)
+        Button {
+            onOpenLastSession(session.id)
+        } label: {
+            VStack(alignment: .leading) {
+                Text("Last Session")
+                    .font(.headline)
 
-            HStack {
-                Label(
-                    session.startTime.formatted(date: .abbreviated, time: .shortened),
-                    systemImage: "calendar"
-                )
+                HStack {
+                    Label(
+                        session.startTime.formatted(date: .abbreviated, time: .shortened),
+                        systemImage: "calendar"
+                    )
 
-                Spacer()
+                    Spacer()
 
-                Label(
-                    formattedDistance(session.totalDistanceMetres),
-                    systemImage: "road.lanes"
-                )
+                    Label(
+                        formattedDistance(session.totalDistanceMetres),
+                        systemImage: "road.lanes"
+                    )
+                }
+                .foregroundStyle(.secondary)
+
+                HStack {
+                    Label(
+                        formattedAverageSpeed(session.averageSpeedKmh),
+                        systemImage: "speedometer"
+                    )
+
+                    Spacer()
+
+                    Label(
+                        formattedDuration(start: session.startTime, end: session.endTime),
+                        systemImage: "clock"
+                    )
+                }
+                .foregroundStyle(.secondary)
             }
-            .foregroundStyle(.secondary)
-
-            HStack {
-                Label(
-                    formattedAverageSpeed(session.averageSpeedKmh),
-                    systemImage: "speedometer"
-                )
-
-                Spacer()
-
-                Label(
-                    formattedDuration(start: session.startTime, end: session.endTime),
-                    systemImage: "clock"
-                )
-            }
-            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
+        .buttonStyle(.plain)
         .cardStyle()
         .padding(.horizontal)
+        .accessibilityLabel("Open last session details")
     }
 
     var storageSection: some View {

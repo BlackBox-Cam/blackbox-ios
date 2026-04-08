@@ -111,6 +111,8 @@ All notable changes to this project will be documented in this file.
 - Closed the last M5 History gap by replacing the placeholder `SessionDetailView` with a real VM-backed detail screen that shows session metrics and supports the required Play, Share, and Merge actions through the History coordinator flow.
 - Fixed temporary-file cleanup for share/export by deleting merged-session files created under `URL.temporaryDirectory/BlackBoxShares` after share completion, Files export completion or cancellation, and immediate failures, while also removing failed partial exports from `VideoEditorService`.
 - Added session deletion to the History detail flow, wiring `SessionDetailView` through `SessionDetailViewModel` and `StorageService`/`DatabaseManager` so users can remove a session directly from the detail screen and immediately refresh the History list afterward.
+- Moved the History bulk-delete action out of the bottom toolbar and into a bottom safe-area inset so the destructive button stays fully tappable above the tab bar during multi-select mode.
+- Added Home navigation for the last session card and introduced a shared session-library refresh controller so Home updates after completed recordings and session deletions across Home and History flows without requiring a relaunch or manual refresh.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

@@ -9,15 +9,18 @@ final class SessionHistoryViewModel {
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
+    private let sessionLibraryRefreshController: SessionLibraryRefreshController
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
-        storageService: StorageServiceProtocol
+        storageService: StorageServiceProtocol,
+        sessionLibraryRefreshController: SessionLibraryRefreshController
     ) {
         self.database = database
         self.storageService = storageService
+        self.sessionLibraryRefreshController = sessionLibraryRefreshController
     }
 
     func onAppear() {
@@ -38,6 +41,7 @@ final class SessionHistoryViewModel {
         do {
             try await storageService.deleteSessionData(sessionId: id)
             try await database.deleteSession(id: id)
+            sessionLibraryRefreshController.invalidate()
             removeSessionFromState(id: id)
         } catch {
             sessions = .failed(error.localizedDescription)

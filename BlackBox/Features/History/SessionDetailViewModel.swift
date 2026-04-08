@@ -12,6 +12,7 @@ final class SessionDetailViewModel {
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
+    private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let appSettings: AppSettings
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -20,11 +21,13 @@ final class SessionDetailViewModel {
         sessionId: String,
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
+        sessionLibraryRefreshController: SessionLibraryRefreshController,
         appSettings: AppSettings
     ) {
         self.sessionId = sessionId
         self.database = database
         self.storageService = storageService
+        self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.appSettings = appSettings
     }
 
@@ -115,6 +118,7 @@ final class SessionDetailViewModel {
         do {
             try await storageService.deleteSessionData(sessionId: sessionId)
             try await database.deleteSession(id: sessionId)
+            sessionLibraryRefreshController.invalidate()
             return true
         } catch {
             session = .failed(error.localizedDescription)

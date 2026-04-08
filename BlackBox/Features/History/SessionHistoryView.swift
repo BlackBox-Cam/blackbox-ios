@@ -46,22 +46,25 @@ struct SessionHistoryView: View {
                     EditButton()
                 }
             }
-
-            ToolbarItem(placement: .bottomBar) {
-                if editMode == .active, !selectedSessionIDs.isEmpty {
-                    Button("Delete \(selectedSessionIDs.count.formatted(.number)) Sessions", systemImage: "trash") {
-                        Task {
-                            await viewModel.deleteSessions(ids: selectedSessionIDs)
-                            selectedSessionIDs.removeAll()
-                            editMode = .inactive
-                        }
-                    }
-                    .minimumTouchTarget()
-                    .tint(.red)
-                }
-            }
         }
         .environment(\.editMode, $editMode)
+        .safeAreaInset(edge: .bottom) {
+            if editMode == .active, !selectedSessionIDs.isEmpty {
+                Button("Delete \(selectedSessionIDs.count.formatted(.number)) Sessions", systemImage: "trash") {
+                    Task {
+                        await viewModel.deleteSessions(ids: selectedSessionIDs)
+                        selectedSessionIDs.removeAll()
+                        editMode = .inactive
+                    }
+                }
+                .minimumTouchTarget()
+                .frame(maxWidth: .infinity)
+                .buttonStyle(.borderedProminent)
+                .tint(.red)
+                .padding()
+                .background(.bar)
+            }
+        }
         .task {
             viewModel.onAppear()
         }
@@ -75,7 +78,8 @@ struct SessionHistoryView: View {
         SessionHistoryView(
             viewModel: SessionHistoryViewModel(
                 database: database,
-                storageService: StorageService(database: database)
+                storageService: StorageService(database: database),
+                sessionLibraryRefreshController: SessionLibraryRefreshController()
             ),
             onOpenSession: { _ in }
         )

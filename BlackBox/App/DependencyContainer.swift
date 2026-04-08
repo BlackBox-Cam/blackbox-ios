@@ -12,6 +12,16 @@ final class ClipsLibraryRefreshController {
 }
 
 @MainActor
+@Observable
+final class SessionLibraryRefreshController {
+    private(set) var revision: Int = 0
+
+    func invalidate() {
+        revision += 1
+    }
+}
+
+@MainActor
 final class DependencyContainer {
     let appSettings: AppSettings
     let database: DatabaseManagerProtocol
@@ -24,6 +34,7 @@ final class DependencyContainer {
     let shareService: ShareService
     let activeVideoCodec: VideoCodec
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
+    let sessionLibraryRefreshController: SessionLibraryRefreshController
 
     init(
         appSettings: AppSettings,
@@ -36,7 +47,8 @@ final class DependencyContainer {
         videoEditorService: VideoEditorService,
         shareService: ShareService,
         activeVideoCodec: VideoCodec,
-        clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController()
+        clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController(),
+        sessionLibraryRefreshController: SessionLibraryRefreshController = SessionLibraryRefreshController()
     ) {
         self.appSettings = appSettings
         self.database = database
@@ -49,6 +61,7 @@ final class DependencyContainer {
         self.shareService = shareService
         self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
+        self.sessionLibraryRefreshController = sessionLibraryRefreshController
     }
 
     convenience init() throws {
@@ -72,7 +85,8 @@ final class DependencyContainer {
             videoEditorService: VideoEditorService(),
             shareService: ShareService(),
             activeVideoCodec: activeCodec,
-            clipsLibraryRefreshController: ClipsLibraryRefreshController()
+            clipsLibraryRefreshController: ClipsLibraryRefreshController(),
+            sessionLibraryRefreshController: SessionLibraryRefreshController()
         )
         applySettings()
     }
@@ -160,7 +174,8 @@ final class DependencyContainer {
     func makeSessionHistoryViewModel() -> SessionHistoryViewModel {
         SessionHistoryViewModel(
             database: database,
-            storageService: storageService
+            storageService: storageService,
+            sessionLibraryRefreshController: sessionLibraryRefreshController
         )
     }
 
@@ -169,6 +184,7 @@ final class DependencyContainer {
             sessionId: sessionId,
             database: database,
             storageService: storageService,
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
             appSettings: appSettings
         )
     }

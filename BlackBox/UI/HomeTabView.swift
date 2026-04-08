@@ -10,7 +10,11 @@ struct HomeTabView: View {
             HomeView(
                 viewModel: container.makeHomeViewModel(),
                 settings: container.appSettings,
-                onStartRecording: { coordinator.startSession() }
+                sessionLibraryRefreshController: container.sessionLibraryRefreshController,
+                onStartRecording: { coordinator.startSession() },
+                onOpenLastSession: { sessionId in
+                    coordinator.showSessionDetail(sessionId: sessionId)
+                }
             )
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
@@ -18,8 +22,25 @@ struct HomeTabView: View {
                         ActiveSessionView(
                             viewModel: container.makeActiveSessionViewModel(),
                             onStopSession: { sessionId in
-                            coordinator.showSummary(sessionId: sessionId)
-                        }
+                                container.sessionLibraryRefreshController.invalidate()
+                                coordinator.showSummary(sessionId: sessionId)
+                            }
+                        )
+                    case .sessionDetail(let sessionId):
+                        SessionDetailView(
+                            viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),
+                            onPlay: { id in
+                                coordinator.showPlayer(sessionId: id)
+                            },
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            },
+                            onMerge: { id in
+                                coordinator.showMerge(sessionId: id)
+                            },
+                            onDelete: {
+                                coordinator.popToRoot()
+                            }
                         )
                     case .sessionSummary(let sessionId):
                         SessionSummaryView(
@@ -31,6 +52,7 @@ struct HomeTabView: View {
                                 coordinator.sheet = .shareConfirmation(item)
                             },
                             onDismiss: {
+                                container.sessionLibraryRefreshController.invalidate()
                                 coordinator.popToRoot()
                             }
                         )
