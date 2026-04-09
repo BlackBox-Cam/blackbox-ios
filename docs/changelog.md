@@ -122,6 +122,7 @@ All notable changes to this project will be documented in this file.
 - Added device-backed zoom controls to the recording flow by exposing the active camera’s supported zoom factors through `CaptureEngine` and `CameraService`, preferring virtual multi-camera devices where available, and rendering a recording-screen zoom selector from those factors instead of hard-coded zoom presets.
 - Adjusted the zoom selector to start at the device’s actual minimum supported zoom factor and format zoom labels without rounding that minimum upward.
 - Fixed the zoom selector on ultra-wide-capable devices by preserving AVFoundation’s `displayVideoZoomFactorMultiplier` instead of clamping it to `1`, so the UI now shows the correct `0.5×` floor when the active camera supports it.
+- Added M6 thermal throttling to the recording pipeline by wiring `ThermalMonitor` into `ActiveSessionViewModel`, adding queue-owned format throttling/restoration in `CaptureEngine`, and rotating chunks on thermal transitions so new writers match the updated capture dimensions and effective preset.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

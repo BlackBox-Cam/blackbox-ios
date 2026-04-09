@@ -116,6 +116,7 @@ final class DependencyContainer {
             cameraService: cameraService,
             locationService: locationService,
             speedService: speedService,
+            thermalMonitor: thermalMonitor,
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,

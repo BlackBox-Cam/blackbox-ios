@@ -127,6 +127,7 @@ private extension ActiveSessionView {
                 cameraService: CameraService(),
                 locationService: LocationService(),
                 speedService: SpeedService(),
+                thermalMonitor: ThermalMonitor(),
                 audioSessionService: AudioSessionService(),
                 storageService: StorageService(database: database),
                 database: database,

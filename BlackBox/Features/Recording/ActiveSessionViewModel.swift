@@ -22,10 +22,12 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
     private(set) var storageWarningState: StorageWarningState = .ok
+    private(set) var isThermallyThrottled: Bool = false
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
     private let speedService: SpeedServiceProtocol
+    private let thermalMonitor: ThermalMonitorProtocol
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
@@ -65,6 +67,7 @@ final class ActiveSessionViewModel {
         cameraService: CameraServiceProtocol,
         locationService: LocationServiceProtocol,
         speedService: SpeedServiceProtocol,
+        thermalMonitor: ThermalMonitorProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
@@ -75,6 +78,7 @@ final class ActiveSessionViewModel {
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
+        self.thermalMonitor = thermalMonitor
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
@@ -157,6 +161,9 @@ final class ActiveSessionViewModel {
         if recordsAudio {
             audioSessionService.activateForRecording()
         }
+        thermalMonitor.startMonitoring()
+        await syncThermalThrottleState(rotateChunkIfRecording: false)
+        startThermalMonitoringIfNeeded()
         await startRecording()
         cameraService.start()
         await refreshStorageWarningState()
@@ -197,6 +204,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
+        taskBag.cancelThermalMonitoringTask()
     }
 
     func toggleCamera() {
@@ -286,6 +294,8 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
+        taskBag.cancelThermalMonitoringTask()
+        thermalMonitor.stopMonitoring()
 
         await logCurrentLocation()
         await persistTopSpeed()
@@ -364,6 +374,7 @@ final class ActiveSessionViewModel {
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
+        isThermallyThrottled = false
         return sessionId
     }
 
@@ -428,10 +439,7 @@ final class ActiveSessionViewModel {
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         startTimerIfNeeded()
-        startChunkRotationIfNeeded(
-            width: dimensions.width,
-            height: dimensions.height
-        )
+        startChunkRotationIfNeeded()
         startLocationLoggingIfNeeded()
         startSpeedMonitoringIfNeeded()
         //
@@ -574,7 +582,7 @@ final class ActiveSessionViewModel {
                 width: width,
                 height: height,
                 useHEVC: activeVideoCodec == .hevc,
-                recordingPreset: cameraService.recordingPreset,
+                recordingPreset: effectiveRecordingPreset,
                 isMuted: isMuted
             ) { engine in
                 continuation.resume(returning: engine)
@@ -609,12 +617,13 @@ final class ActiveSessionViewModel {
                 width: width,
                 height: height,
                 useHEVC: activeVideoCodec == .hevc,
-                recordingPreset: cameraService.recordingPreset,
+                recordingPreset: effectiveRecordingPreset,
                 isMuted: isMuted,
                 didStartNewChunk: { [weak self] newEngine in
                     Task { @MainActor in
                         if let self, let newEngine {
                             let now = Date.now
+                            self.chunkIndex = nextChunkIndex
                             self.recordingEngine = newEngine
                             self.chunkStartTimes[nextChunkIndex] = now
                             self.chunkEndTimes[previousChunkIndex] = now
@@ -1078,7 +1087,52 @@ final class ActiveSessionViewModel {
             .localizedDescription
     }
 
-    private func startChunkRotationIfNeeded(width: Int, height: Int) {
+    private var effectiveRecordingPreset: RecordingQualityPreset {
+        isThermallyThrottled ? .compact : cameraService.recordingPreset
+    }
+
+    private func syncThermalThrottleState(rotateChunkIfRecording: Bool) async {
+        let shouldThrottle = thermalMonitor.shouldThrottle
+        guard shouldThrottle != isThermallyThrottled else { return }
+
+        await withCheckedContinuation { continuation in
+            cameraService.engine.applyThermalThrottle(enable: shouldThrottle) {
+                continuation.resume()
+            }
+        }
+
+        isThermallyThrottled = shouldThrottle
+        logger.warning(
+            "Thermal throttle \(shouldThrottle ? "enabled" : "disabled", privacy: .public) for state \(String(describing: self.thermalMonitor.thermalState), privacy: .public)"
+        )
+
+        guard rotateChunkIfRecording, sessionState == .recording else { return }
+        let dimensions = await captureVideoDimensions()
+        await rotateChunk(width: dimensions.width, height: dimensions.height)
+    }
+
+    private func startThermalMonitoringIfNeeded() {
+        taskBag.setThermalMonitoringTask(
+            Task { [weak self] in
+                guard let self else { return }
+                var previousThrottle = self.thermalMonitor.shouldThrottle
+
+                while !Task.isCancelled {
+                    let shouldThrottle = self.thermalMonitor.shouldThrottle
+                    if shouldThrottle != previousThrottle {
+                        await self.syncThermalThrottleState(
+                            rotateChunkIfRecording: true
+                        )
+                        previousThrottle = shouldThrottle
+                    }
+
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        )
+    }
+
+    private func startChunkRotationIfNeeded() {
         taskBag.setChunkRotationTask(
             Task { [weak self] in
                 let rotationIntervalSeconds: Int = {
@@ -1096,7 +1150,11 @@ final class ActiveSessionViewModel {
                     self.chunkRotationIntervalSeconds = rotationIntervalSeconds
                     try? await Task.sleep(for: rotationInterval)
                     guard !Task.isCancelled else { break }
-                    await self.rotateChunk(width: width, height: height)
+                    let dimensions = await self.captureVideoDimensions()
+                    await self.rotateChunk(
+                        width: dimensions.width,
+                        height: dimensions.height
+                    )
                 }
             }
         )
@@ -1109,6 +1167,7 @@ private final class TaskBag {
     private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
     private let locationLogTask = Mutex<Task<Void, Never>?>(nil)
     private let speedMonitoringTask = Mutex<Task<Void, Never>?>(nil)
+    private let thermalMonitoringTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -1180,11 +1239,26 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setThermalMonitoringTask(_ task: Task<Void, Never>) {
+        thermalMonitoringTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelThermalMonitoringTask() {
+        thermalMonitoringTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
         cancelChunkRotationTask()
         cancelLocationLogTask()
         cancelSpeedMonitoringTask()
+        cancelThermalMonitoringTask()
     }
 }

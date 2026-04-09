@@ -64,79 +64,22 @@ let thermalMonitor = ThermalMonitor()
 
 When `shouldThrottle` becomes true, the capture session must switch to the fixed thermal fallback for this project: the `Compact` preset (`720p / 24fps`). These changes happen on `CaptureEngine`'s serial session queue. When the thermal state drops back below `.serious`, restore the exact pre-throttle device format and frame duration if that data is still available; otherwise restore the prior preset semantics. Every transition is logged for debugging.
 
-Add a throttle method to `CaptureEngine`:
+Implementation notes for the current codebase:
+
+- `CaptureEngine.applyThermalThrottle(enable:completion:)` owns the AVFoundation reconfiguration on `sessionQueue`.
+- Enabling throttle snapshots the current device format, frame durations, and configured user preset before switching capture to the fixed `Compact` fallback.
+- Disabling throttle first tries to restore that exact snapshot; if the device format is no longer available, it reapplies the pre-throttle preset semantics instead.
+- The engine briefly drops transient sample buffers while the capture format changes so the active writer does not receive mismatched frame dimensions mid-transition.
+- `ActiveSessionViewModel` applies the current thermal state before recording starts, then observes later `shouldThrottle` changes with a stored task.
+- Thermal transitions force a chunk rotation after the capture format swap so the next `RecordingEngine` is created with dimensions and bitrate settings that match the new effective capture configuration.
 
 ```swift
-// In Services/CaptureEngine.swift, add:
-
-/// Reduces capture resolution and frame rate to ease thermal pressure.
-/// Must be dispatched to the session queue — AVCaptureSession configuration
-/// is only safe on the queue that owns it.
-func applyThermalThrottle(enable: Bool) {
+// CaptureEngine owns the queue-bound format transition.
+func applyThermalThrottle(enable: Bool, completion: @escaping @Sendable () -> Void = {}) {
     sessionQueue.async { [self] in
-        captureSession.beginConfiguration()
-
-        guard let device = videoInput?.device else {
-            captureSession.commitConfiguration()
-            return
-        }
-
-        do {
-            try device.lockForConfiguration()
-
-            if enable {
-                // Switch to the Compact fallback: 720p @ 24fps.
-                let throttledFormat = device.formats.first { format in
-                    let desc = format.formatDescription
-                    let dims = CMVideoFormatDescriptionGetDimensions(desc)
-                    let hasTargetFPS = format.videoSupportedFrameRateRanges.contains {
-                        $0.maxFrameRate >= 24
-                    }
-                    return dims.width == 1280 && dims.height == 720 && hasTargetFPS
-                }
-
-                if let format = throttledFormat {
-                    device.activeFormat = format
-                    device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 24)
-                    device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 24)
-                    print("[CaptureEngine] Thermal throttle ON: 720p @ 24fps")
-                }
-            } else {
-                // Restore the exact pre-throttle capture format and frame
-                // duration if they were captured before enabling throttle.
-                // If the exact format can no longer be found, fall back to
-                // re-applying the previous recording preset instead.
-                let restoredFormat = device.formats.first { format in
-                    let desc = format.formatDescription
-                    let dims = CMVideoFormatDescriptionGetDimensions(desc)
-                    let hasTargetFPS = format.videoSupportedFrameRateRanges.contains {
-                        $0.maxFrameRate >= previousFrameRate
-                    }
-                    return dims.width == previousDimensions.width
-                        && dims.height == previousDimensions.height
-                        && hasTargetFPS
-                }
-
-                if let format = restoredFormat {
-                    device.activeFormat = format
-                    device.activeVideoMinFrameDuration = CMTime(
-                        value: 1,
-                        timescale: CMTimeScale(previousFrameRate)
-                    )
-                    device.activeVideoMaxFrameDuration = CMTime(
-                        value: 1,
-                        timescale: CMTimeScale(previousFrameRate)
-                    )
-                    print("[CaptureEngine] Thermal throttle OFF: restored pre-throttle preset")
-                }
-            }
-
-            device.unlockForConfiguration()
-        } catch {
-            print("[CaptureEngine] Failed to configure device: \(error)")
-        }
-
-        captureSession.commitConfiguration()
+        // Snapshot exact pre-throttle capture settings, switch to Compact,
+        // or restore the exact snapshot / pre-throttle preset semantics.
+        completion()
     }
 }
 ```
@@ -144,40 +87,23 @@ func applyThermalThrottle(enable: Bool) {
 In `ActiveSessionViewModel`, observe the thermal monitor and dispatch throttle commands. The recording flow should also surface an escalated warning if capture is interrupted due to system pressure.
 
 ```swift
-// In ActiveSessionViewModel, add:
-private var thermalObserverTask: Task<Void, Never>?
-private var isThrottled = false
+// ActiveSessionViewModel keeps the capture engine and writer configuration aligned.
+func syncThermalThrottleState(rotateChunkIfRecording: Bool) async {
+    let shouldThrottle = thermalMonitor.shouldThrottle
+    guard shouldThrottle != isThermallyThrottled else { return }
 
-func startThermalObserving() {
-    thermalMonitor.startMonitoring()
-
-    thermalObserverTask?.cancel()
-    thermalObserverTask = Task { [weak self] in
-        var previousThrottle = false
-        while let self, !Task.isCancelled {
-            let shouldThrottle = self.thermalMonitor.shouldThrottle
-
-            if shouldThrottle != previousThrottle {
-                self.cameraService.engine.applyThermalThrottle(enable: shouldThrottle)
-                self.isThrottled = shouldThrottle
-                previousThrottle = shouldThrottle
-            }
-
-            try? await Task.sleep(for: .seconds(2))
-            guard !Task.isCancelled else { break }
+    await withCheckedContinuation { continuation in
+        cameraService.engine.applyThermalThrottle(enable: shouldThrottle) {
+            continuation.resume()
         }
     }
-}
 
-// Cancel in stopSession():
-// thermalObserverTask?.cancel()
-// thermalMonitor.stopMonitoring()
+    isThermallyThrottled = shouldThrottle
 
-// Cancel in deinit:
-deinit {
-    timerTask?.cancel()
-    locationLogTask?.cancel()
-    thermalObserverTask?.cancel()
+    if rotateChunkIfRecording, sessionState == .recording {
+        let dimensions = await captureVideoDimensions()
+        await rotateChunk(width: dimensions.width, height: dimensions.height)
+    }
 }
 ```
 
