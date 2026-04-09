@@ -47,6 +47,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
+    @ObservationIgnored private var isSystemPressureWarningActive = false
     @ObservationIgnored private var lastKnownValidLocation: CLLocation?
     @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
     @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver:
@@ -173,7 +174,7 @@ final class ActiveSessionViewModel {
         await refreshStorageWarningState()
     }
 
-    deinit {
+    isolated deinit {
         Task { @MainActor in
             UIApplication.shared.isIdleTimerDisabled = false
         }
@@ -209,6 +210,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
         taskBag.cancelThermalMonitoringTask()
+        clearSystemPressureWarningIfNeeded()
     }
 
     func toggleCamera() {
@@ -299,6 +301,7 @@ final class ActiveSessionViewModel {
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
         taskBag.cancelThermalMonitoringTask()
+        clearSystemPressureWarningIfNeeded()
         thermalMonitor.stopMonitoring()
 
         await logCurrentLocation()
@@ -508,11 +511,17 @@ final class ActiveSessionViewModel {
         ) { [weak self] notification in
             let reason =
                 Self.captureInterruptionReason(from: notification) ?? "unknown"
+            let isSystemPressureInterruption =
+                Self.captureInterruptionIsSystemPressure(notification)
             Task { @MainActor in
                 guard let self else { return }
                 self.logger.error(
                     "Capture session interrupted: \(reason, privacy: .public)"
                 )
+                if isSystemPressureInterruption {
+                    self.thermalMonitor.beginSystemPressureWarning()
+                    self.isSystemPressureWarningActive = true
+                }
                 self.syncIdleTimerForSessionState(
                     reason: "capture interrupted (\(reason))"
                 )
@@ -528,6 +537,7 @@ final class ActiveSessionViewModel {
                 Task { @MainActor in
                     guard let self else { return }
                     self.logger.info("Capture session interruption ended")
+                    self.clearSystemPressureWarningIfNeeded()
                     self.syncIdleTimerForSessionState(
                         reason: "capture interruption ended"
                     )
@@ -1089,6 +1099,29 @@ final class ActiveSessionViewModel {
     ) -> String? {
         (notification.userInfo?[AVCaptureSessionErrorKey] as? NSError)?
             .localizedDescription
+    }
+
+    nonisolated private static func captureInterruptionIsSystemPressure(
+        _ notification: Notification
+    ) -> Bool {
+        guard
+            let reasonValue = notification.userInfo?[
+                AVCaptureSessionInterruptionReasonKey
+            ] as? Int,
+            let reason = AVCaptureSession.InterruptionReason(
+                rawValue: reasonValue
+            )
+        else {
+            return false
+        }
+
+        return reason == .videoDeviceNotAvailableDueToSystemPressure
+    }
+
+    private func clearSystemPressureWarningIfNeeded() {
+        guard isSystemPressureWarningActive else { return }
+        thermalMonitor.endSystemPressureWarning()
+        isSystemPressureWarningActive = false
     }
 
     private var effectiveRecordingPreset: RecordingQualityPreset {

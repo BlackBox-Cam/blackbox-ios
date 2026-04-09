@@ -107,6 +107,36 @@ func syncThermalThrottleState(rotateChunkIfRecording: Bool) async {
 }
 ```
 
+For system-pressure escalation, the recording flow should publish into the same shared warning source rather than handling it as a log-only event:
+
+```swift
+captureInterruptedObserver = NotificationCenter.default.addObserver(
+    forName: AVCaptureSession.wasInterruptedNotification,
+    object: captureSession,
+    queue: .main
+) { [weak self] notification in
+    let isSystemPressureInterruption =
+        Self.captureInterruptionIsSystemPressure(notification)
+
+    Task { @MainActor in
+        guard let self else { return }
+        if isSystemPressureInterruption {
+            self.thermalMonitor.beginSystemPressureWarning()
+        }
+    }
+}
+
+captureInterruptionEndedObserver = NotificationCenter.default.addObserver(
+    forName: AVCaptureSession.interruptionEndedNotification,
+    object: captureSession,
+    queue: .main
+) { [weak self] _ in
+    Task { @MainActor in
+        self?.thermalMonitor.endSystemPressureWarning()
+    }
+}
+```
+
 ### Task 6.3 — User Alerts
 
 When `shouldWarn` becomes true (thermal state `.critical`), show a prominent SwiftUI alert recommending the user end the session or reposition the phone. Do **not** auto-stop — let the user decide. If the user acknowledges the alert, it can be shown again after the device cools and later enters a new critical episode.
