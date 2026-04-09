@@ -28,6 +28,7 @@ final class DependencyContainer {
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
     let speedService: SpeedServiceProtocol
+    let thermalMonitor: ThermalMonitor
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
@@ -42,6 +43,7 @@ final class DependencyContainer {
         cameraService: CameraService,
         locationService: LocationServiceProtocol,
         speedService: SpeedServiceProtocol,
+        thermalMonitor: ThermalMonitor,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
@@ -55,6 +57,7 @@ final class DependencyContainer {
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
+        self.thermalMonitor = thermalMonitor
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.videoEditorService = videoEditorService
@@ -80,6 +83,7 @@ final class DependencyContainer {
             cameraService: cameraService,
             locationService: LocationService(),
             speedService: speedService,
+            thermalMonitor: ThermalMonitor(),
             audioSessionService: AudioSessionService(),
             storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),

@@ -17,6 +17,7 @@ All notable changes to this project will be documented in this file.
 - Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
 - Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
 - Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
+- Added `ThermalMonitor` (`@MainActor @Observable`) as the first M6 service, observing `ProcessInfo.thermalStateDidChangeNotification` via `NotificationCenter.notifications(named:)` and exposing `thermalState` / `shouldThrottle` / `shouldWarn`.
 - Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
 - Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
@@ -135,6 +136,7 @@ All notable changes to this project will be documented in this file.
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
 - M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).
+- `DependencyContainer` now instantiates and owns `ThermalMonitor`, preparing the recording and app-shell flows for upcoming M6 thermal-warning wiring.
 
 ### Changed
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.

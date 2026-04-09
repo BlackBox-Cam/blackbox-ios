@@ -191,3 +191,7 @@ M6 clarified implementation decisions:
 - iOS `.critical` thermal state does not auto-stop recording. It presents an in-session alert and may be shown again after recovery if the device later re-enters a new critical episode.
 - Thermal warning UI is broader than the recording screen: Home, History, and Settings should surface dismissible thermal/system-pressure banners sourced from shared app-wide state.
 - Capture interruptions caused by system pressure should be treated as an escalated, user-visible warning state in addition to normal logging.
+
+M6 progress:
+- `BlackBox/Services/ThermalMonitor.swift` now implements the first thermal service as an `@MainActor @Observable` type conforming to `ThermalMonitorProtocol`, using `NotificationCenter.notifications(named:)` with a stored task for `ProcessInfo.thermalStateDidChangeNotification` updates.
+- `BlackBox/App/DependencyContainer.swift` now instantiates and owns `ThermalMonitor`, making the service available for the upcoming recording-flow and app-wide thermal-warning wiring tasks.
