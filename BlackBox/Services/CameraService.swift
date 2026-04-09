@@ -28,6 +28,9 @@ final class CameraService: CameraServiceProtocol {
     private(set) var isRunning: Bool = false
     private(set) var currentPosition: AVCaptureDevice.Position
     private(set) var recordingPreset: RecordingQualityPreset
+    private(set) var availableZoomFactors: [CGFloat] = CameraZoomState.fallback.availableFactors
+    private(set) var currentZoomFactor: CGFloat = CameraZoomState.fallback.currentFactor
+    private(set) var zoomDisplayMultiplier: CGFloat = CameraZoomState.fallback.displayMultiplier
 
     let engine: CaptureEngine
 
@@ -43,6 +46,7 @@ final class CameraService: CameraServiceProtocol {
             : Defaults.loadDefaultCameraPosition()
         Defaults.saveDefaultCameraPosition(currentPosition)
         engine.configure(defaultPosition: currentPosition, preset: recordingPreset)
+        refreshZoomState()
     }
 
     func start() {
@@ -66,6 +70,15 @@ final class CameraService: CameraServiceProtocol {
             Task { @MainActor in
                 self?.currentPosition = newPosition
                 Defaults.saveDefaultCameraPosition(newPosition)
+                self?.refreshZoomState()
+            }
+        }
+    }
+
+    func setZoomFactor(_ factor: CGFloat) {
+        engine.setZoomFactor(factor) { [weak self] zoomState in
+            Task { @MainActor in
+                self?.applyZoomState(zoomState)
             }
         }
     }
@@ -88,10 +101,26 @@ final class CameraService: CameraServiceProtocol {
                 Task { @MainActor in
                     self?.currentPosition = newPosition
                     Defaults.saveDefaultCameraPosition(newPosition)
+                    self?.refreshZoomState()
                 }
             }
         } else {
             Defaults.saveDefaultCameraPosition(defaultPosition)
+            refreshZoomState()
         }
+    }
+
+    private func refreshZoomState() {
+        engine.readZoomState { [weak self] zoomState in
+            Task { @MainActor in
+                self?.applyZoomState(zoomState)
+            }
+        }
+    }
+
+    private func applyZoomState(_ zoomState: CameraZoomState) {
+        availableZoomFactors = zoomState.availableFactors
+        currentZoomFactor = zoomState.currentFactor
+        zoomDisplayMultiplier = zoomState.displayMultiplier
     }
 }

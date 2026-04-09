@@ -4,6 +4,9 @@ import AVFoundation
 protocol CameraServiceProtocol {
     var isRunning: Bool { get }
     var currentPosition: AVCaptureDevice.Position { get }
+    var availableZoomFactors: [CGFloat] { get }
+    var currentZoomFactor: CGFloat { get }
+    var zoomDisplayMultiplier: CGFloat { get }
 
     /// Capture/recording engine used by recording flows.
     var engine: CaptureEngine { get }
@@ -14,6 +17,7 @@ protocol CameraServiceProtocol {
     func start()
     func stop()
     func toggleCamera()
+    func setZoomFactor(_ factor: CGFloat)
     func applySettings(
         defaultPosition: AVCaptureDevice.Position,
         recordingPreset: RecordingQualityPreset

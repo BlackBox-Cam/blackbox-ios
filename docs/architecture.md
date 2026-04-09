@@ -181,7 +181,7 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 
 | Service | Isolation | Protocol | Responsibility |
 |---------|-----------|----------|---------------|
-| `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`. |
+| `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`, and the current device-backed zoom state. |
 | `LocationService` | `@MainActor @Observable` | `LocationServiceProtocol` | Wraps `CLLocationManager`. Publishes `currentLocation`, `authorizationStatus`. |
 | `SpeedService` | `@MainActor @Observable` | `SpeedServiceProtocol` | Converts raw GPS speed to km/h or mph. Publishes `currentSpeedFormatted`, `topSpeedKmh`. |
 | `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`. |

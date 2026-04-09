@@ -118,6 +118,9 @@ All notable changes to this project will be documented in this file.
 - Limited recording sessions to landscape capture angles by making `ActiveSessionViewModel` use only `landscapeLeft` / `landscapeRight` rotation values and default portrait starts to `landscapeLeft`, keeping recorded chunks in a landscape geometry even when recording begins with the phone upright.
 - Fixed front→back recording rotation after in-session camera switches by reapplying the target camera’s landscape capture angle immediately after `toggleCamera()`, so later footage no longer ends up upside down when the session started on the front camera.
 - Synced the architecture, implementation, and PRD docs with the current codebase by documenting the reactive settings surface, session-library refresh controller, stale media-path resolver, topmost-controller share/export presentation, expanded storage and cleanup rules, session detail flow, and the final landscape-only recording behavior.
+- Added device-backed zoom controls to the recording flow by exposing the active camera’s supported zoom factors through `CaptureEngine` and `CameraService`, preferring virtual multi-camera devices where available, and rendering a recording-screen zoom selector from those factors instead of hard-coded zoom presets.
+- Adjusted the zoom selector to start at the device’s actual minimum supported zoom factor and format zoom labels without rounding that minimum upward.
+- Fixed the zoom selector on ultra-wide-capable devices by preserving AVFoundation’s `displayVideoZoomFactorMultiplier` instead of clamping it to `1`, so the UI now shows the correct `0.5×` floor when the active camera supports it.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.

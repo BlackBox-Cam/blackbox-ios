@@ -100,6 +100,14 @@ final class ActiveSessionViewModel {
         cameraService.currentPosition
     }
 
+    var availableZoomFactors: [CGFloat] {
+        cameraService.availableZoomFactors
+    }
+
+    var currentZoomFactor: CGFloat {
+        cameraService.currentZoomFactor
+    }
+
     var formattedElapsedTime: String {
         // Avoid String(format:) per project rules.
         let hours = elapsedSeconds / 3600
@@ -110,6 +118,37 @@ final class ActiveSessionViewModel {
 
     var speedUnitLabel: String {
         appSettings.speedUnitLabel
+    }
+
+    func setZoomFactor(_ factor: CGFloat) {
+        cameraService.setZoomFactor(factor)
+    }
+
+    func formattedZoomFactor(_ factor: CGFloat) -> String {
+        let displayFactor = Double(factor * cameraService.zoomDisplayMultiplier)
+        let truncatedDisplayFactor = (displayFactor * 100).rounded(.down) / 100
+        let formattedFactor =
+            if abs(truncatedDisplayFactor.rounded() - truncatedDisplayFactor) < 0.0001 {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(0)
+                    )
+                )
+            } else if abs((truncatedDisplayFactor * 10).rounded() - (truncatedDisplayFactor * 10)) < 0.0001 {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(1)
+                    )
+                )
+            } else {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(2)
+                    )
+                )
+            }
+
+        return "\(formattedFactor)×"
     }
 
     func onAppear() async {

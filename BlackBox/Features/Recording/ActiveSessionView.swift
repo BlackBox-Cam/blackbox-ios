@@ -35,6 +35,17 @@ struct ActiveSessionView: View {
 
                 storageWarningBanner
 
+                RecordingZoomControl(
+                    zoomFactors: viewModel.availableZoomFactors,
+                    selectedZoomFactor: viewModel.currentZoomFactor,
+                    labelForZoomFactor: { factor in
+                        viewModel.formattedZoomFactor(factor)
+                    },
+                    onSelectZoomFactor: { factor in
+                        viewModel.setZoomFactor(factor)
+                    }
+                )
+
                 RecordingBottomControls(
                     isMuted: viewModel.isMuted,
                     sessionState: viewModel.sessionState,

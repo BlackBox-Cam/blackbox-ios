@@ -75,6 +75,7 @@ A session represents a single continuous driving journey. The following rules go
 
 - The app must record video using the device's rear-facing camera by default (configurable in settings). During an active session, the user must be able to switch between the front and rear camera without interrupting the recording or losing any frames.
 - Audio must be recorded by default alongside video. The user must be able to mute audio at any time during an active session. Muting and unmuting must take effect immediately without interrupting the video recording.
+- The user must be able to change zoom during an active session. Available zoom choices must come from the active device’s supported zoom factors rather than hard-coded app presets.
 - Recording must continue while the app is in the background or when the device screen is off.
 - The minimum supported recording resolution is 720p (1280x720) at 30 fps. Where hardware allows, 1080p (1920x1080) at 30 fps should be available as a user-selectable option.
 - The video feed must include a heads-up display (HUD) overlay showing the current timestamp and the current speed of the vehicle.
@@ -144,7 +145,7 @@ A session represents a single continuous driving journey. The following rules go
 | **Screen** | **Description** |
 | --- | --- |
 | **Home / Dashboard** | Large start-recording button. Tappable last-session summary card that opens session detail. Total storage used with storage warning state. Navigation to history, clips, settings. |
-| **Active Session** | Full-screen camera preview with HUD overlay (speed, elapsed time, recording indicator). Double-tap toggles cameras. Mute, pause, stop buttons at bottom. |
+| **Active Session** | Full-screen camera preview with HUD overlay (speed, elapsed time, recording indicator). Double-tap toggles cameras. Device-backed zoom selector plus mute, pause, and stop buttons. |
 | **Session Summary** | Duration, distance, average speed, top speed, location points, file size. Play, share, delete buttons. |
 | **Session History** | Scrollable list sorted by date. Swipe-to-delete and bulk delete. Tap opens detail view. |
 | **Session Detail** | Session metrics plus play, share, merge, and delete actions. |
