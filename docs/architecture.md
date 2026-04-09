@@ -184,7 +184,7 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 | `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`, and the current device-backed zoom state. |
 | `LocationService` | `@MainActor @Observable` | `LocationServiceProtocol` | Wraps `CLLocationManager`. Publishes `currentLocation`, `authorizationStatus`. |
 | `SpeedService` | `@MainActor @Observable` | `SpeedServiceProtocol` | Converts raw GPS speed to km/h or mph. Publishes `currentSpeedFormatted`, `topSpeedKmh`. |
-| `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`, `shouldWarn`, and app-wide thermal warning state consumed by recording plus the Home / History / Settings surfaces. |
+| `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`, `shouldWarn`, and the shared `ThermalWarningState` episode model used for app-wide thermal/system-pressure banners, including per-episode dismissal and later reappearance for new episodes. |
 | `DatabaseManager` | `Sendable` | `DatabaseManagerProtocol` | All methods `async`. Blocking GRDB I/O via `Task.detached`. |
 | `StorageService` | `@MainActor` | `StorageServiceProtocol` | File system layout, storage calculation, auto-cleanup. File I/O runs off main actor. |
 | `ShareService` | `@MainActor` | — | Resolves share/export URLs, presents `UIActivityViewController` and `UIDocumentPickerViewController` from the active topmost UIKit controller, and cleans temporary merged export files after use. |

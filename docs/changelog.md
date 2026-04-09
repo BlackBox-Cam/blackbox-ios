@@ -124,6 +124,7 @@ All notable changes to this project will be documented in this file.
 - Fixed the zoom selector on ultra-wide-capable devices by preserving AVFoundation’s `displayVideoZoomFactorMultiplier` instead of clamping it to `1`, so the UI now shows the correct `0.5×` floor when the active camera supports it.
 - Added M6 thermal throttling to the recording pipeline by wiring `ThermalMonitor` into `ActiveSessionViewModel`, adding queue-owned format throttling/restoration in `CaptureEngine`, and rotating chunks on thermal transitions so new writers match the updated capture dimensions and effective preset.
 - Added the first M6 critical thermal alert to the recording screen, using a modern SwiftUI alert that recommends ending the session or repositioning the phone and only reappears after the device cools and a later critical episode occurs.
+- Added the shared M6 thermal warning episode model and extended `ThermalMonitor` to own app-wide warning state, per-episode dismissal, and future system-pressure episode hooks so the remaining Home/History/Settings banner work can reuse one source of truth.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
