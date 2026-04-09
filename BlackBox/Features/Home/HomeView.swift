@@ -26,6 +26,10 @@ struct HomeView: View {
             VStack {
                 startRecordingButton
 
+                if let thermalWarningState = viewModel.activeThermalWarningState {
+                    thermalWarningBanner(thermalWarningState)
+                }
+
                 switch viewModel.lastSession {
                 case .idle, .loading:
                     ProgressView("Loading last session…")
@@ -74,7 +78,8 @@ struct HomeView: View {
         HomeView(
             viewModel: HomeViewModel(
                 database: database,
-                storageService: StorageService(database: database)
+                storageService: StorageService(database: database),
+                thermalMonitor: ThermalMonitor()
             ),
             settings: AppSettings(),
             sessionLibraryRefreshController: SessionLibraryRefreshController(),
@@ -220,6 +225,38 @@ private extension HomeView {
             .background(AppTheme.warningColor.opacity(0.12))
             .clipShape(.rect(cornerRadius: 12))
         }
+    }
+
+    func thermalWarningBanner(_ warningState: ThermalWarningState) -> some View {
+        HStack(alignment: .top) {
+            HStack(alignment: .top) {
+                Image(systemName: "thermometer.sun.fill")
+                    .foregroundStyle(AppTheme.warningColor)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading) {
+                    Text(warningState.title)
+                        .font(.headline)
+
+                    Text(warningState.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            Spacer()
+
+            Button("Dismiss", systemImage: "xmark") {
+                viewModel.dismissThermalWarning()
+            }
+            .labelStyle(.iconOnly)
+            .accessibilityLabel("Dismiss thermal warning")
+        }
+        .padding()
+        .background(AppTheme.warningColor.opacity(0.12))
+        .clipShape(.rect(cornerRadius: 12))
+        .padding(.horizontal)
     }
 
     func formattedDistance(_ metres: Double) -> String {

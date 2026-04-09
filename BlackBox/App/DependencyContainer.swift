@@ -106,7 +106,8 @@ final class DependencyContainer {
     func makeHomeViewModel() -> HomeViewModel {
         HomeViewModel(
             database: database,
-            storageService: storageService
+            storageService: storageService,
+            thermalMonitor: thermalMonitor
         )
     }
 

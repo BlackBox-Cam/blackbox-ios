@@ -10,15 +10,18 @@ final class HomeViewModel {
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
+    private let thermalMonitor: ThermalMonitorProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
-        storageService: StorageServiceProtocol
+        storageService: StorageServiceProtocol,
+        thermalMonitor: ThermalMonitorProtocol
     ) {
         self.database = database
         self.storageService = storageService
+        self.thermalMonitor = thermalMonitor
     }
 
     var storageCapGB: Int? {
@@ -49,6 +52,15 @@ final class HomeViewModel {
         storageWarningState.isWarning
     }
 
+    var activeThermalWarningState: ThermalWarningState? {
+        guard thermalMonitor.shouldShowAppWideWarning else { return nil }
+        return thermalMonitor.activeWarningState
+    }
+
+    var shouldShowThermalWarning: Bool {
+        activeThermalWarningState != nil
+    }
+
     func onAppear() {
         guard case .idle = lastSession else { return }
         loadData(showLoadingState: true)
@@ -56,6 +68,10 @@ final class HomeViewModel {
 
     func refresh() {
         loadData(showLoadingState: false)
+    }
+
+    func dismissThermalWarning() {
+        thermalMonitor.dismissCurrentWarning()
     }
 
     private func loadData(showLoadingState: Bool) {

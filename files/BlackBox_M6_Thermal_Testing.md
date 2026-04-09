@@ -179,7 +179,7 @@ var shouldShowThermalWarning: Bool {
 }
 ```
 
-Outside the recording flow, use the same shared thermal warning state to present dismissible banners on Home, History, and Settings while the device remains thermally elevated or capture has reported a system-pressure interruption. Those banners should be user-dismissible per episode and reappear only for a later, new elevated state.
+Outside the recording flow, use the same shared thermal warning state to present dismissible banners on Home, History, and Settings while the device remains thermally elevated or capture has reported a system-pressure interruption. Those banners should be user-dismissible per episode and reappear only for a later, new elevated state. Home is now wired to this shared warning source; History and Settings should match the same presentation and dismissal rules.
 
 ### Task 6.4 — Real-World Thermal Test (Attempt 1)
 
