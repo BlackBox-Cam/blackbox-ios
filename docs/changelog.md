@@ -139,3 +139,4 @@ All notable changes to this project will be documented in this file.
 ### Changed
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
 - Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.
+- Clarified the pre-implementation M6 policy: thermal throttling always falls back to `Compact`, recovery prefers exact prior format/frame-duration restoration, Home/History/Settings also show dismissible thermal/system-pressure banners, and system-pressure interruptions are treated as escalated user-visible warnings.

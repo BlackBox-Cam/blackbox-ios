@@ -184,3 +184,10 @@ M5 progress:
 - `BlackBox/Services/VideoEditorService.swift` now applies `URLFileProtection.completeUntilFirstUserAuthentication` to exported trimmed, merged, and share-generated media files, and `BlackBox/Features/Recording/ActiveSessionViewModel.swift` applies the same protection to finalized recording chunks before they are persisted for later playback, share, and export flows.
 - `BlackBox/Services/ShareService.swift` now tracks request-scoped temporary merged session exports under `URL.temporaryDirectory/BlackBoxShares` and deletes them after the share sheet finishes, after the Files export picker completes or is cancelled, and immediately on presentation or export failure; `BlackBox/Services/VideoEditorService.swift` now also removes failed partial exports so temporary or aborted output files do not accumulate on disk.
 - `BlackBox/Services/CaptureEngine.swift`, `BlackBox/Services/CameraService.swift`, `BlackBox/Features/Recording/ActiveSessionViewModel.swift`, and `BlackBox/Features/Recording/RecordingZoomControl.swift` now expose device-backed zoom options using AVFoundation’s UI-facing `displayVideoZoomFactorMultiplier`, so ultra-wide-capable devices surface `0.5×` as the lowest option instead of incorrectly clamping the displayed floor up to `1×`.
+
+M6 clarified implementation decisions:
+- Thermal throttling falls back to the `Compact` preset (`720p / 24 fps`) when the device reaches `.serious` thermal state.
+- When thermal pressure recovers, capture should first attempt to restore the exact pre-throttle device format and frame duration; if that metadata is unavailable, restore the prior preset semantics instead.
+- iOS `.critical` thermal state does not auto-stop recording. It presents an in-session alert and may be shown again after recovery if the device later re-enters a new critical episode.
+- Thermal warning UI is broader than the recording screen: Home, History, and Settings should surface dismissible thermal/system-pressure banners sourced from shared app-wide state.
+- Capture interruptions caused by system pressure should be treated as an escalated, user-visible warning state in addition to normal logging.

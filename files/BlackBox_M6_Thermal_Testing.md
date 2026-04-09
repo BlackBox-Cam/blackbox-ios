@@ -62,7 +62,7 @@ let thermalMonitor = ThermalMonitor()
 
 ### Task 6.2 — Wire Throttling to CaptureEngine
 
-When `shouldThrottle` becomes true, the capture session must switch to a lower resolution and/or lower frame rate thermal-safe fallback. In the current project, that fallback is expected to be `720p / 24fps`. These changes happen on `CaptureEngine`'s serial session queue. When the thermal state drops back below `.serious`, restore the user-selected pre-throttle preset instead of hardcoding `1080p / 30fps`. Every transition is logged for debugging.
+When `shouldThrottle` becomes true, the capture session must switch to the fixed thermal fallback for this project: the `Compact` preset (`720p / 24fps`). These changes happen on `CaptureEngine`'s serial session queue. When the thermal state drops back below `.serious`, restore the exact pre-throttle device format and frame duration if that data is still available; otherwise restore the prior preset semantics. Every transition is logged for debugging.
 
 Add a throttle method to `CaptureEngine`:
 
@@ -85,7 +85,7 @@ func applyThermalThrottle(enable: Bool) {
             try device.lockForConfiguration()
 
             if enable {
-                // Find a 720p format at 24fps or lower
+                // Switch to the Compact fallback: 720p @ 24fps.
                 let throttledFormat = device.formats.first { format in
                     let desc = format.formatDescription
                     let dims = CMVideoFormatDescriptionGetDimensions(desc)
@@ -102,9 +102,10 @@ func applyThermalThrottle(enable: Bool) {
                     print("[CaptureEngine] Thermal throttle ON: 720p @ 24fps")
                 }
             } else {
-                // Restore the user's pre-throttle capture format instead of
-                // hardcoding 1080p @ 30fps. In practice, store the prior
-                // dimensions + frame rate before enabling throttle.
+                // Restore the exact pre-throttle capture format and frame
+                // duration if they were captured before enabling throttle.
+                // If the exact format can no longer be found, fall back to
+                // re-applying the previous recording preset instead.
                 let restoredFormat = device.formats.first { format in
                     let desc = format.formatDescription
                     let dims = CMVideoFormatDescriptionGetDimensions(desc)
@@ -140,7 +141,7 @@ func applyThermalThrottle(enable: Bool) {
 }
 ```
 
-In `ActiveSessionViewModel`, observe the thermal monitor and dispatch throttle commands:
+In `ActiveSessionViewModel`, observe the thermal monitor and dispatch throttle commands. The recording flow should also surface an escalated warning if capture is interrupted due to system pressure.
 
 ```swift
 // In ActiveSessionViewModel, add:
@@ -182,7 +183,7 @@ deinit {
 
 ### Task 6.3 — User Alerts
 
-When `shouldWarn` becomes true (thermal state `.critical`), show a prominent SwiftUI alert recommending the user end the session or reposition the phone. Do **not** auto-stop — let the user decide.
+When `shouldWarn` becomes true (thermal state `.critical`), show a prominent SwiftUI alert recommending the user end the session or reposition the phone. Do **not** auto-stop — let the user decide. If the user acknowledges the alert, it can be shown again after the device cools and later enters a new critical episode.
 
 ```swift
 // In ActiveSessionView, add a published property and alert:
@@ -221,7 +222,8 @@ var showThermalWarning: Bool {
 }
 
 // Also show a persistent banner when throttled (not just the one-time alert):
-// Add to the ZStack, above the bottom controls:
+// Add to the ZStack, above the bottom controls. This banner is only shown
+// while actively recording.
 if viewModel.isThrottled {
     VStack {
         Spacer()
@@ -242,6 +244,8 @@ if viewModel.isThrottled {
     }
 }
 ```
+
+Outside the recording flow, use the same shared thermal warning state to present dismissible banners on Home, History, and Settings while the device remains thermally elevated or capture has reported a system-pressure interruption. Those banners should be user-dismissible per episode and reappear only for a later, new elevated state.
 
 ### Task 6.4 — Real-World Thermal Test (Attempt 1)
 
@@ -269,7 +273,7 @@ Timeline:
   60:00 — Thermal state: _______. Quality: _______
 
 Key events:
-  - Time throttling activated (thermal fallback, typically 720p/24fps): _______
+  - Time throttling activated (Compact fallback, 720p/24fps): _______
   - Time critical alert shown: _______
   - Did the phone shut down? YES / NO
   - If shutdown, at what time: _______
@@ -334,6 +338,8 @@ Address any crashes, data corruption, or UI issues discovered during the thermal
 - HUD overlay disappears after throttle
 - Audio desync after resolution change
 - Incorrect session summary metrics
+- Home / History / Settings banners fail to dismiss or fail to reappear for a later thermal episode
+- System-pressure interruptions do not trigger the escalated user-visible warning state
 
 **P2 — Fix if time allows:**
 - Minor visual glitches during throttle transition
@@ -365,7 +371,7 @@ Run the app through **Instruments → Allocations and Leaks** during a 30-minute
    - `LocationService` retained by a Task that never completes
    - `RecordingEngine` retained after segment rotation
 
-4. **Verify ViewModel deallocation.** Add temporary `deinit` logging to every ViewModel:
+4. **Verify ViewModel deallocation.** Add temporary `deinit` logging to every ViewModel and any shared thermal-warning coordinator/state holder used by Home, History, and Settings:
 
 ```swift
 // Add to every ViewModel temporarily:
@@ -484,9 +490,11 @@ Repeat the 60-minute windshield test from Task 6.4 with all bug fixes, memory fi
 **Pass criteria — ALL must be met:**
 
 - [ ] Recording completes 60 minutes without forced shutdown
-- [ ] Thermal throttle activates at `.serious` and reduces to the thermal fallback (`720p/24fps` in the current plan)
-- [ ] Thermal throttle restores the pre-throttle user-selected preset when temperature drops
+- [ ] Thermal throttle activates at `.serious` and reduces to the Compact fallback (`720p/24fps`)
+- [ ] Thermal throttle restores the exact pre-throttle format/frame duration when available, or the prior preset semantics otherwise
 - [ ] Warning alert shown at `.critical` state
+- [ ] Home, History, and Settings show dismissible thermal/system-pressure banners sourced from shared state
+- [ ] Capture interruptions caused by system pressure trigger an escalated user-visible warning
 - [ ] All chunks saved to disk and playable
 - [ ] Session summary metrics are correct
 - [ ] Battery consumption ≤ 15%/hour (or documented reason if higher on 68% health battery)
@@ -505,6 +513,8 @@ If any criterion fails, fix the issue and repeat this test before proceeding to 
 - [ ] Thermal warning alert shown at `.critical` — does not auto-stop
 - [ ] Thermal alert uses `@State` flag with `.onChange(of:)` — no custom `Binding` with no-op setter
 - [ ] Persistent banner shown when recording at reduced quality
+- [ ] Recording banner is only shown while actively recording
+- [ ] Shared dismissible thermal/system-pressure banners are wired into Home, History, and Settings
 - [ ] Thermal banner icon hidden from VoiceOver (decorative); banner grouped with `accessibilityElement(children: .combine)`
 - [ ] No memory leaks — all ViewModels deallocate when navigated away
 - [ ] All stored Tasks use `[weak self]` and are cancelled in `deinit`

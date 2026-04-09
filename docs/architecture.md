@@ -184,7 +184,7 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 | `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`, and the current device-backed zoom state. |
 | `LocationService` | `@MainActor @Observable` | `LocationServiceProtocol` | Wraps `CLLocationManager`. Publishes `currentLocation`, `authorizationStatus`. |
 | `SpeedService` | `@MainActor @Observable` | `SpeedServiceProtocol` | Converts raw GPS speed to km/h or mph. Publishes `currentSpeedFormatted`, `topSpeedKmh`. |
-| `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`. |
+| `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`, `shouldWarn`, and app-wide thermal warning state consumed by recording plus the Home / History / Settings surfaces. |
 | `DatabaseManager` | `Sendable` | `DatabaseManagerProtocol` | All methods `async`. Blocking GRDB I/O via `Task.detached`. |
 | `StorageService` | `@MainActor` | `StorageServiceProtocol` | File system layout, storage calculation, auto-cleanup. File I/O runs off main actor. |
 | `ShareService` | `@MainActor` | — | Resolves share/export URLs, presents `UIActivityViewController` and `UIDocumentPickerViewController` from the active topmost UIKit controller, and cleans temporary merged export files after use. |
@@ -456,16 +456,25 @@ ActiveSessionViewModel observes thermalMonitor
     │
     ├── shouldThrottle == true
     │       └── CaptureEngine.applyThermalThrottle(enable: true)
-    │               └── [on sessionQueue] switch to a thermal-safe fallback
-    │                   (typically 720p/24fps)
+    │               └── [on sessionQueue] switch to Compact fallback
+    │                   (720p/24fps)
     │
     ├── shouldWarn == true
     │       └── Show SwiftUI alert recommending session end
     │
     └── shouldThrottle == false (recovery)
             └── CaptureEngine.applyThermalThrottle(enable: false)
-                    └── [on sessionQueue] restore the pre-throttle
-                        user-selected preset
+                    └── [on sessionQueue] restore the exact prior
+                        device format / frame duration when available,
+                        else fall back to the prior preset semantics
+
+App-wide surfaces observe thermalMonitor
+    │
+    ├── HomeView
+    ├── SessionHistoryView / SessionDetailView
+    └── SettingsView
+            └── Show dismissible warning banners while the device
+                remains in an elevated thermal / system-pressure state
 ```
 
 ### 5.4 Playback and Editing Data Flow
@@ -705,7 +714,7 @@ Each segment is finalised with its moov atom written, making it immediately play
 
 - **Primary codec:** HEVC (H.265) — used across all recording presets for better compression, with the `Compact` preset (`720p/24fps`) targeting roughly ~250 MB/hour
 - **Fallback:** H.264 — detected at startup if HEVC hardware encoder is unavailable
-- **Thermal throttle:** switch to a thermal-safe fallback (typically 720p/24fps) when thermal state reaches `.serious`, then restore the user-selected preset after recovery
+- **Thermal throttle:** switch to the `Compact` fallback (`720p/24fps`) when thermal state reaches `.serious`, then restore the exact pre-throttle device format and frame duration if available, or the prior preset semantics otherwise
 
 ### 9.4 HUD Overlay
 
