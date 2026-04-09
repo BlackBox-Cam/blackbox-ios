@@ -456,14 +456,16 @@ ActiveSessionViewModel observes thermalMonitor
     │
     ├── shouldThrottle == true
     │       └── CaptureEngine.applyThermalThrottle(enable: true)
-    │               └── [on sessionQueue] switch to 720p/24fps
+    │               └── [on sessionQueue] switch to a thermal-safe fallback
+    │                   (typically 720p/24fps)
     │
     ├── shouldWarn == true
     │       └── Show SwiftUI alert recommending session end
     │
     └── shouldThrottle == false (recovery)
             └── CaptureEngine.applyThermalThrottle(enable: false)
-                    └── [on sessionQueue] restore 1080p/30fps
+                    └── [on sessionQueue] restore the pre-throttle
+                        user-selected preset
 ```
 
 ### 5.4 Playback and Editing Data Flow
@@ -701,9 +703,9 @@ Each segment is finalised with its moov atom written, making it immediately play
 
 ### 9.3 Codec Selection
 
-- **Primary:** HEVC (H.265) — better compression, ~250 MB/hour at 1080p/30fps
+- **Primary codec:** HEVC (H.265) — used across all recording presets for better compression, with the `Compact` preset (`720p/24fps`) targeting roughly ~250 MB/hour
 - **Fallback:** H.264 — detected at startup if HEVC hardware encoder is unavailable
-- **Thermal throttle:** 720p/24fps when thermal state reaches `.serious`
+- **Thermal throttle:** switch to a thermal-safe fallback (typically 720p/24fps) when thermal state reaches `.serious`, then restore the user-selected preset after recovery
 
 ### 9.4 HUD Overlay
 

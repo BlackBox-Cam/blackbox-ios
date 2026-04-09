@@ -135,3 +135,7 @@ All notable changes to this project will be documented in this file.
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
 - M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).
+
+### Changed
+- Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
+- Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.

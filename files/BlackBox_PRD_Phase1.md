@@ -77,7 +77,7 @@ A session represents a single continuous driving journey. The following rules go
 - Audio must be recorded by default alongside video. The user must be able to mute audio at any time during an active session. Muting and unmuting must take effect immediately without interrupting the video recording.
 - The user must be able to change zoom during an active session. Available zoom choices must come from the active device’s supported zoom factors rather than hard-coded app presets.
 - Recording must continue while the app is in the background or when the device screen is off.
-- The minimum supported recording resolution is 720p (1280x720) at 30 fps. Where hardware allows, 1080p (1920x1080) at 30 fps should be available as a user-selectable option.
+- The supported recording presets are `Compact` (`720p / 24 fps`, default), `Standard` (`720p / 30 fps`), and, where hardware allows, `High` (`1080p / 30 fps`).
 - The video feed must include a heads-up display (HUD) overlay showing the current timestamp and the current speed of the vehicle.
 - Recorded output is constrained to landscape geometry. If recording begins while the phone is upright, capture defaults to `landscapeLeft` until the user rotates into a supported landscape orientation. Front/rear camera switching must preserve the active landscape recording angle.
 - To prevent the loss of an entire session due to a crash or power failure, the recording must be segmented into chunks of no more than five minutes each. Each chunk is a self-contained, playable file.
@@ -131,10 +131,10 @@ A session represents a single continuous driving journey. The following rules go
 | **Performance** | Ready to record within 3 seconds of tapping start. GPS lock within 10 seconds under open-sky conditions. |
 | **Battery Efficiency** | Total battery consumption must not exceed 15% per hour of recording on a 4,000 mAh device at 50% screen brightness. |
 | **Reliability** | 99.5% uptime during recording sessions. No more than 30 seconds of footage lost on unexpected termination. |
-| **Storage Efficiency** | At 1080p/30fps with HEVC encoding, no more than ~250 MB per hour. |
+| **Storage Efficiency** | At the `Compact` preset (`720p / 24 fps`) with HEVC encoding, no more than ~250 MB per hour. |
 | **Security** | Location data encrypted at rest using AES-256. Session metadata database encrypted. |
 | **Compatibility** | iOS 18+ and Android 10 (API 29)+. Graceful fallback to H.264 on devices without HEVC hardware. |
-| **Thermal Resilience** | Monitor thermal state and throttle at Serious (iOS) / SEVERE (Android). Finalise and save at Critical / EMERGENCY. See Section 7.6. |
+| **Thermal Resilience** | Monitor thermal state and throttle at Serious (iOS) / SEVERE (Android). On iOS, Critical shows a prominent warning while continuing at reduced quality. Android finalises and saves only at EMERGENCY / SHUTDOWN. See Section 7.6. |
 | **Editing Performance** | Trim within 5 seconds (no re-encode). Merge within 10 seconds per minute of footage. Progress for operations >3 seconds. |
 | **Concurrency Safety** | All shared mutable state protected by actor isolation, `@MainActor`, or `Mutex`. Project compiles with `SWIFT_STRICT_CONCURRENCY = complete`. No data races between capture pipeline, GPS service, and UI. |
 
@@ -325,7 +325,7 @@ iOS: UIActivityViewController. Android: Intent.ACTION_SEND. Export via UIDocumen
 | **Risk** | **Likelihood** | **Impact** | **Mitigation** |
 | --- | --- | --- | --- |
 | OS kills background recording | Medium | High | Foreground service (Android), background modes (iOS); segmented video. |
-| Device overheating | Medium | Medium | Thermal throttling (Section 7.6). Finalise segments at critical levels. |
+| Device overheating | Medium | Medium | Thermal throttling (Section 7.6). On iOS, warn at Critical and continue at reduced quality; finalise and save only at Android emergency/shutdown thresholds. |
 | GPS signal loss | High | Low | Record last known position as estimated. Resume on recovery. |
 | Storage fills mid-session | Low | High | Warn at 500 MB. Auto-pause at 100 MB. |
 | HEVC encoder unavailable | Medium | Low | Detect at startup. Fall back to H.264. |
@@ -372,3 +372,4 @@ iOS: UIActivityViewController. Android: Intent.ACTION_SEND. Export via UIDocumen
 | 1.5 | Mar 20, 2026 | Added double-tap camera toggle. |
 | 1.6 | Mar 21, 2026 | iOS 18+. MVVM-C confirmed. |
 | 1.7 | Mar 27, 2026 | Architecture review applied. `@MainActor` ViewModels, protocol DI, `NavigationStack` coordinators. Two-layer video pipeline (`CaptureEngine`/`CameraService`). `@MainActor` LocationService/SpeedService with `nonisolated` delegates. `Mutex` for cross-thread flags. `ThermalMonitor` AsyncSequence. Concurrency safety NFR and data-race success metric. `SWIFT_STRICT_CONCURRENCY = complete`. |
+| 1.8 | Apr 9, 2026 | Synced the PRD with the implemented recording presets and current iOS thermal policy: `Compact` is the default preset (`720p / 24 fps`), `Standard` remains `720p / 30 fps`, `High` remains `1080p / 30 fps`, and iOS Critical thermal state now documents warning-plus-reduced-quality behavior instead of forced finalisation. |
