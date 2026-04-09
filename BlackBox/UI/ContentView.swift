@@ -8,10 +8,12 @@
 import SwiftUI
 
 struct ContentView: View {
+    @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
+
     var body: some View {
         if let container = try? DependencyContainer() {
             MainTabView(container: container)
-                .preferredColorScheme(.dark)
+                .preferredColorScheme(preferredColorScheme)
         } else {
             ContentUnavailableView(
                 "Unable to Start",
@@ -20,9 +22,12 @@ struct ContentView: View {
             )
         }
     }
+
+    private var preferredColorScheme: ColorScheme {
+        AppTheme.preferredColorScheme(for: appearance)
+    }
 }
 
 #Preview {
     ContentView()
 }
-

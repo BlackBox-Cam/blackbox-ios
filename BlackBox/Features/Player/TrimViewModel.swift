@@ -93,7 +93,11 @@ final class TrimViewModel {
                     return
                 }
 
-                let urls = chunks.map { URL(fileURLWithPath: $0.filePath) }
+                let urls = MediaPathResolver.resolveChunkURLs(for: chunks)
+                guard !urls.isEmpty else {
+                    errorMessage = "This session’s recording files are no longer available for trimming."
+                    return
+                }
                 let composition = try await VideoCompositionBuilder.build(from: urls)
                 let duration = try await composition.load(.duration)
 

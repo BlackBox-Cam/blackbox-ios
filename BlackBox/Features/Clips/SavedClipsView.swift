@@ -5,15 +5,18 @@ struct SavedClipsView: View {
     @State private var clipPendingDeletion: EditedClip?
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let onOpenClip: (EditedClip) -> Void
+    let onShareClip: (ShareConfirmationItem) -> Void
 
     init(
         viewModel: SavedClipsViewModel,
         clipsLibraryRefreshController: ClipsLibraryRefreshController,
-        onOpenClip: @escaping (EditedClip) -> Void = { _ in }
+        onOpenClip: @escaping (EditedClip) -> Void = { _ in },
+        onShareClip: @escaping (ShareConfirmationItem) -> Void = { _ in }
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.onOpenClip = onOpenClip
+        self.onShareClip = onShareClip
     }
 
     var body: some View {
@@ -61,6 +64,15 @@ struct SavedClipsView: View {
                                     clipPendingDeletion = clip
                                 }
                                 .tint(.red)
+                                
+                                Button("Share", systemImage: "square.and.arrow.up") {
+                                    onShareClip(viewModel.shareConfirmationItem(for: clip))
+                                }
+                            }
+                        }
+                        .contextMenu {
+                            Button("Share", systemImage: "square.and.arrow.up") {
+                                onShareClip(viewModel.shareConfirmationItem(for: clip))
                             }
                         }
                     }
@@ -75,10 +87,12 @@ struct SavedClipsView: View {
                     Button("Cancel") {
                         viewModel.cancelMergeSelection()
                     }
+                    .minimumTouchTarget()
                 } else {
                     Button("Merge", systemImage: "square.stack.3d.down.right") {
                         viewModel.beginMergeSelection()
                     }
+                    .minimumTouchTarget()
                 }
             }
         }
@@ -125,17 +139,19 @@ struct SavedClipsView: View {
 
 #Preview {
     let clipsLibraryRefreshController = ClipsLibraryRefreshController()
+    let database = try! DatabaseManager()
 
     NavigationStack {
         SavedClipsView(
             viewModel: SavedClipsViewModel(
-                database: try! DatabaseManager(),
+                database: database,
                 videoEditorService: VideoEditorService(),
-                storageService: StorageService(),
+                storageService: StorageService(database: database),
                 clipsLibraryRefreshController: clipsLibraryRefreshController
             ),
             clipsLibraryRefreshController: clipsLibraryRefreshController,
-            onOpenClip: { _ in }
+            onOpenClip: { _ in },
+            onShareClip: { _ in }
         )
     }
 }
@@ -146,6 +162,7 @@ private extension SavedClipsView {
             Button(viewModel.mergeButtonTitle) {
                 viewModel.mergeSelectedClips()
             }
+            .minimumTouchTarget(height: TouchTarget.minimum)
             .buttonStyle(.borderedProminent)
             .disabled(!viewModel.canMerge)
             .frame(maxWidth: .infinity)

@@ -2,19 +2,45 @@ import SwiftUI
 
 struct HomeTabView: View {
     @State private var coordinator = RecordingCoordinator()
+    @State private var shareErrorMessage: String?
     let container: DependencyContainer
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
-            HomeView(onStartRecording: { coordinator.startSession() })
+            HomeView(
+                viewModel: container.makeHomeViewModel(),
+                settings: container.appSettings,
+                sessionLibraryRefreshController: container.sessionLibraryRefreshController,
+                onStartRecording: { coordinator.startSession() },
+                onOpenLastSession: { sessionId in
+                    coordinator.showSessionDetail(sessionId: sessionId)
+                }
+            )
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
                     case .activeSession:
                         ActiveSessionView(
                             viewModel: container.makeActiveSessionViewModel(),
                             onStopSession: { sessionId in
-                            coordinator.showSummary(sessionId: sessionId)
-                        }
+                                container.sessionLibraryRefreshController.invalidate()
+                                coordinator.showSummary(sessionId: sessionId)
+                            }
+                        )
+                    case .sessionDetail(let sessionId):
+                        SessionDetailView(
+                            viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),
+                            onPlay: { id in
+                                coordinator.showPlayer(sessionId: id)
+                            },
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            },
+                            onMerge: { id in
+                                coordinator.showMerge(sessionId: id)
+                            },
+                            onDelete: {
+                                coordinator.popToRoot()
+                            }
                         )
                     case .sessionSummary(let sessionId):
                         SessionSummaryView(
@@ -22,8 +48,11 @@ struct HomeTabView: View {
                             onPlay: {
                                 coordinator.showPlayer(sessionId: sessionId)
                             },
-                            onShare: {},
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            },
                             onDismiss: {
+                                container.sessionLibraryRefreshController.invalidate()
                                 coordinator.popToRoot()
                             }
                         )
@@ -36,7 +65,9 @@ struct HomeTabView: View {
                             onMerge: {
                                 coordinator.showMerge(sessionId: sessionId)
                             },
-                            onShare: {}
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            }
                         )
                     }
                 }
@@ -51,9 +82,58 @@ struct HomeTabView: View {
                 SessionMergeEntryView(
                     viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
                 )
-            case .shareConfirmation(let fileURL, let fileSize):
-                Text("Share \(fileURL.lastPathComponent) (\(fileSize) bytes) — placeholder")
+            case .shareConfirmation(let item):
+                ShareConfirmationView(
+                    item: item,
+                    onShare: {
+                        coordinator.dismissSheet()
+                        Task {
+                            do {
+                                try await container.shareService.share(
+                                    item: item,
+                                    database: container.database,
+                                    videoEditorService: container.videoEditorService
+                                )
+                            } catch {
+                                shareErrorMessage = error.localizedDescription
+                            }
+                        }
+                    },
+                    onExport: {
+                        coordinator.dismissSheet()
+                        Task {
+                            try? await container.shareService.exportToFiles(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        }
+                    },
+                    onCancel: {
+                        coordinator.dismissSheet()
+                    }
+                )
             }
         }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension HomeTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }

@@ -38,13 +38,6 @@ struct TrimView: View {
             .padding()
             .navigationTitle("Trim Clip")
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") {
-                        dismiss()
-                    }
-                }
-            }
             .overlay {
                 if viewModel.isExporting {
                     exportingOverlay
@@ -242,11 +235,13 @@ private struct TrimActionBar: View {
     var body: some View {
         HStack {
             Button("Cancel", action: onCancel)
+                .minimumTouchTarget()
                 .buttonStyle(.bordered)
 
             Spacer()
 
             Button("Save Clip", systemImage: "checkmark", action: onConfirm)
+                .minimumTouchTarget()
                 .buttonStyle(.borderedProminent)
         }
     }

@@ -9,17 +9,17 @@ final class CameraService: CameraServiceProtocol {
 
         static func loadDefaultCameraPosition() -> AVCaptureDevice.Position {
             switch UserDefaults.standard.string(forKey: defaultCameraPositionKey) {
-            case "front": .front
-            case "back": .back
+            case CameraSelection.front.rawValue : .front
+            case CameraSelection.back.rawValue : .back
             default: .back
             }
         }
 
         static func saveDefaultCameraPosition(_ position: AVCaptureDevice.Position) {
             let rawValue: String = switch position {
-            case .front: "front"
-            case .back: "back"
-            default: "back"
+            case .front: CameraSelection.front.rawValue
+            case .back: CameraSelection.back.rawValue
+            default: CameraSelection.back.rawValue
             }
             UserDefaults.standard.set(rawValue, forKey: defaultCameraPositionKey)
         }
@@ -27,9 +27,12 @@ final class CameraService: CameraServiceProtocol {
 
     private(set) var isRunning: Bool = false
     private(set) var currentPosition: AVCaptureDevice.Position
+    private(set) var recordingPreset: RecordingQualityPreset
+    private(set) var availableZoomFactors: [CGFloat] = CameraZoomState.fallback.availableFactors
+    private(set) var currentZoomFactor: CGFloat = CameraZoomState.fallback.currentFactor
+    private(set) var zoomDisplayMultiplier: CGFloat = CameraZoomState.fallback.displayMultiplier
 
     let engine: CaptureEngine
-    let recordingPreset: RecordingQualityPreset
 
     init(
         engine: CaptureEngine = CaptureEngine(),
@@ -43,6 +46,7 @@ final class CameraService: CameraServiceProtocol {
             : Defaults.loadDefaultCameraPosition()
         Defaults.saveDefaultCameraPosition(currentPosition)
         engine.configure(defaultPosition: currentPosition, preset: recordingPreset)
+        refreshZoomState()
     }
 
     func start() {
@@ -66,7 +70,57 @@ final class CameraService: CameraServiceProtocol {
             Task { @MainActor in
                 self?.currentPosition = newPosition
                 Defaults.saveDefaultCameraPosition(newPosition)
+                self?.refreshZoomState()
             }
         }
+    }
+
+    func setZoomFactor(_ factor: CGFloat) {
+        engine.setZoomFactor(factor) { [weak self] zoomState in
+            Task { @MainActor in
+                self?.applyZoomState(zoomState)
+            }
+        }
+    }
+
+    func applySettings(
+        defaultPosition: AVCaptureDevice.Position,
+        recordingPreset: RecordingQualityPreset
+    ) {
+        self.recordingPreset = recordingPreset
+
+        guard !isRunning else {
+            Defaults.saveDefaultCameraPosition(defaultPosition)
+            return
+        }
+
+        engine.updateRecordingPreset(recordingPreset)
+
+        if currentPosition != defaultPosition {
+            engine.toggleCamera { [weak self] newPosition in
+                Task { @MainActor in
+                    self?.currentPosition = newPosition
+                    Defaults.saveDefaultCameraPosition(newPosition)
+                    self?.refreshZoomState()
+                }
+            }
+        } else {
+            Defaults.saveDefaultCameraPosition(defaultPosition)
+            refreshZoomState()
+        }
+    }
+
+    private func refreshZoomState() {
+        engine.readZoomState { [weak self] zoomState in
+            Task { @MainActor in
+                self?.applyZoomState(zoomState)
+            }
+        }
+    }
+
+    private func applyZoomState(_ zoomState: CameraZoomState) {
+        availableZoomFactors = zoomState.availableFactors
+        currentZoomFactor = zoomState.currentFactor
+        zoomDisplayMultiplier = zoomState.displayMultiplier
     }
 }

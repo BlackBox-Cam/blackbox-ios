@@ -31,6 +31,18 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
     nonisolated private let isRotatingChunk = Mutex<Bool>(false)
 
+    nonisolated private static let preferredBackCameraTypes: [AVCaptureDevice.DeviceType] = [
+        .builtInTripleCamera,
+        .builtInDualWideCamera,
+        .builtInDualCamera,
+        .builtInWideAngleCamera
+    ]
+
+    nonisolated private static let preferredFrontCameraTypes: [AVCaptureDevice.DeviceType] = [
+        .builtInTrueDepthCamera,
+        .builtInWideAngleCamera
+    ]
+
     nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
         currentEngine.withLock { $0 = engine }
     }
@@ -38,6 +50,47 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated func setHUDSpeedText(_ speedText: String) {
         hudSpeedText.withLock { current in
             current = speedText
+        }
+    }
+
+    nonisolated func readZoomState(
+        completion: @escaping @Sendable (CameraZoomState) -> Void
+    ) {
+        sessionQueue.async { [self] in
+            guard let device = videoInput?.device else {
+                completion(CameraZoomState(availableFactors: [1], currentFactor: 1, displayMultiplier: 1))
+                return
+            }
+
+            completion(Self.zoomState(for: device))
+        }
+    }
+
+    nonisolated func setZoomFactor(
+        _ factor: CGFloat,
+        completion: @escaping @Sendable (CameraZoomState) -> Void
+    ) {
+        sessionQueue.async { [self] in
+            guard let device = videoInput?.device else {
+                completion(CameraZoomState(availableFactors: [1], currentFactor: 1, displayMultiplier: 1))
+                return
+            }
+
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+
+                let clampedFactor = min(
+                    max(factor, device.minAvailableVideoZoomFactor),
+                    device.maxAvailableVideoZoomFactor
+                )
+                device.videoZoomFactor = clampedFactor
+            } catch {
+                completion(Self.zoomState(for: device))
+                return
+            }
+
+            completion(Self.zoomState(for: device))
         }
     }
 
@@ -206,7 +259,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             currentPosition = defaultPosition
 
             // Video input
-            guard let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: defaultPosition),
+            guard let camera = Self.preferredVideoDevice(for: defaultPosition),
                   let input = try? AVCaptureDeviceInput(device: camera),
                   captureSession.canAddInput(input)
             else {
@@ -295,7 +348,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         sessionQueue.async { [self] in
             let newPosition: AVCaptureDevice.Position = (currentPosition == .back) ? .front : .back
 
-            guard let newCamera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: newPosition),
+            guard let newCamera = Self.preferredVideoDevice(for: newPosition),
                   let newInput = try? AVCaptureDeviceInput(device: newCamera)
             else {
                 return
@@ -333,6 +386,37 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
+    nonisolated func updateRecordingPreset(_ preset: RecordingQualityPreset) {
+        sessionQueue.async { [self] in
+            captureSession.beginConfiguration()
+
+            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+                captureSession.sessionPreset = preset.captureSessionPreset
+            } else if captureSession.canSetSessionPreset(.high) {
+                captureSession.sessionPreset = .high
+            }
+
+            if let camera = videoInput?.device {
+                do {
+                    try camera.lockForConfiguration()
+                    defer { camera.unlockForConfiguration() }
+
+                    let desiredFPS = Double(preset.frameRate)
+                    let ranges = camera.activeFormat.videoSupportedFrameRateRanges
+                    if ranges.contains(where: { $0.minFrameRate <= desiredFPS && desiredFPS <= $0.maxFrameRate }) {
+                        let duration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
+                        camera.activeVideoMinFrameDuration = duration
+                        camera.activeVideoMaxFrameDuration = duration
+                    }
+                } catch {
+                    // Keep current device defaults if reconfiguration fails.
+                }
+            }
+
+            captureSession.commitConfiguration()
+        }
+    }
+
     nonisolated func setVideoRotationAngle(_ angle: CGFloat) {
         sessionQueue.async { [self] in
             desiredVideoRotationAngle = angle
@@ -340,6 +424,77 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             guard connection.isVideoRotationAngleSupported(angle) else { return }
             connection.videoRotationAngle = angle
         }
+    }
+
+    nonisolated private static func preferredVideoDevice(
+        for position: AVCaptureDevice.Position
+    ) -> AVCaptureDevice? {
+        let preferredTypes =
+            switch position {
+            case .front:
+                preferredFrontCameraTypes
+            case .back:
+                preferredBackCameraTypes
+            default:
+                preferredBackCameraTypes
+            }
+
+        for deviceType in preferredTypes {
+            if let device = AVCaptureDevice.default(
+                deviceType,
+                for: .video,
+                position: position
+            ) {
+                return device
+            }
+        }
+
+        return AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: position)
+    }
+
+    nonisolated private static func zoomState(for device: AVCaptureDevice) -> CameraZoomState {
+        let minimumFactor = device.minAvailableVideoZoomFactor
+        let maximumFactor = max(device.maxAvailableVideoZoomFactor, minimumFactor)
+        let displayMultiplier = device.displayVideoZoomFactorMultiplier > 0
+            ? device.displayVideoZoomFactorMultiplier
+            : 1
+
+        var factors = [minimumFactor]
+        factors.append(
+            contentsOf: device.virtualDeviceSwitchOverVideoZoomFactors.map {
+                CGFloat(truncating: $0)
+            }
+        )
+
+        let recommendedUpperBound =
+            device.activeFormat.systemRecommendedVideoZoomRange?.upperBound
+            ?? min(device.activeFormat.videoZoomFactorUpscaleThreshold, maximumFactor)
+
+        if recommendedUpperBound > minimumFactor {
+            factors.append(min(recommendedUpperBound, maximumFactor))
+        }
+
+        let normalizedFactors = factors
+            .map { min(max($0, minimumFactor), maximumFactor) }
+            .sorted()
+            .reduce(into: [CGFloat]()) { partialResult, factor in
+                guard
+                    let last = partialResult.last
+                else {
+                    partialResult.append(factor)
+                    return
+                }
+
+                if abs(last - factor) > 0.05 {
+                    partialResult.append(factor)
+                }
+            }
+
+        return CameraZoomState(
+            availableFactors: normalizedFactors.isEmpty ? [minimumFactor] : normalizedFactors,
+            currentFactor: min(max(device.videoZoomFactor, minimumFactor), maximumFactor),
+            displayMultiplier: displayMultiplier
+        )
     }
 }
 

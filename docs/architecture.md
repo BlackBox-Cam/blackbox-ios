@@ -65,10 +65,12 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 | Active Session | `ActiveSessionView` | `ActiveSessionViewModel` | `Features/Recording/` |
 | Session Summary | `SessionSummaryView` | `SessionSummaryViewModel` | `Features/SessionSummary/` |
 | Session History | `SessionHistoryView` | `SessionHistoryViewModel` | `Features/History/` |
+| Session Detail | `SessionDetailView` | `SessionDetailViewModel` | `Features/History/` |
 | Video Player | `VideoPlayerView` | `VideoPlayerViewModel` | `Features/Player/` |
 | Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
+| Merge Entry | `SessionMergeEntryView` | `SessionMergeEntryViewModel` | `Features/Player/` |
 | Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
-| Settings | `SettingsView` | — (`@AppStorage` directly) | `Features/Settings/` |
+| Settings | `SettingsView` | — (`@AppStorage` directly, mirrored into `AppSettings`) | `Features/Settings/` |
 
 ### 2.2 ViewModels
 
@@ -179,13 +181,23 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 
 | Service | Isolation | Protocol | Responsibility |
 |---------|-----------|----------|---------------|
-| `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`. |
+| `CameraService` | `@MainActor @Observable` | `CameraServiceProtocol` | UI-facing wrapper for `CaptureEngine`. Publishes `isRunning`, `currentPosition`, and the current device-backed zoom state. |
 | `LocationService` | `@MainActor @Observable` | `LocationServiceProtocol` | Wraps `CLLocationManager`. Publishes `currentLocation`, `authorizationStatus`. |
 | `SpeedService` | `@MainActor @Observable` | `SpeedServiceProtocol` | Converts raw GPS speed to km/h or mph. Publishes `currentSpeedFormatted`, `topSpeedKmh`. |
 | `ThermalMonitor` | `@MainActor @Observable` | `ThermalMonitorProtocol` | Observes `ProcessInfo.thermalStateDidChangeNotification`. Publishes `thermalState`, `shouldThrottle`. |
 | `DatabaseManager` | `Sendable` | `DatabaseManagerProtocol` | All methods `async`. Blocking GRDB I/O via `Task.detached`. |
 | `StorageService` | `@MainActor` | `StorageServiceProtocol` | File system layout, storage calculation, auto-cleanup. File I/O runs off main actor. |
-| `ShareService` | `@MainActor` | — | Presents `UIActivityViewController` and `UIDocumentPickerViewController`. |
+| `ShareService` | `@MainActor` | — | Resolves share/export URLs, presents `UIActivityViewController` and `UIDocumentPickerViewController` from the active topmost UIKit controller, and cleans temporary merged export files after use. |
+| `AppSettings` | `@MainActor @Observable` | — | Mirrors `UserDefaults` into reactive app-wide settings state so services and screens update without relaunch. |
+
+#### Shared Support Objects
+
+| Object | Isolation | Responsibility |
+|--------|-----------|---------------|
+| `SessionLibraryRefreshController` | `@MainActor @Observable` | Lightweight revision token used to refresh Home and History when sessions are completed or deleted elsewhere in the app. |
+| `MediaPathResolver` | `Sendable` | Resolves stale persisted `VideoChunk` and `EditedClip` paths against the current `Documents/BlackBox/...` storage layout plus the legacy `Documents/Recordings/` fallback. |
+| `StorageWarningState` | `Sendable` enum | Shared `< 500 MB` warning and `< 100 MB` critical thresholds for Home and active recording. |
+| `TouchTarget` | Static UI helper | Centralises the app-wide `48×48 pt` minimum hit area and `56×56 pt` recording-control minimum. |
 
 ### 2.5 Engine Layer
 
@@ -230,6 +242,8 @@ final class DependencyContainer {
     let thermalMonitor: ThermalMonitor
     let storageService: StorageService
     let shareService: ShareService
+    let appSettings: AppSettings
+    let sessionLibraryRefreshController: SessionLibraryRefreshController
 
     init() throws {
         self.database = try DatabaseManager()
@@ -237,8 +251,10 @@ final class DependencyContainer {
         self.locationService = LocationService()
         self.speedService = SpeedService()
         self.thermalMonitor = ThermalMonitor()
+        self.appSettings = AppSettings()
         self.storageService = StorageService(database: database)
         self.shareService = ShareService()
+        self.sessionLibraryRefreshController = SessionLibraryRefreshController()
     }
 
     // Factory methods produce ViewModels with injected protocols
@@ -257,6 +273,10 @@ final class DependencyContainer {
 
     func makeSessionHistoryViewModel() -> SessionHistoryViewModel {
         SessionHistoryViewModel(database: database)
+    }
+
+    func makeSessionDetailViewModel(sessionId: String) -> SessionDetailViewModel {
+        SessionDetailViewModel(sessionId: sessionId, database: database)
     }
 
     func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
@@ -282,6 +302,7 @@ final class DependencyContainer {
 - `@MainActor` because it is created and accessed from the UI layer.
 - Factory methods inject protocols, not concrete types, for testability.
 - Created once in `BlackBoxApp` via `.task` with error handling (never `try!`).
+- The container also owns cross-flow reactive helpers such as `AppSettings`, `SessionLibraryRefreshController`, and the shared `ShareService`.
 
 ---
 
@@ -435,14 +456,16 @@ ActiveSessionViewModel observes thermalMonitor
     │
     ├── shouldThrottle == true
     │       └── CaptureEngine.applyThermalThrottle(enable: true)
-    │               └── [on sessionQueue] switch to 720p/24fps
+    │               └── [on sessionQueue] switch to a thermal-safe fallback
+    │                   (typically 720p/24fps)
     │
     ├── shouldWarn == true
     │       └── Show SwiftUI alert recommending session end
     │
     └── shouldThrottle == false (recovery)
             └── CaptureEngine.applyThermalThrottle(enable: false)
-                    └── [on sessionQueue] restore 1080p/30fps
+                    └── [on sessionQueue] restore the pre-throttle
+                        user-selected preset
 ```
 
 ### 5.4 Playback and Editing Data Flow
@@ -680,9 +703,9 @@ Each segment is finalised with its moov atom written, making it immediately play
 
 ### 9.3 Codec Selection
 
-- **Primary:** HEVC (H.265) — better compression, ~250 MB/hour at 1080p/30fps
+- **Primary codec:** HEVC (H.265) — used across all recording presets for better compression, with the `Compact` preset (`720p/24fps`) targeting roughly ~250 MB/hour
 - **Fallback:** H.264 — detected at startup if HEVC hardware encoder is unavailable
-- **Thermal throttle:** 720p/24fps when thermal state reaches `.serious`
+- **Thermal throttle:** switch to a thermal-safe fallback (typically 720p/24fps) when thermal state reaches `.serious`, then restore the user-selected preset after recovery
 
 ### 9.4 HUD Overlay
 

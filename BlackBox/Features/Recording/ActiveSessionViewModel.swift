@@ -1,8 +1,8 @@
 import AVFoundation
 import CoreLocation
 import Foundation
-import Observation
 import OSLog
+import Observation
 import Synchronization
 import UIKit
 
@@ -21,6 +21,7 @@ final class ActiveSessionViewModel {
     private(set) var currentSpeed: String = "0"
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
+    private(set) var storageWarningState: StorageWarningState = .ok
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
@@ -29,6 +30,8 @@ final class ActiveSessionViewModel {
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
     private let activeVideoCodec: VideoCodec
+    private let recordsAudio: Bool
+    private let appSettings: AppSettings
 
     @ObservationIgnored private let taskBag = TaskBag()
     @ObservationIgnored private var currentSession: Session?
@@ -44,12 +47,18 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var userMuted: Bool = false
     @ObservationIgnored private var lastKnownValidLocation: CLLocation?
     @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
-    @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver: NSObjectProtocol?
-    @ObservationIgnored nonisolated(unsafe) private var willEnterForegroundObserver: NSObjectProtocol?
-    @ObservationIgnored nonisolated(unsafe) private var willResignActiveObserver: NSObjectProtocol?
-    @ObservationIgnored nonisolated(unsafe) private var captureInterruptedObserver: NSObjectProtocol?
-    @ObservationIgnored nonisolated(unsafe) private var captureInterruptionEndedObserver: NSObjectProtocol?
-    @ObservationIgnored nonisolated(unsafe) private var captureRuntimeErrorObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver:
+        NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private
+        var willEnterForegroundObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private
+        var willResignActiveObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private
+        var captureInterruptedObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private
+        var captureInterruptionEndedObserver: NSObjectProtocol?
+    @ObservationIgnored nonisolated(unsafe) private
+        var captureRuntimeErrorObserver: NSObjectProtocol?
     private let logger = Logger(subsystem: "blackbox", category: "recording")
 
     init(
@@ -59,7 +68,9 @@ final class ActiveSessionViewModel {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
-        activeVideoCodec: VideoCodec = .hevc
+        activeVideoCodec: VideoCodec = .hevc,
+        recordsAudio: Bool = true,
+        appSettings: AppSettings
     ) {
         self.cameraService = cameraService
         self.locationService = locationService
@@ -68,6 +79,10 @@ final class ActiveSessionViewModel {
         self.storageService = storageService
         self.database = database
         self.activeVideoCodec = activeVideoCodec
+        self.recordsAudio = recordsAudio
+        self.appSettings = appSettings
+        self.userMuted = !recordsAudio
+        self.isMuted = !recordsAudio
 
         self.audioSessionService.onInterruption = { [weak self] event in
             self?.handleAudioInterruption(event)
@@ -81,6 +96,18 @@ final class ActiveSessionViewModel {
         cameraService.engine.captureSession
     }
 
+    var cameraPosition: AVCaptureDevice.Position {
+        cameraService.currentPosition
+    }
+
+    var availableZoomFactors: [CGFloat] {
+        cameraService.availableZoomFactors
+    }
+
+    var currentZoomFactor: CGFloat {
+        cameraService.currentZoomFactor
+    }
+
     var formattedElapsedTime: String {
         // Avoid String(format:) per project rules.
         let hours = elapsedSeconds / 3600
@@ -89,12 +116,50 @@ final class ActiveSessionViewModel {
         return "\(twoDigits(hours)):\(twoDigits(minutes)):\(twoDigits(seconds))"
     }
 
+    var speedUnitLabel: String {
+        appSettings.speedUnitLabel
+    }
+
+    func setZoomFactor(_ factor: CGFloat) {
+        cameraService.setZoomFactor(factor)
+    }
+
+    func formattedZoomFactor(_ factor: CGFloat) -> String {
+        let displayFactor = Double(factor * cameraService.zoomDisplayMultiplier)
+        let truncatedDisplayFactor = (displayFactor * 100).rounded(.down) / 100
+        let formattedFactor =
+            if abs(truncatedDisplayFactor.rounded() - truncatedDisplayFactor) < 0.0001 {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(0)
+                    )
+                )
+            } else if abs((truncatedDisplayFactor * 10).rounded() - (truncatedDisplayFactor * 10)) < 0.0001 {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(1)
+                    )
+                )
+            } else {
+                truncatedDisplayFactor.formatted(
+                    FloatingPointFormatStyle<Double>.number.precision(
+                        .fractionLength(2)
+                    )
+                )
+            }
+
+        return "\(formattedFactor)×"
+    }
+
     func onAppear() async {
         locationService.requestPermission()
         locationService.startUpdating()
-        audioSessionService.activateForRecording()
+        if recordsAudio {
+            audioSessionService.activateForRecording()
+        }
         await startRecording()
         cameraService.start()
+        await refreshStorageWarningState()
     }
 
     deinit {
@@ -105,19 +170,27 @@ final class ActiveSessionViewModel {
             NotificationCenter.default.removeObserver(didBecomeActiveObserver)
         }
         if let willEnterForegroundObserver {
-            NotificationCenter.default.removeObserver(willEnterForegroundObserver)
+            NotificationCenter.default.removeObserver(
+                willEnterForegroundObserver
+            )
         }
         if let willResignActiveObserver {
             NotificationCenter.default.removeObserver(willResignActiveObserver)
         }
         if let captureInterruptedObserver {
-            NotificationCenter.default.removeObserver(captureInterruptedObserver)
+            NotificationCenter.default.removeObserver(
+                captureInterruptedObserver
+            )
         }
         if let captureInterruptionEndedObserver {
-            NotificationCenter.default.removeObserver(captureInterruptionEndedObserver)
+            NotificationCenter.default.removeObserver(
+                captureInterruptionEndedObserver
+            )
         }
         if let captureRuntimeErrorObserver {
-            NotificationCenter.default.removeObserver(captureRuntimeErrorObserver)
+            NotificationCenter.default.removeObserver(
+                captureRuntimeErrorObserver
+            )
         }
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
@@ -127,7 +200,12 @@ final class ActiveSessionViewModel {
     }
 
     func toggleCamera() {
+        let nextPosition: AVCaptureDevice.Position =
+            cameraService.currentPosition == .front ? .back : .front
         cameraService.toggleCamera()
+        cameraService.engine.setVideoRotationAngle(
+            currentCaptureVideoRotationAngle(for: nextPosition)
+        )
     }
 
     func toggleMute() {
@@ -141,7 +219,9 @@ final class ActiveSessionViewModel {
         recordingEngine?.setMuted(userMuted)
     }
 
-    private func handleAudioInterruption(_ event: AudioSessionService.InterruptionEvent) {
+    private func handleAudioInterruption(
+        _ event: AudioSessionService.InterruptionEvent
+    ) {
         switch event {
         case .began(let reason):
             if reason == .builtInMicMuted {
@@ -164,7 +244,9 @@ final class ActiveSessionViewModel {
             setIdleTimerDisabled(false, reason: "pause recording")
             taskBag.cancelTimerTask()
             Task { @MainActor [weak self] in
-                guard let self, var session = self.currentSession else { return }
+                guard let self, var session = self.currentSession else {
+                    return
+                }
                 session.status = "paused"
                 self.currentSession = session
                 try? await self.database.saveSession(session)
@@ -174,7 +256,9 @@ final class ActiveSessionViewModel {
             setIdleTimerDisabled(true, reason: "resume recording")
             startTimerIfNeeded()
             Task { @MainActor [weak self] in
-                guard let self, var session = self.currentSession else { return }
+                guard let self, var session = self.currentSession else {
+                    return
+                }
                 session.status = "active"
                 self.currentSession = session
                 try? await self.database.saveSession(session)
@@ -209,7 +293,9 @@ final class ActiveSessionViewModel {
         cameraService.stop()
         locationService.stopUpdating()
 
-        audioSessionService.deactivate()
+        if recordsAudio {
+            audioSessionService.deactivate()
+        }
 
         setIdleTimerDisabled(false, reason: reason)
 
@@ -225,24 +311,39 @@ final class ActiveSessionViewModel {
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
             await persistFinalizedChunkIfNeeded(url: outputURL)
-            logRecordingOutput(url: outputURL, durationSeconds: max(elapsedSeconds, 1))
-            await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
+            logRecordingOutput(
+                url: outputURL,
+                durationSeconds: max(elapsedSeconds, 1)
+            )
+            await validateFinalizedChunksIfNeeded(
+                elapsedSeconds: elapsedSeconds
+            )
         }
 
         let session = currentSession
         if var session {
             session.endTime = .now
             session.status = "completed"
-            session.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
-            session.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
-            session.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { partial, url in
-                let size = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map { Int64($0) } ?? 0
+            session.averageSpeedKmh = await calculateAverageSpeed(
+                sessionId: session.id
+            )
+            session.totalDistanceMetres = await calculateTotalDistance(
+                sessionId: session.id
+            )
+            session.totalFileSizeBytes = finalizedChunkURLs.reduce(
+                into: Int64(0)
+            ) { partial, url in
+                let size =
+                    (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+                    .map { Int64($0) } ?? 0
                 partial += size
             }
             do {
                 try await database.saveSession(session)
             } catch {
-                logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
+                logger.error(
+                    "Failed to finalize Session: \(String(describing: error), privacy: .public)"
+                )
             }
             self.sessionState = .completed(session)
         }
@@ -273,23 +374,36 @@ final class ActiveSessionViewModel {
         do {
             try await database.saveSession(session)
         } catch {
-            logger.error("Failed to create Session: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to create Session: \(String(describing: error), privacy: .public)"
+            )
         }
         currentSession = session
 
         do {
-            sessionDirectories = try await storageService.createSessionDirectories(sessionId: session.id)
+            sessionDirectories =
+                try await storageService.createSessionDirectories(
+                    sessionId: session.id
+                )
         } catch {
-            logger.error("Failed to create session directories: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to create session directories: \(String(describing: error), privacy: .public)"
+            )
         }
 
         chunkIndex = 0
         chunkStartTimes[chunkIndex] = .now
         recordingBaseTimestamp = Date.now
-            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+            .formatted(
+                .iso8601.year().month().day().time(
+                    includingFractionalSeconds: false
+                )
+            )
             .replacing(":", with: "-")
 
-        cameraService.engine.setVideoRotationAngle(currentCaptureVideoRotationAngle())
+        cameraService.engine.setVideoRotationAngle(
+            currentCaptureVideoRotationAngle()
+        )
         let dimensions = await captureVideoDimensions()
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
@@ -314,17 +428,20 @@ final class ActiveSessionViewModel {
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         startTimerIfNeeded()
-        startChunkRotationIfNeeded(width: dimensions.width, height: dimensions.height)
+        startChunkRotationIfNeeded(
+            width: dimensions.width,
+            height: dimensions.height
+        )
         startLocationLoggingIfNeeded()
         startSpeedMonitoringIfNeeded()
-//
-//#if DEBUG
-//        taskBag.setAutoStopTask(Task { [weak self] in
-//            try? await Task.sleep(for: .seconds(60))
-//            guard let self, !Task.isCancelled else { return }
-//            _ = await self.stopSession()
-//        })
-//#endif
+        //
+        //#if DEBUG
+        //        taskBag.setAutoStopTask(Task { [weak self] in
+        //            try? await Task.sleep(for: .seconds(60))
+        //            guard let self, !Task.isCancelled else { return }
+        //            _ = await self.stopSession()
+        //        })
+        //#endif
     }
 
     private func registerForLifecycleNotifications() {
@@ -334,7 +451,9 @@ final class ActiveSessionViewModel {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.syncIdleTimerForSessionState(reason: "app did become active")
+                self?.syncIdleTimerForSessionState(
+                    reason: "app did become active"
+                )
             }
         }
 
@@ -344,7 +463,9 @@ final class ActiveSessionViewModel {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
-                self?.syncIdleTimerForSessionState(reason: "app will enter foreground")
+                self?.syncIdleTimerForSessionState(
+                    reason: "app will enter foreground"
+                )
             }
         }
 
@@ -355,8 +476,12 @@ final class ActiveSessionViewModel {
         ) { [weak self] _ in
             Task { @MainActor in
                 guard let self else { return }
-                self.logger.warning("App will resign active while session state is \(String(describing: self.sessionState), privacy: .public)")
-                self.syncIdleTimerForSessionState(reason: "app will resign active")
+                self.logger.warning(
+                    "App will resign active while session state is \(String(describing: self.sessionState), privacy: .public)"
+                )
+                self.syncIdleTimerForSessionState(
+                    reason: "app will resign active"
+                )
             }
         }
     }
@@ -369,47 +494,62 @@ final class ActiveSessionViewModel {
             object: captureSession,
             queue: .main
         ) { [weak self] notification in
-            let reason = Self.captureInterruptionReason(from: notification) ?? "unknown"
+            let reason =
+                Self.captureInterruptionReason(from: notification) ?? "unknown"
             Task { @MainActor in
                 guard let self else { return }
-                self.logger.error("Capture session interrupted: \(reason, privacy: .public)")
-                self.syncIdleTimerForSessionState(reason: "capture interrupted (\(reason))")
+                self.logger.error(
+                    "Capture session interrupted: \(reason, privacy: .public)"
+                )
+                self.syncIdleTimerForSessionState(
+                    reason: "capture interrupted (\(reason))"
+                )
             }
         }
 
-        captureInterruptionEndedObserver = NotificationCenter.default.addObserver(
-            forName: AVCaptureSession.interruptionEndedNotification,
-            object: captureSession,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor in
-                guard let self else { return }
-                self.logger.info("Capture session interruption ended")
-                self.syncIdleTimerForSessionState(reason: "capture interruption ended")
+        captureInterruptionEndedObserver = NotificationCenter.default
+            .addObserver(
+                forName: AVCaptureSession.interruptionEndedNotification,
+                object: captureSession,
+                queue: .main
+            ) { [weak self] _ in
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.logger.info("Capture session interruption ended")
+                    self.syncIdleTimerForSessionState(
+                        reason: "capture interruption ended"
+                    )
+                }
             }
-        }
 
         captureRuntimeErrorObserver = NotificationCenter.default.addObserver(
             forName: AVCaptureSession.runtimeErrorNotification,
             object: captureSession,
             queue: .main
         ) { [weak self] notification in
-            let message = Self.captureRuntimeErrorMessage(from: notification) ?? "unknown runtime error"
+            let message =
+                Self.captureRuntimeErrorMessage(from: notification)
+                ?? "unknown runtime error"
             Task { @MainActor in
                 guard let self else { return }
-                self.logger.error("Capture session runtime error: \(message, privacy: .public)")
-                self.syncIdleTimerForSessionState(reason: "capture runtime error")
+                self.logger.error(
+                    "Capture session runtime error: \(message, privacy: .public)"
+                )
+                self.syncIdleTimerForSessionState(
+                    reason: "capture runtime error"
+                )
             }
         }
     }
 
     private func syncIdleTimerForSessionState(reason: String) {
-        let shouldDisableIdleTimer = switch sessionState {
-        case .recording:
-            true
-        case .idle, .paused, .completed:
-            false
-        }
+        let shouldDisableIdleTimer =
+            switch sessionState {
+            case .recording:
+                true
+            case .idle, .paused, .completed:
+                false
+            }
 
         setIdleTimerDisabled(shouldDisableIdleTimer, reason: reason)
     }
@@ -419,11 +559,15 @@ final class ActiveSessionViewModel {
         UIApplication.shared.isIdleTimerDisabled = isDisabled
 
         if previousValue != isDisabled {
-            logger.info("Idle timer \(isDisabled ? "disabled" : "enabled", privacy: .public) — reason: \(reason, privacy: .public)")
+            logger.info(
+                "Idle timer \(isDisabled ? "disabled" : "enabled", privacy: .public) — reason: \(reason, privacy: .public)"
+            )
         }
     }
 
-    private func startRecordingEngine(outputURL: URL, width: Int, height: Int) async -> RecordingEngine? {
+    private func startRecordingEngine(outputURL: URL, width: Int, height: Int)
+        async -> RecordingEngine?
+    {
         await withCheckedContinuation { continuation in
             cameraService.engine.startRecording(
                 to: outputURL,
@@ -451,7 +595,10 @@ final class ActiveSessionViewModel {
         guard let recordingBaseTimestamp else { return }
 
         chunkIndex += 1
-        let nextURL = makeChunkOutputURL(baseTimestamp: recordingBaseTimestamp, index: chunkIndex)
+        let nextURL = makeChunkOutputURL(
+            baseTimestamp: recordingBaseTimestamp,
+            index: chunkIndex
+        )
 
         let nextChunkIndex = chunkIndex
         let previousChunkIndex = chunkIndex - 1
@@ -481,8 +628,12 @@ final class ActiveSessionViewModel {
                     Task { @MainActor in
                         guard let self else { return }
                         self.finalizedChunkURLs.append(previousURL)
-                        await self.persistFinalizedChunkIfNeeded(url: previousURL)
-                        await self.validateChunkDurationIfNeeded(url: previousURL)
+                        await self.persistFinalizedChunkIfNeeded(
+                            url: previousURL
+                        )
+                        await self.validateChunkDurationIfNeeded(
+                            url: previousURL
+                        )
                     }
                 }
             )
@@ -490,61 +641,81 @@ final class ActiveSessionViewModel {
     }
 
     private func validateChunkDurationIfNeeded(url: URL) async {
-#if DEBUG
-        let asset = AVURLAsset(url: url)
-        let duration: CMTime
-        do {
-            duration = try await asset.load(.duration)
-        } catch {
-            logger.info("Chunk finalized (duration unavailable): \(url.lastPathComponent, privacy: .public)")
-            return
-        }
+        #if DEBUG
+            let asset = AVURLAsset(url: url)
+            let duration: CMTime
+            do {
+                duration = try await asset.load(.duration)
+            } catch {
+                logger.info(
+                    "Chunk finalized (duration unavailable): \(url.lastPathComponent, privacy: .public)"
+                )
+                return
+            }
 
-        let seconds = duration.seconds
-        let expected = Double(chunkRotationIntervalSeconds)
-        let tolerance = 0.75
-        let delta = seconds - expected
+            let seconds = duration.seconds
+            let expected = Double(chunkRotationIntervalSeconds)
+            let tolerance = 0.75
+            let delta = seconds - expected
 
-        let secondsString = seconds.formatted(.number.precision(.fractionLength(2)))
-        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
-        if abs(delta) > tolerance {
-            logger.warning("Chunk duration drift: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s vs expected \(expected, privacy: .public)s)")
-        } else {
-            logger.info("Chunk finalized: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
-        }
-#else
-        _ = url
-#endif
+            let secondsString = seconds.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            let deltaString = delta.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            if abs(delta) > tolerance {
+                logger.warning(
+                    "Chunk duration drift: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s vs expected \(expected, privacy: .public)s)"
+                )
+            } else {
+                logger.info(
+                    "Chunk finalized: \(url.lastPathComponent, privacy: .public) — \(secondsString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)"
+                )
+            }
+        #else
+            _ = url
+        #endif
     }
 
     private func validateFinalizedChunksIfNeeded(elapsedSeconds: Int) async {
-#if DEBUG
-        guard !finalizedChunkURLs.isEmpty else { return }
+        #if DEBUG
+            guard !finalizedChunkURLs.isEmpty else { return }
 
-        var totalSeconds: Double = 0
-        for url in finalizedChunkURLs {
-            let asset = AVURLAsset(url: url)
-            if let duration = try? await asset.load(.duration) {
-                totalSeconds += duration.seconds
+            var totalSeconds: Double = 0
+            for url in finalizedChunkURLs {
+                let asset = AVURLAsset(url: url)
+                if let duration = try? await asset.load(.duration) {
+                    totalSeconds += duration.seconds
+                }
             }
-        }
 
-        let elapsed = Double(elapsedSeconds)
-        let delta = totalSeconds - elapsed
-        let tolerance = 1.0
+            let elapsed = Double(elapsedSeconds)
+            let delta = totalSeconds - elapsed
+            let tolerance = 1.0
 
-        let totalString = totalSeconds.formatted(.number.precision(.fractionLength(2)))
-        let elapsedString = elapsed.formatted(.number.precision(.fractionLength(2)))
-        let deltaString = delta.formatted(.number.precision(.fractionLength(2)))
+            let totalString = totalSeconds.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            let elapsedString = elapsed.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            let deltaString = delta.formatted(
+                .number.precision(.fractionLength(2))
+            )
 
-        if abs(delta) > tolerance {
-            logger.warning("Chunk total duration mismatch — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
-        } else {
-            logger.info("Chunk total duration OK — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)")
-        }
-#else
-        _ = elapsedSeconds
-#endif
+            if abs(delta) > tolerance {
+                logger.warning(
+                    "Chunk total duration mismatch — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)"
+                )
+            } else {
+                logger.info(
+                    "Chunk total duration OK — total \(totalString, privacy: .public)s vs elapsed \(elapsedString, privacy: .public)s (Δ \(deltaString, privacy: .public)s)"
+                )
+            }
+        #else
+            _ = elapsedSeconds
+        #endif
     }
 
     private func captureVideoDimensions() async -> (width: Int, height: Int) {
@@ -556,23 +727,31 @@ final class ActiveSessionViewModel {
     }
 
     private func currentCaptureVideoRotationAngle() -> CGFloat {
-        switch UIDevice.current.orientation {
-        case .portrait:
-            90
-        case .portraitUpsideDown:
-            270
-        case .landscapeLeft:
-            0
+        currentCaptureVideoRotationAngle(for: cameraService.currentPosition)
+    }
+
+    private func currentCaptureVideoRotationAngle(
+        for cameraPosition: AVCaptureDevice.Position
+    ) -> CGFloat {
+        return switch UIDevice.current.orientation {
+        case .portrait, .portraitUpsideDown, .faceUp, .faceDown, .landscapeLeft, .unknown:
+            cameraPosition == .front ? 180 : 0
         case .landscapeRight:
-            180
-        default:
-            90
+            cameraPosition == .front ? 0 : 180
+        @unknown default:
+            cameraPosition == .front ? 180 : 0
         }
     }
 
     private func makeChunkOutputURL(index: Int) -> URL {
-        let baseTimestamp = recordingBaseTimestamp ?? Date.now
-            .formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
+        let baseTimestamp =
+            recordingBaseTimestamp
+            ?? Date.now
+            .formatted(
+                .iso8601.year().month().day().time(
+                    includingFractionalSeconds: false
+                )
+            )
             .replacing(":", with: "-")
         return makeChunkOutputURL(baseTimestamp: baseTimestamp, index: index)
     }
@@ -584,11 +763,21 @@ final class ActiveSessionViewModel {
             directory = chunksDirectory
         } else {
             // Fallback so recording can still proceed even if storage layout failed.
-            directory = URL.documentsDirectory.appending(path: "Recordings", directoryHint: .isDirectory)
-            try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true, attributes: nil)
+            directory = URL.documentsDirectory.appending(
+                path: "Recordings",
+                directoryHint: .isDirectory
+            )
+            try? FileManager.default.createDirectory(
+                at: directory,
+                withIntermediateDirectories: true,
+                attributes: nil
+            )
         }
 
-        return directory.appending(path: "chunk-\(baseTimestamp)-\(index).mp4", directoryHint: .notDirectory)
+        return directory.appending(
+            path: "chunk-\(baseTimestamp)-\(index).mp4",
+            directoryHint: .notDirectory
+        )
     }
 
     private func persistFinalizedChunkIfNeeded(url: URL) async {
@@ -599,7 +788,8 @@ final class ActiveSessionViewModel {
         var endTime = chunkEndTimes[index] ?? .now
         if endTime < startTime { endTime = startTime }
 
-        let fileSizeBytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
+        let fileSizeBytes =
+            (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
             .map { Int64($0) } ?? 0
 
         let chunk = VideoChunk(
@@ -613,10 +803,37 @@ final class ActiveSessionViewModel {
         )
 
         do {
+            try applyExportProtection(to: url)
             try await database.saveVideoChunk(chunk)
+            await storageService.enforceStorageCapIfNeeded(
+                excludingSessionIDs: currentSession.map { [$0.id] } ?? []
+            )
+            await refreshStorageWarningState()
         } catch {
-            logger.error("Failed to persist VideoChunk: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to persist VideoChunk: \(String(describing: error), privacy: .public)"
+            )
         }
+    }
+
+    private func refreshStorageWarningState() async {
+        do {
+            let warningState = try await storageService.storageWarningState()
+            storageWarningState = warningState
+
+            if case .critical = warningState,
+                sessionState == .recording
+            {
+                pauseRecordingForCriticalStorage()
+            }
+        } catch {
+            storageWarningState = .ok
+        }
+    }
+
+    private func pauseRecordingForCriticalStorage() {
+        guard sessionState == .recording else { return }
+        togglePause()
     }
 
     private func chunkIndexFromURL(_ url: URL) -> Int? {
@@ -626,60 +843,84 @@ final class ActiveSessionViewModel {
     }
 
     private func logRecordingOutput(url: URL, durationSeconds: Int) {
-        let fileSizeBytes = (try? FileManager.default
+        let fileSizeBytes =
+            (try? FileManager.default
             .attributesOfItem(atPath: url.path)[.size] as? NSNumber)?
             .int64Value
 
         if let fileSizeBytes {
             let megabytes = Double(fileSizeBytes) / 1_048_576.0
             let mbPerMinute = megabytes / (Double(durationSeconds) / 60.0)
-            let megabytesString = megabytes.formatted(.number.precision(.fractionLength(2)))
-            let mbPerMinuteString = mbPerMinute.formatted(.number.precision(.fractionLength(2)))
-            logger.info("Recording saved: \(url.path, privacy: .public) — \(megabytesString, privacy: .public) MB (\(mbPerMinuteString, privacy: .public) MB/min)")
+            let megabytesString = megabytes.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            let mbPerMinuteString = mbPerMinute.formatted(
+                .number.precision(.fractionLength(2))
+            )
+            logger.info(
+                "Recording saved: \(url.path, privacy: .public) — \(megabytesString, privacy: .public) MB (\(mbPerMinuteString, privacy: .public) MB/min)"
+            )
         } else {
-            logger.info("Recording saved: \(url.path, privacy: .public) — (size unavailable)")
+            logger.info(
+                "Recording saved: \(url.path, privacy: .public) — (size unavailable)"
+            )
         }
     }
 
+    private func applyExportProtection(to url: URL) throws {
+        try (url as NSURL).setResourceValue(
+            URLFileProtection.completeUntilFirstUserAuthentication,
+            forKey: .fileProtectionKey
+        )
+    }
+
     private func startTimerIfNeeded() {
-        taskBag.setTimerTask(Task { [weak self] in
-            while let self, !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(1))
-                guard !Task.isCancelled else { break }
-                self.elapsedSeconds += 1
+        taskBag.setTimerTask(
+            Task { [weak self] in
+                while let self, !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(1))
+                    guard !Task.isCancelled else { break }
+                    self.elapsedSeconds += 1
+                }
             }
-        })
+        )
     }
 
     private func startLocationLoggingIfNeeded() {
-        taskBag.setLocationLogTask(Task { [weak self] in
-            guard let self else { return }
+        taskBag.setLocationLogTask(
+            Task { [weak self] in
+                guard let self else { return }
 
-            await self.logCurrentLocation()
-            await self.persistTopSpeed()
-
-            while !Task.isCancelled {
-                try? await Task.sleep(for: .seconds(120))
-                guard !Task.isCancelled else { break }
                 await self.logCurrentLocation()
                 await self.persistTopSpeed()
+
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(120))
+                    guard !Task.isCancelled else { break }
+                    await self.logCurrentLocation()
+                    await self.persistTopSpeed()
+                }
             }
-        })
+        )
     }
 
     private func startSpeedMonitoringIfNeeded() {
-        taskBag.setSpeedMonitoringTask(Task { [weak self] in
-            while let self, !Task.isCancelled {
-                self.processLatestLocationIfNeeded()
-                try? await Task.sleep(for: .seconds(1))
+        taskBag.setSpeedMonitoringTask(
+            Task { [weak self] in
+                while let self, !Task.isCancelled {
+                    self.processLatestLocationIfNeeded()
+                    try? await Task.sleep(for: .seconds(1))
+                }
             }
-        })
+        )
     }
 
     private func processLatestLocationIfNeeded() {
         guard let location = locationService.currentLocation else { return }
         guard location.horizontalAccuracy >= 0 else { return }
-        guard lastProcessedLocationTimestamp != location.timestamp else { return }
+        guard lastProcessedLocationTimestamp != location.timestamp else {
+            return
+        }
 
         lastProcessedLocationTimestamp = location.timestamp
         speedService.update(from: location)
@@ -690,7 +931,9 @@ final class ActiveSessionViewModel {
 
     private func logCurrentLocation() async {
         guard let sessionId = currentSession?.id else { return }
-        guard let currentLocation = locationService.currentLocation else { return }
+        guard let currentLocation = locationService.currentLocation else {
+            return
+        }
 
         let persistedLocation: CLLocation
         let isEstimated: Bool
@@ -704,7 +947,9 @@ final class ActiveSessionViewModel {
             isEstimated = false
         }
 
-        let altitudeMetres: Double? = persistedLocation.verticalAccuracy < 0 ? nil : persistedLocation.altitude
+        let altitudeMetres: Double? =
+            persistedLocation.verticalAccuracy < 0
+            ? nil : persistedLocation.altitude
         let point = LocationPoint(
             sessionId: sessionId,
             latitude: persistedLocation.coordinate.latitude,
@@ -719,7 +964,9 @@ final class ActiveSessionViewModel {
         do {
             try await database.saveLocationPoint(point)
         } catch {
-            logger.error("Failed to persist LocationPoint: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to persist LocationPoint: \(String(describing: error), privacy: .public)"
+            )
         }
     }
 
@@ -731,13 +978,17 @@ final class ActiveSessionViewModel {
         do {
             try await database.saveSession(session)
         } catch {
-            logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to persist top speed: \(String(describing: error), privacy: .public)"
+            )
         }
     }
 
     private func calculateAverageSpeed(sessionId: String) async -> Double {
         do {
-            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let points = try await database.fetchLocationPoints(
+                sessionId: sessionId
+            )
             let movingPoints = points.filter { $0.speedKmh >= 2 }
             guard !movingPoints.isEmpty else { return 0 }
 
@@ -746,14 +997,18 @@ final class ActiveSessionViewModel {
             }
             return totalSpeed / Double(movingPoints.count)
         } catch {
-            logger.error("Failed to calculate average speed: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to calculate average speed: \(String(describing: error), privacy: .public)"
+            )
             return 0
         }
     }
 
     private func calculateTotalDistance(sessionId: String) async -> Double {
         do {
-            let points = try await database.fetchLocationPoints(sessionId: sessionId)
+            let points = try await database.fetchLocationPoints(
+                sessionId: sessionId
+            )
             let validPoints = points.filter { !$0.isEstimated }
             guard validPoints.count >= 2 else { return 0 }
 
@@ -772,58 +1027,79 @@ final class ActiveSessionViewModel {
 
             return totalMetres
         } catch {
-            logger.error("Failed to calculate total distance: \(String(describing: error), privacy: .public)")
+            logger.error(
+                "Failed to calculate total distance: \(String(describing: error), privacy: .public)"
+            )
             return 0
         }
     }
 
     private func updateHUDSpeedText() {
-        cameraService.engine.setHUDSpeedText("\(currentSpeed) km/h")
+        cameraService.engine.setHUDSpeedText(
+            "\(currentSpeed) \(speedUnitLabel)"
+        )
     }
 
     private func twoDigits(_ value: Int) -> String {
         value.formatted(.number.precision(.integerLength(2)))
     }
 
-    nonisolated private static func captureInterruptionReason(from notification: Notification) -> String? {
+    nonisolated private static func captureInterruptionReason(
+        from notification: Notification
+    ) -> String? {
         guard
-            let reasonValue = notification.userInfo?[AVCaptureSessionInterruptionReasonKey] as? Int,
-            let reason = AVCaptureSession.InterruptionReason(rawValue: reasonValue)
+            let reasonValue = notification.userInfo?[
+                AVCaptureSessionInterruptionReasonKey
+            ] as? Int,
+            let reason = AVCaptureSession.InterruptionReason(
+                rawValue: reasonValue
+            )
         else {
             return nil
         }
 
         return switch reason {
-        case .audioDeviceInUseByAnotherClient: "audio device in use by another client"
-        case .videoDeviceInUseByAnotherClient: "video device in use by another client"
-        case .videoDeviceNotAvailableWithMultipleForegroundApps: "video device unavailable with multiple foreground apps"
-        case .videoDeviceNotAvailableDueToSystemPressure: "video device unavailable due to system pressure"
+        case .audioDeviceInUseByAnotherClient:
+            "audio device in use by another client"
+        case .videoDeviceInUseByAnotherClient:
+            "video device in use by another client"
+        case .videoDeviceNotAvailableWithMultipleForegroundApps:
+            "video device unavailable with multiple foreground apps"
+        case .videoDeviceNotAvailableDueToSystemPressure:
+            "video device unavailable due to system pressure"
         default: "unknown capture interruption reason"
         }
     }
 
-    nonisolated private static func captureRuntimeErrorMessage(from notification: Notification) -> String? {
-        (notification.userInfo?[AVCaptureSessionErrorKey] as? NSError)?.localizedDescription
+    nonisolated private static func captureRuntimeErrorMessage(
+        from notification: Notification
+    ) -> String? {
+        (notification.userInfo?[AVCaptureSessionErrorKey] as? NSError)?
+            .localizedDescription
     }
 
     private func startChunkRotationIfNeeded(width: Int, height: Int) {
-        taskBag.setChunkRotationTask(Task { [weak self] in
-            let rotationIntervalSeconds: Int = {
-//#if DEBUG
-//                20
-//#else
-                5 * 60
-//#endif
-            }()
-            let rotationInterval: Duration = .seconds(rotationIntervalSeconds)
+        taskBag.setChunkRotationTask(
+            Task { [weak self] in
+                let rotationIntervalSeconds: Int = {
+                    //#if DEBUG
+                    //                20
+                    //#else
+                    5 * 60
+                    //#endif
+                }()
+                let rotationInterval: Duration = .seconds(
+                    rotationIntervalSeconds
+                )
 
-            while let self, !Task.isCancelled {
-                self.chunkRotationIntervalSeconds = rotationIntervalSeconds
-                try? await Task.sleep(for: rotationInterval)
-                guard !Task.isCancelled else { break }
-                await self.rotateChunk(width: width, height: height)
+                while let self, !Task.isCancelled {
+                    self.chunkRotationIntervalSeconds = rotationIntervalSeconds
+                    try? await Task.sleep(for: rotationInterval)
+                    guard !Task.isCancelled else { break }
+                    await self.rotateChunk(width: width, height: height)
+                }
             }
-        })
+        )
     }
 }
 

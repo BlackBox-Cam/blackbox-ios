@@ -62,7 +62,7 @@ let thermalMonitor = ThermalMonitor()
 
 ### Task 6.2 — Wire Throttling to CaptureEngine
 
-When `shouldThrottle` becomes true, the capture session must switch to a lower resolution (1080p → 720p) and/or lower frame rate (30 fps → 24 fps). These changes happen on `CaptureEngine`'s serial session queue. When the thermal state drops back below `.serious`, restore the original settings. Every transition is logged for debugging.
+When `shouldThrottle` becomes true, the capture session must switch to a lower resolution and/or lower frame rate thermal-safe fallback. In the current project, that fallback is expected to be `720p / 24fps`. These changes happen on `CaptureEngine`'s serial session queue. When the thermal state drops back below `.serious`, restore the user-selected pre-throttle preset instead of hardcoding `1080p / 30fps`. Every transition is logged for debugging.
 
 Add a throttle method to `CaptureEngine`:
 
@@ -102,21 +102,31 @@ func applyThermalThrottle(enable: Bool) {
                     print("[CaptureEngine] Thermal throttle ON: 720p @ 24fps")
                 }
             } else {
-                // Restore to 1080p @ 30fps — find the best high-res format
-                let fullFormat = device.formats.first { format in
+                // Restore the user's pre-throttle capture format instead of
+                // hardcoding 1080p @ 30fps. In practice, store the prior
+                // dimensions + frame rate before enabling throttle.
+                let restoredFormat = device.formats.first { format in
                     let desc = format.formatDescription
                     let dims = CMVideoFormatDescriptionGetDimensions(desc)
                     let hasTargetFPS = format.videoSupportedFrameRateRanges.contains {
-                        $0.maxFrameRate >= 30
+                        $0.maxFrameRate >= previousFrameRate
                     }
-                    return dims.width == 1920 && dims.height == 1080 && hasTargetFPS
+                    return dims.width == previousDimensions.width
+                        && dims.height == previousDimensions.height
+                        && hasTargetFPS
                 }
 
-                if let format = fullFormat {
+                if let format = restoredFormat {
                     device.activeFormat = format
-                    device.activeVideoMinFrameDuration = CMTime(value: 1, timescale: 30)
-                    device.activeVideoMaxFrameDuration = CMTime(value: 1, timescale: 30)
-                    print("[CaptureEngine] Thermal throttle OFF: restored 1080p @ 30fps")
+                    device.activeVideoMinFrameDuration = CMTime(
+                        value: 1,
+                        timescale: CMTimeScale(previousFrameRate)
+                    )
+                    device.activeVideoMaxFrameDuration = CMTime(
+                        value: 1,
+                        timescale: CMTimeScale(previousFrameRate)
+                    )
+                    print("[CaptureEngine] Thermal throttle OFF: restored pre-throttle preset")
                 }
             }
 
@@ -235,7 +245,7 @@ if viewModel.isThrottled {
 
 ### Task 6.4 — Real-World Thermal Test (Attempt 1)
 
-Mount iPhone 13 Pro on the car windshield using a suction cup mount in direct Accra afternoon sunlight (typically 30–35°C ambient). Record continuously at 1080p for 60+ minutes.
+Mount iPhone 13 Pro on the car windshield using a suction cup mount in direct Accra afternoon sunlight (typically 30–35°C ambient). For worst-case thermal stress, set the app to the `High` preset (`1080p / 30fps`) first, then record continuously for 60+ minutes.
 
 **What to monitor and document:**
 
@@ -259,7 +269,7 @@ Timeline:
   60:00 — Thermal state: _______. Quality: _______
 
 Key events:
-  - Time throttling activated (720p/24fps): _______
+  - Time throttling activated (thermal fallback, typically 720p/24fps): _______
   - Time critical alert shown: _______
   - Did the phone shut down? YES / NO
   - If shutdown, at what time: _______
@@ -287,7 +297,7 @@ var shouldThrottle: Bool {
 }
 
 // If the 68% battery iPhone overheats much faster than expected:
-// → Consider defaulting to 720p on devices with degraded battery health
+// → Consider defaulting to the Compact preset on devices with degraded battery health
 // Add to CameraService:
 var shouldDefaultTo720p: Bool {
     // UIDevice doesn't expose battery health directly.
@@ -467,15 +477,15 @@ Repeat the 60-minute windshield test from Task 6.4 with all bug fixes, memory fi
 **Test procedure — same as Task 6.4, but with stricter criteria:**
 
 1. Mount iPhone 13 Pro on windshield. Direct afternoon sunlight.
-2. Record continuously for 60+ minutes at 1080p.
+2. Set Settings → Resolution to `High (1080p / 30 fps)` and record continuously for 60+ minutes.
 3. Thread Sanitiser **not** enabled for this run (it adds too much overhead for a realistic thermal test). But all violations from Task 6.9 must already be resolved.
 4. Document the same timeline log as Task 6.4.
 
 **Pass criteria — ALL must be met:**
 
 - [ ] Recording completes 60 minutes without forced shutdown
-- [ ] Thermal throttle activates at `.serious` and reduces to 720p/24fps
-- [ ] Thermal throttle restores to 1080p/30fps when temperature drops
+- [ ] Thermal throttle activates at `.serious` and reduces to the thermal fallback (`720p/24fps` in the current plan)
+- [ ] Thermal throttle restores the pre-throttle user-selected preset when temperature drops
 - [ ] Warning alert shown at `.critical` state
 - [ ] All chunks saved to disk and playable
 - [ ] Session summary metrics are correct

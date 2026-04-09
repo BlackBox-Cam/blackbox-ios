@@ -12,17 +12,20 @@ final class SessionSummaryViewModel {
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
+    private let appSettings: AppSettings
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         sessionId: String,
         database: DatabaseManagerProtocol,
-        storageService: StorageServiceProtocol
+        storageService: StorageServiceProtocol,
+        appSettings: AppSettings
     ) {
         self.sessionId = sessionId
         self.database = database
         self.storageService = storageService
+        self.appSettings = appSettings
     }
 
     func onAppear() {
@@ -91,6 +94,22 @@ final class SessionSummaryViewModel {
         return loadedSession.totalFileSizeBytes.formatted(.byteCount(style: .file))
     }
 
+    var shareConfirmationItem: ShareConfirmationItem? {
+        guard case .loaded(let loadedSession) = session else { return nil }
+
+        let durationSeconds = max(
+            0,
+            (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)
+        )
+
+        return ShareConfirmationItem(
+            source: .session(loadedSession.id),
+            fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
+            durationSeconds: durationSeconds,
+            fileSizeBytes: loadedSession.totalFileSizeBytes
+        )
+    }
+
     func deleteSession() async -> Bool {
         guard !isDeleting else { return false }
 
@@ -108,14 +127,11 @@ final class SessionSummaryViewModel {
     }
 
     private func formattedSpeed(_ keyPath: KeyPath<Session, Double>) -> String {
-        guard case .loaded(let loadedSession) = session else { return "0 km/h" }
+        guard case .loaded(let loadedSession) = session else {
+            return appSettings.formatSpeed(0)
+        }
 
-        let formattedValue = loadedSession[keyPath: keyPath].formatted(
-            .number
-                .precision(.fractionLength(0))
-                .rounded(rule: .toNearestOrAwayFromZero)
-        )
-        return "\(formattedValue) km/h"
+        return appSettings.formatSpeed(loadedSession[keyPath: keyPath])
     }
 
     private func twoDigits(_ value: Int) -> String {

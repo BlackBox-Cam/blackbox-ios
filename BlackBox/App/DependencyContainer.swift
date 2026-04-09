@@ -12,7 +12,18 @@ final class ClipsLibraryRefreshController {
 }
 
 @MainActor
+@Observable
+final class SessionLibraryRefreshController {
+    private(set) var revision: Int = 0
+
+    func invalidate() {
+        revision += 1
+    }
+}
+
+@MainActor
 final class DependencyContainer {
+    let appSettings: AppSettings
     let database: DatabaseManagerProtocol
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
@@ -20,10 +31,13 @@ final class DependencyContainer {
     let audioSessionService: AudioSessionService
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
+    let shareService: ShareService
     let activeVideoCodec: VideoCodec
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
+    let sessionLibraryRefreshController: SessionLibraryRefreshController
 
     init(
+        appSettings: AppSettings,
         database: DatabaseManagerProtocol,
         cameraService: CameraService,
         locationService: LocationServiceProtocol,
@@ -31,9 +45,12 @@ final class DependencyContainer {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
+        shareService: ShareService,
         activeVideoCodec: VideoCodec,
-        clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController()
+        clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController(),
+        sessionLibraryRefreshController: SessionLibraryRefreshController = SessionLibraryRefreshController()
     ) {
+        self.appSettings = appSettings
         self.database = database
         self.cameraService = cameraService
         self.locationService = locationService
@@ -41,37 +58,66 @@ final class DependencyContainer {
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.videoEditorService = videoEditorService
+        self.shareService = shareService
         self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
+        self.sessionLibraryRefreshController = sessionLibraryRefreshController
     }
 
     convenience init() throws {
+        let appSettings = AppSettings()
+        let database = try DatabaseManager()
         let activeCodec = VideoCodecDetector.preferredCodecForRecording()
         UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
-        try self.init(
-            database: DatabaseManager(),
-            cameraService: CameraService(),
+        let cameraService = CameraService(
+            defaultPosition: appSettings.defaultCameraPosition,
+            recordingPreset: appSettings.recordingPreset
+        )
+        let speedService = SpeedService(usesMph: appSettings.usesMph)
+        self.init(
+            appSettings: appSettings,
+            database: database,
+            cameraService: cameraService,
             locationService: LocationService(),
-            speedService: SpeedService(),
+            speedService: speedService,
             audioSessionService: AudioSessionService(),
-            storageService: StorageService(),
+            storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),
+            shareService: ShareService(),
             activeVideoCodec: activeCodec,
-            clipsLibraryRefreshController: ClipsLibraryRefreshController()
+            clipsLibraryRefreshController: ClipsLibraryRefreshController(),
+            sessionLibraryRefreshController: SessionLibraryRefreshController()
+        )
+        applySettings()
+    }
+
+    func applySettings() {
+        cameraService.applySettings(
+            defaultPosition: appSettings.defaultCameraPosition,
+            recordingPreset: appSettings.recordingPreset
+        )
+        speedService.setUsesMph(appSettings.usesMph)
+    }
+
+    func makeHomeViewModel() -> HomeViewModel {
+        HomeViewModel(
+            database: database,
+            storageService: storageService
         )
     }
 
-    // Factory methods for ViewModels will be added as features are built:
-    // func makeHomeViewModel() -> HomeViewModel { ... }
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
-        ActiveSessionViewModel(
+        applySettings()
+        return ActiveSessionViewModel(
             cameraService: cameraService,
             locationService: locationService,
             speedService: speedService,
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
-            activeVideoCodec: activeVideoCodec
+            activeVideoCodec: activeVideoCodec,
+            recordsAudio: appSettings.recordAudio,
+            appSettings: appSettings
         )
     }
 
@@ -79,7 +125,8 @@ final class DependencyContainer {
         SessionSummaryViewModel(
             sessionId: sessionId,
             database: database,
-            storageService: storageService
+            storageService: storageService,
+            appSettings: appSettings
         )
     }
 
@@ -123,5 +170,22 @@ final class DependencyContainer {
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
-    // func makeSessionHistoryViewModel() -> SessionHistoryViewModel { ... }
+
+    func makeSessionHistoryViewModel() -> SessionHistoryViewModel {
+        SessionHistoryViewModel(
+            database: database,
+            storageService: storageService,
+            sessionLibraryRefreshController: sessionLibraryRefreshController
+        )
+    }
+
+    func makeSessionDetailViewModel(sessionId: String) -> SessionDetailViewModel {
+        SessionDetailViewModel(
+            sessionId: sessionId,
+            database: database,
+            storageService: storageService,
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
+            appSettings: appSettings
+        )
+    }
 }

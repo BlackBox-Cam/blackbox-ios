@@ -291,7 +291,7 @@ BlackBox/
 | # | Task | Description | Hrs | Deps |
 |---|------|-------------|-----|------|
 | 6.1 | Create ThermalMonitor | `@MainActor @Observable`. `for await` over `NotificationCenter.notifications(named: .thermalStateDidChangeNotification)`. `[weak self]` + `guard let self`. Conforms to `ThermalMonitorProtocol`. `deinit` cancels task. | 1 | 1.5, 1.6 |
-| 6.2 | Wire throttling to CaptureEngine | When `shouldThrottle`: reconfigure capture format to 720p/24fps via `CaptureEngine` queue. Restore when thermal state drops. Log transitions. | 2 | 6.1, 2.6 |
+| 6.2 | Wire throttling to CaptureEngine | When `shouldThrottle`: reconfigure capture format to a thermal-safe fallback (typically 720p/24fps) via `CaptureEngine` queue. Restore the pre-throttle user-selected preset when the thermal state drops. Log transitions. | 2 | 6.1, 2.6 |
 | 6.3 | User alerts | SwiftUI alert when `shouldWarn`. Recommend end session or reposition phone. | 1 | 6.1, 2.5 |
 | 6.4 | Real-world thermal test #1 | Mount iPhone 13 Pro on windshield. 60+ minutes in Accra afternoon sun. Document: thermal transitions, throttling, video quality, battery. | 3 | 6.2, 6.3 |
 | 6.5 | Thermal test analysis | Review results. Adjust thresholds if needed. Consider 720p default on degraded battery. | 1 | 6.4 |

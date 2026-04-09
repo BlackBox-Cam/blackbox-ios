@@ -299,25 +299,30 @@ final class SessionMergeEntryViewModel {
         for candidate in candidates {
             switch candidate {
             case .editedClip(let clip):
+                guard let clipURL = MediaPathResolver.resolveClipURL(for: clip) else {
+                    throw MergeResolutionError.missingClipFile
+                }
+
                 resolvedInputs.append(
                     ResolvedMergeInput(
-                        inputURLs: [URL(fileURLWithPath: clip.filePath)],
+                        inputURLs: [clipURL],
                         temporaryURLs: []
                     )
                 )
             case .rawSessionRange(let selection):
                 let sessionChunks = chunks.filter { selection.sourceChunkIds.contains($0.id) }
+                let resolvedChunkURLs = try resolveChunkURLs(for: sessionChunks)
                 if selection.isWholeSession {
                     resolvedInputs.append(
                         ResolvedMergeInput(
-                            inputURLs: sessionChunks.map { URL(fileURLWithPath: $0.filePath) },
+                            inputURLs: resolvedChunkURLs,
                             temporaryURLs: []
                         )
                     )
                     continue
                 }
 
-                let composition = try await VideoCompositionBuilder.build(from: chunks.map { URL(fileURLWithPath: $0.filePath) })
+                let composition = try await VideoCompositionBuilder.build(from: resolvedChunkURLs)
                 let startOffset = max(selection.selectedStartTime.timeIntervalSince(selection.sessionStartTime), 0)
                 let timeRange = CMTimeRange(
                     start: CMTime(seconds: startOffset, preferredTimescale: 600),
@@ -347,6 +352,14 @@ final class SessionMergeEntryViewModel {
         return resolvedInputs
     }
 
+    private func resolveChunkURLs(for chunks: [VideoChunk]) throws -> [URL] {
+        let resolvedURLs = MediaPathResolver.resolveChunkURLs(for: chunks)
+        guard !resolvedURLs.isEmpty else {
+            throw MergeResolutionError.missingSessionFiles
+        }
+        return resolvedURLs
+    }
+
     private func removeTemporaryInputs(_ resolvedInputs: [ResolvedMergeInput]) throws {
         let fileManager = FileManager.default
         for url in resolvedInputs.flatMap(\.temporaryURLs) {
@@ -374,4 +387,18 @@ final class SessionMergeEntryViewModel {
 private struct ResolvedMergeInput: Sendable {
     let inputURLs: [URL]
     let temporaryURLs: [URL]
+}
+
+private enum MergeResolutionError: LocalizedError {
+    case missingSessionFiles
+    case missingClipFile
+
+    var errorDescription: String? {
+        switch self {
+        case .missingSessionFiles:
+            return "This session’s recording files are no longer available for merging."
+        case .missingClipFile:
+            return "One of the selected saved clips is no longer available."
+        }
+    }
 }

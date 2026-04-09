@@ -5,13 +5,13 @@ struct SessionSummaryView: View {
     @State private var showDeleteConfirmation = false
 
     let onPlay: () -> Void
-    let onShare: () -> Void
+    let onShare: (ShareConfirmationItem) -> Void
     let onDismiss: () -> Void
 
     init(
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
-        onShare: @escaping () -> Void,
+        onShare: @escaping (ShareConfirmationItem) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
@@ -38,10 +38,11 @@ struct SessionSummaryView: View {
         .navigationTitle("Summary")
         .navigationBarBackButtonHidden()
         .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("Done") {
+            ToolbarItem(placement: .topBarTrailing) {
+                Button("", systemImage: "x") {
                     onDismiss()
                 }
+                .minimumTouchTarget()
             }
         }
         .task {
@@ -103,21 +104,25 @@ struct SessionSummaryView: View {
                     Button("Play", systemImage: "play.fill") {
                         onPlay()
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.borderedProminent)
                     .accessibilityLabel("Play session video")
 
                     Button("Share", systemImage: "square.and.arrow.up") {
-                        onShare()
+                        guard let item = viewModel.shareConfirmationItem else { return }
+                        onShare(item)
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.bordered)
                     .accessibilityLabel("Share session")
 
                     Button("Delete", systemImage: "trash") {
                         showDeleteConfirmation = true
                     }
-                    .frame(maxWidth: .infinity, minHeight: 44)
+                    .frame(maxWidth: .infinity)
+                    .minimumTouchTarget(height: TouchTarget.minimum)
                     .buttonStyle(.bordered)
                     .tint(.red)
                     .disabled(viewModel.isDeleting)
@@ -131,15 +136,18 @@ struct SessionSummaryView: View {
 }
 
 #Preview {
+    let database = try! DatabaseManager()
+
     NavigationStack {
         SessionSummaryView(
             viewModel: SessionSummaryViewModel(
                 sessionId: "example",
-                database: try! DatabaseManager(),
-                storageService: StorageService()
+                database: database,
+                storageService: StorageService(database: database),
+                appSettings: AppSettings()
             ),
             onPlay: {},
-            onShare: {},
+            onShare: { _ in },
             onDismiss: {}
         )
     }

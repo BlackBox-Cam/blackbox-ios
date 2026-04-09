@@ -3,6 +3,8 @@ import SwiftUI
 struct ClipsTabView: View {
     let container: DependencyContainer
     @State private var coordinator = ClipsCoordinator()
+    @State private var shareConfirmationItem: ShareConfirmationItem?
+    @State private var shareErrorMessage: String?
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
@@ -11,16 +13,74 @@ struct ClipsTabView: View {
                 clipsLibraryRefreshController: container.clipsLibraryRefreshController,
                 onOpenClip: { clip in
                     coordinator.showVideoPlayer(clipId: clip.id)
+                },
+                onShareClip: { item in
+                    shareConfirmationItem = item
                 }
             )
             .navigationDestination(for: ClipsDestination.self) { destination in
                 switch destination {
                 case .videoPlayer(let clipId):
                     VideoPlayerView(
-                        viewModel: container.makeVideoPlayerViewModel(clipId: clipId)
+                        viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                        onShare: { item in
+                            shareConfirmationItem = item
+                        }
                     )
                 }
             }
         }
+        .sheet(item: $shareConfirmationItem) { item in
+            ShareConfirmationView(
+                item: item,
+                onShare: {
+                    shareConfirmationItem = nil
+                    Task {
+                        do {
+                            try await container.shareService.share(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        } catch {
+                            shareErrorMessage = error.localizedDescription
+                        }
+                    }
+                },
+                onExport: {
+                    shareConfirmationItem = nil
+                    Task {
+                        try? await container.shareService.exportToFiles(
+                            item: item,
+                            database: container.database,
+                            videoEditorService: container.videoEditorService
+                        )
+                    }
+                },
+                onCancel: {
+                    shareConfirmationItem = nil
+                }
+            )
+        }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension ClipsTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }

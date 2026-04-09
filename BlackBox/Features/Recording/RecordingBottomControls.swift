@@ -20,6 +20,7 @@ struct RecordingBottomControls: View {
                     .clipShape(Circle())
             }
             .accessibilityLabel(isMuted ? "Unmute audio" : "Mute audio")
+            .recordingTouchTarget()
             .sensoryFeedback(.selection, trigger: isMuted)
 
             Button {
@@ -34,6 +35,7 @@ struct RecordingBottomControls: View {
                 .frame(width: 72, height: 72)
             }
             .accessibilityLabel(sessionState == .paused ? "Resume recording" : "Pause recording")
+            .recordingTouchTarget()
             .sensoryFeedback(.impact, trigger: sessionState)
 
             Button {
@@ -47,6 +49,7 @@ struct RecordingBottomControls: View {
                     .clipShape(Circle())
             }
             .accessibilityLabel("End session")
+            .recordingTouchTarget()
         }
         .padding(.bottom, 48)
         .padding(.top, 20)
@@ -54,4 +57,3 @@ struct RecordingBottomControls: View {
         .background(.black.opacity(0.4))
     }
 }
-

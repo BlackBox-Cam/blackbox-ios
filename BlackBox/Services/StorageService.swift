@@ -2,11 +2,16 @@ import Foundation
 
 @MainActor
 final class StorageService: StorageServiceProtocol {
+    private let database: DatabaseManagerProtocol
 
     enum StorageError: Error {
         case failedToResolveDocumentsDirectory
         case invalidAverageByteRate
         case failedToReadVolumeCapacity
+    }
+
+    init(database: DatabaseManagerProtocol) {
+        self.database = database
     }
 
     func createSessionDirectories(sessionId: String) async throws -> SessionDirectories {
@@ -64,6 +69,38 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
+    func remainingManagedBytes() async throws -> Int64 {
+        let defaults = UserDefaults.standard
+        let usedBytes = try await totalUsedBytes()
+
+        if defaults.object(forKey: "storageCapGB") == nil {
+            let defaultCapBytes = Int64(20) * 1_073_741_824
+            return max(0, defaultCapBytes - usedBytes)
+        }
+
+        let configuredCap = defaults.integer(forKey: "storageCapGB")
+        if configuredCap > 0 {
+            let capBytes = Int64(configuredCap) * 1_073_741_824
+            return max(0, capBytes - usedBytes)
+        }
+
+        return try await availableBytes()
+    }
+
+    func storageWarningState() async throws -> StorageWarningState {
+        let remainingBytes = try await remainingManagedBytes()
+
+        if remainingBytes < StorageWarningState.criticalThresholdBytes {
+            return .critical(remainingBytes: remainingBytes)
+        }
+
+        if remainingBytes < StorageWarningState.warningThresholdBytes {
+            return .warning(remainingBytes: remainingBytes)
+        }
+
+        return .ok
+    }
+
     func estimateRemainingRecordingSeconds(averageBytesPerSecond: Int64) async throws -> Int {
         guard averageBytesPerSecond > 0 else { throw StorageError.invalidAverageByteRate }
         let available = try await availableBytes()
@@ -73,56 +110,65 @@ final class StorageService: StorageServiceProtocol {
         return max(Int(seconds), 0)
     }
 
+    func enforceStorageCapIfNeeded(excludingSessionIDs: Set<String> = []) async {
+        guard UserDefaults.standard.bool(forKey: "autoCleanup") else { return }
+
+        let defaults = UserDefaults.standard
+        let capValue = defaults.integer(forKey: "storageCapGB")
+        if defaults.object(forKey: "storageCapGB") != nil, capValue == 0 {
+            return
+        }
+
+        let resolvedCapGB = defaults.object(forKey: "storageCapGB") == nil ? 20 : capValue
+        guard resolvedCapGB > 0 else { return }
+
+        let cleanupPolicy = defaults.string(forKey: "cleanupPolicy") ?? CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
+        let capBytes = Int64(resolvedCapGB) * 1_073_741_824
+
+        do {
+            switch cleanupPolicy {
+            case CleanupPolicy.off.rawValue:
+                return
+            case CleanupPolicy.deleteOldestSessionsFirst.rawValue:
+                try await enforceStorageCap(capBytes: capBytes, excludingSessionIDs: excludingSessionIDs)
+            case CleanupPolicy.deleteOldestEditedClipsFirst.rawValue:
+                try await enforceEditedClipCap(capBytes: capBytes, sortOrder: .oldestFirst)
+            case CleanupPolicy.deleteLargestEditedClipsFirst.rawValue:
+                fallthrough
+            default:
+                try await enforceEditedClipCap(capBytes: capBytes, sortOrder: .largestFirst)
+            }
+        } catch {
+            return
+        }
+    }
+
     func enforceStorageCap(capBytes: Int64) async throws {
+        try await enforceStorageCap(capBytes: capBytes, excludingSessionIDs: [])
+    }
+
+    private func enforceStorageCap(capBytes: Int64, excludingSessionIDs: Set<String>) async throws {
+        guard capBytes > 0 else { return }
+        while try await totalUsedBytes() > capBytes {
+            let sessions = try await database.fetchAllSessions()
+                .filter { !excludingSessionIDs.contains($0.id) }
+
+            guard let oldestSession = sessions.last else { return }
+            try await deleteSessionData(sessionId: oldestSession.id)
+            try await database.deleteSession(id: oldestSession.id)
+        }
+    }
+
+    private func enforceEditedClipCap(capBytes: Int64, sortOrder: EditedClipSortOrder) async throws {
         guard capBytes > 0 else { return }
 
-        return try await runFileIO {
-            let fileManager = FileManager.default
-            let root = try Self.storageRootURL(fileManager: fileManager)
-            try Self.ensureBaseLayoutExists(fileManager: fileManager, root: root)
+        while try await totalUsedBytes() > capBytes {
+            let clips = try await database.fetchAllClips()
+            let sortedClips = sortOrder.sorted(clips)
+            guard let clipToDelete = sortedClips.first else { return }
 
-            func currentUsedBytes() throws -> Int64 {
-                let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
-                guard let enumerator = fileManager.enumerator(
-                    at: root,
-                    includingPropertiesForKeys: Array(keys),
-                    options: [.skipsHiddenFiles]
-                ) else {
-                    return 0
-                }
-
-                var total: Int64 = 0
-                for case let fileURL as URL in enumerator {
-                    let values = try fileURL.resourceValues(forKeys: keys)
-                    guard values.isRegularFile == true else { continue }
-                    total += Int64(values.fileSize ?? 0)
-                }
-                return total
-            }
-
-            func sessionDirectoriesSortedOldestFirst() throws -> [URL] {
-                let sessionsDir = root.appending(path: "sessions", directoryHint: .isDirectory)
-                let contents = try fileManager.contentsOfDirectory(
-                    at: sessionsDir,
-                    includingPropertiesForKeys: [.contentModificationDateKey],
-                    options: [.skipsHiddenFiles]
-                )
-
-                return contents.sorted { a, b in
-                    let aDate = (try? a.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                    let bDate = (try? b.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-                    return aDate < bDate
-                }
-            }
-
-            var used = try currentUsedBytes()
-            if used <= capBytes { return }
-
-            for sessionDir in try sessionDirectoriesSortedOldestFirst() {
-                try fileManager.removeItem(at: sessionDir)
-                used = try currentUsedBytes()
-                if used <= capBytes { break }
-            }
+            try await deleteClipData(clipId: clipToDelete.id, filePath: clipToDelete.filePath)
+            try await database.deleteClip(id: clipToDelete.id)
         }
     }
 
@@ -143,7 +189,8 @@ final class StorageService: StorageServiceProtocol {
         return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
-            let clipURL = URL(fileURLWithPath: filePath)
+            let persistedURL = URL(fileURLWithPath: filePath)
+            let clipURL = MediaPathResolver.resolveClipURL(from: persistedURL) ?? persistedURL
             let thumbnailsDir = root.appending(path: "thumbnails", directoryHint: .isDirectory)
             let thumbnailURL = thumbnailsDir.appending(path: "\(clipId).jpg")
 
@@ -180,6 +227,25 @@ final class StorageService: StorageServiceProtocol {
                 .appending(path: "thumbnails", directoryHint: .isDirectory)
                 .appending(path: "\(clipId).jpg")
             try data.write(to: thumbnailURL, options: .atomic)
+        }
+    }
+}
+
+private enum EditedClipSortOrder {
+    case largestFirst
+    case oldestFirst
+
+    func sorted(_ clips: [EditedClip]) -> [EditedClip] {
+        switch self {
+        case .largestFirst:
+            return clips.sorted {
+                if $0.fileSizeBytes == $1.fileSizeBytes {
+                    return $0.createdAt < $1.createdAt
+                }
+                return $0.fileSizeBytes > $1.fileSizeBytes
+            }
+        case .oldestFirst:
+            return clips.sorted { $0.createdAt < $1.createdAt }
         }
     }
 }

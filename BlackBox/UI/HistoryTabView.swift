@@ -2,23 +2,37 @@ import SwiftUI
 
 struct HistoryTabView: View {
     @State private var coordinator = HistoryCoordinator()
+    @State private var historyRevision = 0
+    @State private var shareConfirmationItem: ShareConfirmationItem?
+    @State private var shareErrorMessage: String?
     let container: DependencyContainer
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
-            SessionHistoryView(onOpenSession: { sessionId in
-                coordinator.showSessionDetail(sessionId: sessionId)
-            })
+            SessionHistoryView(
+                viewModel: container.makeSessionHistoryViewModel(),
+                onOpenSession: { sessionId in
+                    coordinator.showSessionDetail(sessionId: sessionId)
+                }
+            )
+            .id(historyRevision)
             .navigationDestination(for: HistoryDestination.self) { destination in
                 switch destination {
                 case .sessionDetail(let sessionId):
                     SessionDetailView(
-                        sessionId: sessionId,
+                        viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),
                         onPlay: { id in
                             coordinator.showPlayer(sessionId: id)
                         },
+                        onShare: { item in
+                            shareConfirmationItem = item
+                        },
                         onMerge: { id in
                             coordinator.showMerge(sessionId: id)
+                        },
+                        onDelete: {
+                            historyRevision += 1
+                            coordinator.popToRoot()
                         }
                     )
                 case .videoPlayer(let sessionId):
@@ -30,7 +44,9 @@ struct HistoryTabView: View {
                         onMerge: {
                             coordinator.showMerge(sessionId: sessionId)
                         },
-                        onShare: {}
+                        onShare: { item in
+                            shareConfirmationItem = item
+                        }
                     )
                 }
             }
@@ -47,5 +63,57 @@ struct HistoryTabView: View {
                 )
             }
         }
+        .sheet(item: $shareConfirmationItem) { item in
+            ShareConfirmationView(
+                item: item,
+                onShare: {
+                    shareConfirmationItem = nil
+                    Task {
+                        do {
+                            try await container.shareService.share(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        } catch {
+                            shareErrorMessage = error.localizedDescription
+                        }
+                    }
+                },
+                onExport: {
+                    shareConfirmationItem = nil
+                    Task {
+                        try? await container.shareService.exportToFiles(
+                            item: item,
+                            database: container.database,
+                            videoEditorService: container.videoEditorService
+                        )
+                    }
+                },
+                onCancel: {
+                    shareConfirmationItem = nil
+                }
+            )
+        }
+        .alert("Share Failed", isPresented: shareErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                shareErrorMessage = nil
+            }
+        } message: {
+            Text(shareErrorMessage ?? "")
+        }
+    }
+}
+
+private extension HistoryTabView {
+    var shareErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { shareErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    shareErrorMessage = nil
+                }
+            }
+        )
     }
 }
