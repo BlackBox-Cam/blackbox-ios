@@ -19,6 +19,8 @@ All notable changes to this project will be documented in this file.
 - Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
 - Added `ThermalMonitor` (`@MainActor @Observable`) as the first M6 service, observing `ProcessInfo.thermalStateDidChangeNotification` via `NotificationCenter.notifications(named:)` and exposing `thermalState` / `shouldThrottle` / `shouldWarn`.
 - Added the first app-wide M6 thermal banner on Home by wiring shared `ThermalMonitor` warning episodes into `HomeViewModel` / `HomeView`, including per-episode dismissal for thermal elevation, critical overheating, and system-pressure warnings.
+- Added matching app-wide M6 thermal/system-pressure banners to both History screens (`SessionHistoryView` and `SessionDetailView`) using the shared `ThermalMonitor` warning episode state and per-episode dismissal behavior.
+- Added the final app-shell M6 thermal/system-pressure banner to Settings via a lightweight `SettingsViewModel`, keeping the shared warning source and per-episode dismissal behavior consistent with Home and History.
 - Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
 - Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.

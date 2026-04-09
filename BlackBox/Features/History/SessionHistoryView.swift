@@ -40,6 +40,11 @@ struct SessionHistoryView: View {
             }
         }
         .navigationTitle("History")
+        .safeAreaInset(edge: .top) {
+            if let thermalWarningState = viewModel.activeThermalWarningState {
+                thermalWarningBanner(thermalWarningState)
+            }
+        }
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
                 if canEditSessions {
@@ -79,7 +84,8 @@ struct SessionHistoryView: View {
             viewModel: SessionHistoryViewModel(
                 database: database,
                 storageService: StorageService(database: database),
-                sessionLibraryRefreshController: SessionLibraryRefreshController()
+                sessionLibraryRefreshController: SessionLibraryRefreshController(),
+                thermalMonitor: ThermalMonitor()
             ),
             onOpenSession: { _ in }
         )
@@ -137,6 +143,38 @@ private extension SessionHistoryView {
         }
         .accessibilityElement(children: .combine)
         .accessibilityLabel(accessibilityLabel(for: session))
+    }
+
+    func thermalWarningBanner(_ warningState: ThermalWarningState) -> some View {
+        HStack(alignment: .top) {
+            HStack(alignment: .top) {
+                Image(systemName: "thermometer.sun.fill")
+                    .foregroundStyle(AppTheme.warningColor)
+                    .accessibilityHidden(true)
+
+                VStack(alignment: .leading) {
+                    Text(warningState.title)
+                        .font(.headline)
+
+                    Text(warningState.message)
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            Spacer()
+
+            Button("Dismiss", systemImage: "xmark") {
+                viewModel.dismissThermalWarning()
+            }
+            .labelStyle(.iconOnly)
+            .accessibilityLabel("Dismiss thermal warning")
+        }
+        .padding()
+        .background(AppTheme.warningColor.opacity(0.12))
+        .clipShape(.rect(cornerRadius: 12))
+        .padding(.horizontal)
     }
 
     func formattedDuration(start: Date, end: Date?) -> String {

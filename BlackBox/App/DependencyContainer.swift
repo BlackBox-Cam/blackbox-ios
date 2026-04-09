@@ -181,7 +181,8 @@ final class DependencyContainer {
         SessionHistoryViewModel(
             database: database,
             storageService: storageService,
-            sessionLibraryRefreshController: sessionLibraryRefreshController
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
+            thermalMonitor: thermalMonitor
         )
     }
 
@@ -191,7 +192,12 @@ final class DependencyContainer {
             database: database,
             storageService: storageService,
             sessionLibraryRefreshController: sessionLibraryRefreshController,
-            appSettings: appSettings
+            appSettings: appSettings,
+            thermalMonitor: thermalMonitor
         )
+    }
+
+    func makeSettingsViewModel() -> SettingsViewModel {
+        SettingsViewModel(thermalMonitor: thermalMonitor)
     }
 }

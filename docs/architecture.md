@@ -70,7 +70,7 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 | Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
 | Merge Entry | `SessionMergeEntryView` | `SessionMergeEntryViewModel` | `Features/Player/` |
 | Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
-| Settings | `SettingsView` | — (`@AppStorage` directly, mirrored into `AppSettings`) | `Features/Settings/` |
+| Settings | `SettingsView` | `SettingsViewModel` + local `@AppStorage` form state | `Features/Settings/` |
 
 ### 2.2 ViewModels
 

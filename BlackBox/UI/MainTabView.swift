@@ -18,7 +18,7 @@ struct MainTabView: View {
             }
 
             Tab("Settings", systemImage: "gearshape.fill") {
-                SettingsTabView()
+                SettingsTabView(container: container)
             }
         }
         .tint(AppTheme.accentColor)

@@ -14,6 +14,7 @@ final class SessionDetailViewModel {
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let appSettings: AppSettings
+    private let thermalMonitor: ThermalMonitorProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -22,13 +23,24 @@ final class SessionDetailViewModel {
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
-        appSettings: AppSettings
+        appSettings: AppSettings,
+        thermalMonitor: ThermalMonitorProtocol
     ) {
         self.sessionId = sessionId
         self.database = database
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.appSettings = appSettings
+        self.thermalMonitor = thermalMonitor
+    }
+
+    var activeThermalWarningState: ThermalWarningState? {
+        guard thermalMonitor.shouldShowAppWideWarning else { return nil }
+        return thermalMonitor.activeWarningState
+    }
+
+    func dismissThermalWarning() {
+        thermalMonitor.dismissCurrentWarning()
     }
 
     func onAppear() {
