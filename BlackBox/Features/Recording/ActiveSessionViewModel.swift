@@ -124,6 +124,10 @@ final class ActiveSessionViewModel {
         appSettings.speedUnitLabel
     }
 
+    var shouldShowThermalWarning: Bool {
+        sessionState == .recording && thermalMonitor.shouldWarn
+    }
+
     func setZoomFactor(_ factor: CGFloat) {
         cameraService.setZoomFactor(factor)
     }

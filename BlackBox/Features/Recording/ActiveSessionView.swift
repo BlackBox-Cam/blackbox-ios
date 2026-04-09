@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ActiveSessionView: View {
     @State private var viewModel: ActiveSessionViewModel
+    @State private var showThermalAlert = false
+    @State private var hasAcknowledgedThermalEpisode = false
     let onStopSession: (_ sessionId: String) -> Void
 
     init(viewModel: ActiveSessionViewModel, onStopSession: @escaping (_ sessionId: String) -> Void) {
@@ -67,6 +69,29 @@ struct ActiveSessionView: View {
         .onChange(of: viewModel.completedSessionID) { _, sessionId in
             guard let sessionId else { return }
             onStopSession(sessionId)
+        }
+        .onChange(of: viewModel.shouldShowThermalWarning) { _, shouldShowWarning in
+            if shouldShowWarning {
+                guard !hasAcknowledgedThermalEpisode else { return }
+                showThermalAlert = true
+            } else {
+                showThermalAlert = false
+                hasAcknowledgedThermalEpisode = false
+            }
+        }
+        .alert("Phone is Overheating", isPresented: $showThermalAlert) {
+            Button("Continue Recording") {
+                hasAcknowledgedThermalEpisode = true
+            }
+            Button("End Session", role: .destructive) {
+                Task {
+                    if let sessionId = await viewModel.stopSession() {
+                        onStopSession(sessionId)
+                    }
+                }
+            }
+        } message: {
+            Text("Your phone is getting very hot. Recording quality has been reduced. Consider ending the session or repositioning the phone out of direct sunlight.")
         }
     }
 }

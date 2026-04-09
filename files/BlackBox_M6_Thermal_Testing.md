@@ -112,29 +112,30 @@ func syncThermalThrottleState(rotateChunkIfRecording: Bool) async {
 When `shouldWarn` becomes true (thermal state `.critical`), show a prominent SwiftUI alert recommending the user end the session or reposition the phone. Do **not** auto-stop — let the user decide. If the user acknowledges the alert, it can be shown again after the device cools and later enters a new critical episode.
 
 ```swift
-// In ActiveSessionView, add a published property and alert:
-
-// The ViewModel exposes the thermal state:
-var showThermalWarning: Bool {
-    thermalMonitor.shouldWarn && sessionState == .recording
+// In ActiveSessionViewModel, expose a recording-only critical-warning flag:
+var shouldShowThermalWarning: Bool {
+    sessionState == .recording && thermalMonitor.shouldWarn
 }
 
-// In ActiveSessionView, add state for proper alert dismissal:
+// In ActiveSessionView, add local episode state for proper dismissal:
 @State private var showThermalAlert = false
-@State private var hasAcknowledgedThermalWarning = false
+@State private var hasAcknowledgedThermalEpisode = false
 
-// Observe the ViewModel's thermal state and present the alert once:
-.onChange(of: viewModel.showThermalWarning) {
-    if viewModel.showThermalWarning && !hasAcknowledgedThermalWarning {
+// Reset the episode when the device cools below the warning threshold.
+// Present once per critical episode while recording:
+.onChange(of: viewModel.shouldShowThermalWarning) { _, shouldShowWarning in
+    if shouldShowWarning {
+        guard !hasAcknowledgedThermalEpisode else { return }
         showThermalAlert = true
+    } else {
+        showThermalAlert = false
+        hasAcknowledgedThermalEpisode = false
     }
 }
 
-// The alert uses a proper @State binding so SwiftUI can dismiss it correctly:
 .alert("Phone is Overheating", isPresented: $showThermalAlert) {
     Button("Continue Recording") {
-        // User acknowledges — keep recording at reduced quality
-        hasAcknowledgedThermalWarning = true
+        hasAcknowledgedThermalEpisode = true
     }
     Button("End Session", role: .destructive) {
         Task {
@@ -144,30 +145,7 @@ var showThermalWarning: Bool {
         }
     }
 } message: {
-    Text("Your phone is getting very hot. Recording quality has been reduced. Consider ending the session or moving the phone out of direct sunlight.")
-}
-
-// Also show a persistent banner when throttled (not just the one-time alert):
-// Add to the ZStack, above the bottom controls. This banner is only shown
-// while actively recording.
-if viewModel.isThrottled {
-    VStack {
-        Spacer()
-        HStack(spacing: 8) {
-            Image(systemName: "thermometer.sun.fill")
-                .foregroundStyle(.orange)
-                .accessibilityHidden(true)
-            Text("Recording at reduced quality due to heat")
-                .font(.caption)
-                .foregroundStyle(.white)
-        }
-        .accessibilityElement(children: .combine)
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(.orange.opacity(0.3))
-        .clipShape(.capsule)
-        .padding(.bottom, 120) // Above the control bar
-    }
+    Text("Your phone is getting very hot. Recording quality has been reduced. Consider ending the session or repositioning the phone out of direct sunlight.")
 }
 ```
 
