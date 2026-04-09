@@ -70,11 +70,7 @@ final class SessionSummaryViewModel {
     var formattedDistance: String {
         guard case .loaded(let loadedSession) = session else { return "0 m" }
 
-        if loadedSession.totalDistanceMetres >= 1_000 {
-            return "\((loadedSession.totalDistanceMetres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
-        }
-
-        return "\(loadedSession.totalDistanceMetres.formatted(.number.precision(.fractionLength(0)))) m"
+        return DisplayFormatting.distance(loadedSession.totalDistanceMetres)
     }
 
     var formattedAverageSpeed: String {

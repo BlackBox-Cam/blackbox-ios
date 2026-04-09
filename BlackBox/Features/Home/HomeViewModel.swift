@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class HomeViewModel {
+final class HomeViewModel: ThermalWarningPresenting {
     private(set) var lastSession: Loadable<Session?> = .idle
     private(set) var totalStorageUsedBytes: Int64 = 0
     private(set) var storageWarningState: StorageWarningState = .ok
@@ -52,13 +52,12 @@ final class HomeViewModel {
         storageWarningState.isWarning
     }
 
-    var activeThermalWarningState: ThermalWarningState? {
-        guard thermalMonitor.shouldShowAppWideWarning else { return nil }
-        return thermalMonitor.activeWarningState
-    }
-
     var shouldShowThermalWarning: Bool {
         activeThermalWarningState != nil
+    }
+
+    var thermalWarningMonitor: ThermalMonitorProtocol {
+        thermalMonitor
     }
 
     func onAppear() {
@@ -68,10 +67,6 @@ final class HomeViewModel {
 
     func refresh() {
         loadData(showLoadingState: false)
-    }
-
-    func dismissThermalWarning() {
-        thermalMonitor.dismissCurrentWarning()
     }
 
     private func loadData(showLoadingState: Bool) {

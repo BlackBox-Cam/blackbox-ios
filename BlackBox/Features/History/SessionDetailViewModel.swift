@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class SessionDetailViewModel {
+final class SessionDetailViewModel: ThermalWarningPresenting {
     private(set) var session: Loadable<Session> = .idle
     private(set) var locationPointCount: Int = 0
     private(set) var chunkCount: Int = 0
@@ -34,13 +34,8 @@ final class SessionDetailViewModel {
         self.thermalMonitor = thermalMonitor
     }
 
-    var activeThermalWarningState: ThermalWarningState? {
-        guard thermalMonitor.shouldShowAppWideWarning else { return nil }
-        return thermalMonitor.activeWarningState
-    }
-
-    func dismissThermalWarning() {
-        thermalMonitor.dismissCurrentWarning()
+    var thermalWarningMonitor: ThermalMonitorProtocol {
+        thermalMonitor
     }
 
     func onAppear() {
@@ -77,18 +72,17 @@ final class SessionDetailViewModel {
     var formattedDuration: String {
         guard case .loaded(let loadedSession) = session else { return "--:--:--" }
 
-        let duration = max(0, (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime))
-        return Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 2)))
+        return DisplayFormatting.sessionDuration(
+            start: loadedSession.startTime,
+            end: loadedSession.endTime,
+            style: .paddedHours
+        )
     }
 
     var formattedDistance: String {
         guard case .loaded(let loadedSession) = session else { return "0 m" }
 
-        if loadedSession.totalDistanceMetres >= 1_000 {
-            return "\((loadedSession.totalDistanceMetres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
-        }
-
-        return "\(loadedSession.totalDistanceMetres.formatted(.number.precision(.fractionLength(0)))) m"
+        return DisplayFormatting.distance(loadedSession.totalDistanceMetres)
     }
 
     var formattedAverageSpeed: String {

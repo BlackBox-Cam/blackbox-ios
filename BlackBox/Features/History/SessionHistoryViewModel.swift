@@ -3,7 +3,7 @@ import Observation
 
 @MainActor
 @Observable
-final class SessionHistoryViewModel {
+final class SessionHistoryViewModel: ThermalWarningPresenting {
     private(set) var sessions: Loadable<[Session]> = .idle
     private(set) var isDeleting = false
 
@@ -26,13 +26,8 @@ final class SessionHistoryViewModel {
         self.thermalMonitor = thermalMonitor
     }
 
-    var activeThermalWarningState: ThermalWarningState? {
-        guard thermalMonitor.shouldShowAppWideWarning else { return nil }
-        return thermalMonitor.activeWarningState
-    }
-
-    func dismissThermalWarning() {
-        thermalMonitor.dismissCurrentWarning()
+    var thermalWarningMonitor: ThermalMonitorProtocol {
+        thermalMonitor
     }
 
     func onAppear() {

@@ -19,7 +19,11 @@ struct SettingsView: View {
         Form {
             if let thermalWarningState = viewModel.activeThermalWarningState {
                 Section {
-                    thermalWarningBanner(thermalWarningState)
+                    ThermalWarningBanner(
+                        warningState: thermalWarningState,
+                        addsOuterHorizontalPadding: false,
+                        onDismiss: viewModel.dismissThermalWarning
+                    )
                 }
             }
 
@@ -77,34 +81,6 @@ struct SettingsView: View {
 }
 
 private extension SettingsView {
-    func thermalWarningBanner(_ warningState: ThermalWarningState) -> some View {
-        HStack(alignment: .top) {
-            HStack(alignment: .top) {
-                Image(systemName: "thermometer.sun.fill")
-                    .foregroundStyle(AppTheme.warningColor)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading) {
-                    Text(warningState.title)
-                        .font(.headline)
-
-                    Text(warningState.message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            Spacer()
-
-            Button("Dismiss", systemImage: "xmark") {
-                viewModel.dismissThermalWarning()
-            }
-            .labelStyle(.iconOnly)
-            .accessibilityLabel("Dismiss thermal warning")
-        }
-    }
-
     var isLightModeBinding: Binding<Bool> {
         Binding(
             get: {

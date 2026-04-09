@@ -42,7 +42,10 @@ struct SessionHistoryView: View {
         .navigationTitle("History")
         .safeAreaInset(edge: .top) {
             if let thermalWarningState = viewModel.activeThermalWarningState {
-                thermalWarningBanner(thermalWarningState)
+                ThermalWarningBanner(
+                    warningState: thermalWarningState,
+                    onDismiss: viewModel.dismissThermalWarning
+                )
             }
         }
         .toolbar {
@@ -127,7 +130,7 @@ private extension SessionHistoryView {
 
                 HStack {
                     Label(formattedDuration(start: session.startTime, end: session.endTime), systemImage: "clock")
-                    Label(formattedDistance(session.totalDistanceMetres), systemImage: "road.lanes")
+                    Label(DisplayFormatting.distance(session.totalDistanceMetres), systemImage: "road.lanes")
                 }
                 .font(.caption)
                 .foregroundStyle(.secondary)
@@ -145,57 +148,16 @@ private extension SessionHistoryView {
         .accessibilityLabel(accessibilityLabel(for: session))
     }
 
-    func thermalWarningBanner(_ warningState: ThermalWarningState) -> some View {
-        HStack(alignment: .top) {
-            HStack(alignment: .top) {
-                Image(systemName: "thermometer.sun.fill")
-                    .foregroundStyle(AppTheme.warningColor)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading) {
-                    Text(warningState.title)
-                        .font(.headline)
-
-                    Text(warningState.message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            Spacer()
-
-            Button("Dismiss", systemImage: "xmark") {
-                viewModel.dismissThermalWarning()
-            }
-            .labelStyle(.iconOnly)
-            .accessibilityLabel("Dismiss thermal warning")
-        }
-        .padding()
-        .background(AppTheme.warningColor.opacity(0.12))
-        .clipShape(.rect(cornerRadius: 12))
-        .padding(.horizontal)
-    }
-
     func formattedDuration(start: Date, end: Date?) -> String {
-        let duration = max(0, (end ?? .now).timeIntervalSince(start))
-        if duration >= 3_600 {
-            return Duration.seconds(duration).formatted(.time(pattern: .hourMinuteSecond(padHourToLength: 1)))
-        }
-
-        return Duration.seconds(duration).formatted(.time(pattern: .minuteSecond(padMinuteToLength: 1)))
-    }
-
-    func formattedDistance(_ metres: Double) -> String {
-        if metres >= 1_000 {
-            return "\((metres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
-        }
-
-        return "\(metres.formatted(.number.precision(.fractionLength(0)))) m"
+        DisplayFormatting.sessionDuration(
+            start: start,
+            end: end,
+            style: .adaptiveHistoryList
+        )
     }
 
     func accessibilityLabel(for session: Session) -> String {
         let startedAt = session.startTime.formatted(date: .abbreviated, time: .shortened)
-        return "Session from \(startedAt), \(formattedDuration(start: session.startTime, end: session.endTime)), \(formattedDistance(session.totalDistanceMetres))"
+        return "Session from \(startedAt), \(formattedDuration(start: session.startTime, end: session.endTime)), \(DisplayFormatting.distance(session.totalDistanceMetres))"
     }
 }

@@ -197,6 +197,8 @@ Services are long-lived singleton-style objects. They outlive any individual scr
 | `SessionLibraryRefreshController` | `@MainActor @Observable` | Lightweight revision token used to refresh Home and History when sessions are completed or deleted elsewhere in the app. |
 | `MediaPathResolver` | `Sendable` | Resolves stale persisted `VideoChunk` and `EditedClip` paths against the current `Documents/BlackBox/...` storage layout plus the legacy `Documents/Recordings/` fallback. |
 | `StorageWarningState` | `Sendable` enum | Shared `< 500 MB` warning and `< 100 MB` critical thresholds for Home and active recording. |
+| `ThermalWarningPresenting` | `@MainActor` protocol extension | Shares app-wide `ThermalMonitor` banner-state access and dismiss actions across Home, History, and Settings view models. |
+| `DisplayFormatting` | Static UI helper | Centralises shared distance and date-range duration formatting used by Home, History, Session Detail, and Session Summary. |
 | `TouchTarget` | Static UI helper | Centralises the app-wide `48×48 pt` minimum hit area and `56×56 pt` recording-control minimum. |
 
 ### 2.5 Engine Layer

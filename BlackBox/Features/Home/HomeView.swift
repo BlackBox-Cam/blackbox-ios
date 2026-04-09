@@ -27,7 +27,10 @@ struct HomeView: View {
                 startRecordingButton
 
                 if let thermalWarningState = viewModel.activeThermalWarningState {
-                    thermalWarningBanner(thermalWarningState)
+                    ThermalWarningBanner(
+                        warningState: thermalWarningState,
+                        onDismiss: viewModel.dismissThermalWarning
+                    )
                 }
 
                 switch viewModel.lastSession {
@@ -128,7 +131,7 @@ private extension HomeView {
                     Spacer()
 
                     Label(
-                        formattedDistance(session.totalDistanceMetres),
+                        DisplayFormatting.distance(session.totalDistanceMetres),
                         systemImage: "road.lanes"
                     )
                 }
@@ -143,7 +146,11 @@ private extension HomeView {
                     Spacer()
 
                     Label(
-                        formattedDuration(start: session.startTime, end: session.endTime),
+                        DisplayFormatting.sessionDuration(
+                            start: session.startTime,
+                            end: session.endTime,
+                            style: .paddedHours
+                        ),
                         systemImage: "clock"
                     )
                 }
@@ -227,54 +234,7 @@ private extension HomeView {
         }
     }
 
-    func thermalWarningBanner(_ warningState: ThermalWarningState) -> some View {
-        HStack(alignment: .top) {
-            HStack(alignment: .top) {
-                Image(systemName: "thermometer.sun.fill")
-                    .foregroundStyle(AppTheme.warningColor)
-                    .accessibilityHidden(true)
-
-                VStack(alignment: .leading) {
-                    Text(warningState.title)
-                        .font(.headline)
-
-                    Text(warningState.message)
-                        .font(.footnote)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            .accessibilityElement(children: .combine)
-
-            Spacer()
-
-            Button("Dismiss", systemImage: "xmark") {
-                viewModel.dismissThermalWarning()
-            }
-            .labelStyle(.iconOnly)
-            .accessibilityLabel("Dismiss thermal warning")
-        }
-        .padding()
-        .background(AppTheme.warningColor.opacity(0.12))
-        .clipShape(.rect(cornerRadius: 12))
-        .padding(.horizontal)
-    }
-
-    func formattedDistance(_ metres: Double) -> String {
-        if metres >= 1_000 {
-            return "\((metres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
-        }
-
-        return "\(metres.formatted(.number.precision(.fractionLength(0)))) m"
-    }
-
     func formattedAverageSpeed(_ speedKmh: Double) -> String {
         settings.formatSpeed(speedKmh, includeAverageSuffix: true)
-    }
-
-    func formattedDuration(start: Date, end: Date?) -> String {
-        let duration = max(0, (end ?? .now).timeIntervalSince(start))
-        return Duration.seconds(duration).formatted(
-            .time(pattern: .hourMinuteSecond(padHourToLength: 2))
-        )
     }
 }
