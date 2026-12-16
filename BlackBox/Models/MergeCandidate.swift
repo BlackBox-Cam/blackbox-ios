@@ -102,9 +102,9 @@ enum MergeCandidate: Identifiable, Sendable, Hashable {
     var candidateKindTitle: String {
         switch self {
         case .editedClip:
-            return "Saved Clip"
+            return "Saved clip"
         case .rawSessionRange(let selection):
-            return selection.isWholeSession ? "Whole Session" : "Session Range"
+            return selection.isWholeSession ? "Whole drive" : "Part of drive"
         }
     }
 

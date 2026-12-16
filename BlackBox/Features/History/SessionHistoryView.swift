@@ -5,72 +5,80 @@ struct SessionHistoryView: View {
     @State private var selectedSessionIDs: Set<String> = []
     @State private var editMode: EditMode = .inactive
 
+    let settings: AppSettings
     let onOpenSession: (String) -> Void
 
     init(
         viewModel: SessionHistoryViewModel,
+        settings: AppSettings,
         onOpenSession: @escaping (String) -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
+        self.settings = settings
         self.onOpenSession = onOpenSession
     }
 
     var body: some View {
-        Group {
-            switch viewModel.sessions {
-            case .idle, .loading:
-                ProgressView("Loading sessions…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .loaded(let sessions):
-                if sessions.isEmpty {
-                    ContentUnavailableView(
-                        "No Sessions Yet",
-                        systemImage: "video.slash",
-                        description: Text("Record your first drive to see it here.")
-                    )
-                } else {
-                    sessionsList(sessions)
+        VStack(spacing: Spacing.s8) {
+            ScreenHeader(title: "History", subtitle: viewModel.librarySummary) {
+                if canEditSessions {
+                    Button(editMode.isEditing ? "Done" : "Select") {
+                        withAnimation {
+                            editMode = editMode.isEditing ? .inactive : .active
+                            selectedSessionIDs.removeAll()
+                        }
+                    }
+                    .buttonStyle(.blackBox(.pill))
                 }
-            case .failed(let message):
-                ContentUnavailableView(
-                    "Unable to Load History",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(message)
-                )
             }
-        }
-        .navigationTitle("History")
-        .safeAreaInset(edge: .top) {
+            .padding(.horizontal, Spacing.s20)
+
             if let thermalWarningState = viewModel.activeThermalWarningState {
                 ThermalWarningBanner(
                     warningState: thermalWarningState,
                     onDismiss: viewModel.dismissThermalWarning
                 )
             }
-        }
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if canEditSessions {
-                    EditButton()
+
+            switch viewModel.sessions {
+            case .idle, .loading:
+                ProgressView("Loading drives…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            case .loaded(let sessions):
+                if sessions.isEmpty {
+                    ContentUnavailableView(
+                        "No drives yet",
+                        systemImage: Icon.history.systemName,
+                        description: Text("Record your first drive to see it here.")
+                    )
+                } else {
+                    sessionsList
                 }
+            case .failed(let message):
+                ContentUnavailableView(
+                    "Couldn't load your drives",
+                    systemImage: Icon.warning.systemName,
+                    description: Text(message)
+                )
             }
         }
+        .padding(.top, Spacing.s8)
+        .screenBackground()
+        .toolbar(.hidden, for: .navigationBar)
         .environment(\.editMode, $editMode)
         .safeAreaInset(edge: .bottom) {
             if editMode == .active, !selectedSessionIDs.isEmpty {
-                Button("Delete \(selectedSessionIDs.count.formatted(.number)) Sessions", systemImage: "trash") {
+                Button(deleteSelectionTitle, systemImage: Icon.trash.systemName) {
                     Task {
                         await viewModel.deleteSessions(ids: selectedSessionIDs)
                         selectedSessionIDs.removeAll()
                         editMode = .inactive
                     }
                 }
-                .minimumTouchTarget()
-                .frame(maxWidth: .infinity)
-                .buttonStyle(.borderedProminent)
-                .tint(.red)
-                .padding()
-                .background(.bar)
+                .buttonStyle(.blackBox(.destructiveFill))
+                .padding(.horizontal, Spacing.s20)
+                .padding(.vertical, Spacing.s12)
+                .background(Palette.surface)
             }
         }
         .task {
@@ -90,6 +98,7 @@ struct SessionHistoryView: View {
                 sessionLibraryRefreshController: SessionLibraryRefreshController(),
                 thermalMonitor: ThermalMonitor()
             ),
+            settings: AppSettings(),
             onOpenSession: { _ in }
         )
     }
@@ -101,63 +110,66 @@ private extension SessionHistoryView {
         return !sessions.isEmpty
     }
 
-    func sessionsList(_ sessions: [Session]) -> some View {
-        List(sessions, selection: $selectedSessionIDs) { session in
-            sessionRow(session)
-                .contentShape(.rect)
-                .onTapGesture {
-                    guard editMode != .active else { return }
-                    onOpenSession(session.id)
-                }
-                .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                    if editMode != .active {
-                        Button("Delete", systemImage: "trash", role: .destructive) {
-                            Task {
-                                await viewModel.deleteSession(id: session.id)
+    var deleteSelectionTitle: String {
+        let count = selectedSessionIDs.count
+        return "Delete \(count.formatted(.number)) \(count == 1 ? "drive" : "drives")"
+    }
+
+    var sessionsList: some View {
+        List(selection: $selectedSessionIDs) {
+            ForEach(viewModel.sessionDays) { group in
+                Section {
+                    ForEach(group.sessions) { session in
+                        HistorySessionRow(
+                            session: session,
+                            settings: settings,
+                            isSelected: selectedSessionIDs.contains(session.id)
+                        )
+                        .onTapGesture {
+                            guard editMode != .active else { return }
+                            onOpenSession(session.id)
+                        }
+                        .accessibilityAddTraits(.isButton)
+                        .listRowBackground(Color.clear)
+                        .listRowSeparator(.hidden)
+                        .listRowInsets(EdgeInsets(top: Spacing.s4, leading: Spacing.s20, bottom: Spacing.s4, trailing: Spacing.s20))
+                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
+                            if editMode != .active {
+                                Button("Delete", systemImage: Icon.trash.systemName, role: .destructive) {
+                                    Task {
+                                        await viewModel.deleteSession(id: session.id)
+                                    }
+                                }
+                                .tint(Palette.recordFill)
                             }
                         }
                     }
+                } header: {
+                    SectionLabel(text: group.label)
+                        .listRowInsets(EdgeInsets(top: 0, leading: Spacing.s20, bottom: Spacing.s4, trailing: Spacing.s20))
                 }
+                .listSectionSeparator(.hidden)
+            }
         }
         .listStyle(.plain)
+        .scrollContentBackground(.hidden)
     }
+}
 
-    func sessionRow(_ session: Session) -> some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text(session.startTime.formatted(date: .abbreviated, time: .shortened))
-                    .font(.headline)
+/// One drive in History: "08:12 · 42 min", "28.4 km · avg 41 km/h" and its file size.
+private struct HistorySessionRow: View {
+    let session: Session
+    let settings: AppSettings
+    let isSelected: Bool
 
-                HStack {
-                    Label(formattedDuration(start: session.startTime, end: session.endTime), systemImage: "clock")
-                    Label(DisplayFormatting.distance(session.totalDistanceMetres), systemImage: "road.lanes")
-                }
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            }
-
-            Spacer()
-
-            if editMode != .active {
-                Image(systemName: "chevron.right")
-                    .foregroundStyle(.tertiary)
-                    .accessibilityHidden(true)
-            }
-        }
-        .accessibilityElement(children: .combine)
-        .accessibilityLabel(accessibilityLabel(for: session))
-    }
-
-    func formattedDuration(start: Date, end: Date?) -> String {
-        DisplayFormatting.sessionDuration(
-            start: start,
-            end: end,
-            style: .adaptiveHistoryList
+    var body: some View {
+        MediaRow(
+            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(start: session.startTime, end: session.endTime))",
+            subtitle: "\(DisplayFormatting.distance(session.totalDistanceMetres)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
+            value: DisplayFormatting.fileSize(session.totalFileSizeBytes),
+            isSelected: isSelected
         )
-    }
-
-    func accessibilityLabel(for session: Session) -> String {
-        let startedAt = session.startTime.formatted(date: .abbreviated, time: .shortened)
-        return "Session from \(startedAt), \(formattedDuration(start: session.startTime, end: session.endTime)), \(DisplayFormatting.distance(session.totalDistanceMetres))"
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Opens the drive's details")
     }
 }

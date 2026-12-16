@@ -16,61 +16,105 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        Form {
-            if let thermalWarningState = viewModel.activeThermalWarningState {
-                Section {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s8) {
+                ScreenHeader(title: "Settings")
+                    .padding(.bottom, Spacing.s4)
+
+                if let thermalWarningState = viewModel.activeThermalWarningState {
                     ThermalWarningBanner(
                         warningState: thermalWarningState,
                         addsOuterHorizontalPadding: false,
                         onDismiss: viewModel.dismissThermalWarning
                     )
                 }
+
+                SettingsGroup(title: "Recording") {
+                    SettingsRow(
+                        label: "Video quality",
+                        detail: qualityDetail,
+                        stacksControl: true
+                    ) {
+                        ChoiceSegmentedControl(
+                            accessibilityLabel: "Video quality",
+                            options: RecordingQualityPreset.allCases.map(\.rawValue),
+                            selection: $recordingResolution,
+                            title: { title(forPresetRawValue: $0) }
+                        )
+                    }
+
+                    SettingsRow(label: "Start with camera") {
+                        SettingsMenuValue(
+                            accessibilityLabel: "Start with camera",
+                            options: CameraSelection.allCases.map(\.rawValue),
+                            selection: $defaultCamera,
+                            title: { CameraSelection(rawValue: $0)?.title ?? $0 }
+                        )
+                    }
+
+                    SettingsRow(label: "Record audio") {
+                        Toggle("Record audio", isOn: $recordAudio)
+                            .toggleStyle(.blackBox)
+                            .labelsHidden()
+                    }
+                }
+
+                SettingsGroup(title: "Display") {
+                    SettingsRow(label: "Speed unit") {
+                        ChoiceSegmentedControl(
+                            accessibilityLabel: "Speed unit",
+                            options: SpeedUnit.allCases.map(\.rawValue),
+                            selection: $speedUnit,
+                            density: .compact,
+                            title: { SpeedUnit(rawValue: $0)?.title ?? $0 }
+                        )
+                    }
+
+                    SettingsRow(label: "Appearance") {
+                        ChoiceSegmentedControl(
+                            accessibilityLabel: "Appearance",
+                            options: ["dark", "light"],
+                            selection: $appearance,
+                            density: .compact,
+                            title: { $0 == "light" ? "Light" : "Dark" }
+                        )
+                    }
+                }
+
+                SettingsGroup(title: "Storage") {
+                    SettingsRow(label: "Storage limit") {
+                        SettingsMenuValue(
+                            accessibilityLabel: "Storage limit",
+                            options: StorageCapOption.allCases.map(\.rawValue),
+                            selection: $storageCapGB,
+                            title: { StorageCapOption(rawValue: $0)?.title ?? "\($0) GB" }
+                        )
+                    }
+
+                    SettingsRow(label: "Free up space automatically") {
+                        Toggle("Free up space automatically", isOn: $autoCleanup)
+                            .toggleStyle(.blackBox)
+                            .labelsHidden()
+                    }
+
+                    SettingsRow(label: "When full, delete") {
+                        SettingsMenuValue(
+                            accessibilityLabel: "When full, delete",
+                            options: CleanupPolicy.allCases.map(\.rawValue),
+                            selection: $cleanupPolicy,
+                            title: { CleanupPolicy(rawValue: $0)?.title ?? $0 }
+                        )
+                    }
+                    .disabled(!autoCleanup)
+                    .opacity(autoCleanup ? 1 : 0.5)
+                }
             }
-
-            Section("Recording") {
-                Picker("Resolution", selection: $recordingResolution) {
-                    ForEach(RecordingQualityPreset.allCases, id: \.rawValue) { preset in
-                        Text(title(for: preset)).tag(preset.rawValue)
-                    }
-                }
-
-                Picker("Speed Unit", selection: $speedUnit) {
-                    ForEach(SpeedUnit.allCases, id: \.rawValue) { unit in
-                        Text(unit.title).tag(unit.rawValue)
-                    }
-                }
-
-                Picker("Default Camera", selection: $defaultCamera) {
-                    ForEach(CameraSelection.allCases, id: \.rawValue) { camera in
-                        Text(camera.title).tag(camera.rawValue)
-                    }
-                }
-
-                Toggle("Record Audio", isOn: $recordAudio)
-            }
-
-            Section("Storage") {
-                Picker("Storage Cap", selection: $storageCapGB) {
-                    ForEach(StorageCapOption.allCases, id: \.rawValue) { option in
-                        Text(option.title).tag(option.rawValue)
-                    }
-                }
-
-                Toggle("Auto Cleanup", isOn: $autoCleanup)
-
-                Picker("Cleanup Policy", selection: $cleanupPolicy) {
-                    ForEach(CleanupPolicy.allCases, id: \.rawValue) { policy in
-                        Text(policy.title).tag(policy.rawValue)
-                    }
-                }
-                .disabled(!autoCleanup)
-            }
-
-            Section("Appearance") {
-                Toggle("Light Mode", isOn: isLightModeBinding)
-            }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
         }
-        .navigationTitle("Settings")
+        .screenBackground()
+        .toolbar(.hidden, for: .navigationBar)
     }
 }
 
@@ -81,25 +125,20 @@ struct SettingsView: View {
 }
 
 private extension SettingsView {
-    var isLightModeBinding: Binding<Bool> {
-        Binding(
-            get: {
-                appearance == "light"
-            },
-            set: { isLightMode in
-                appearance = isLightMode ? "light" : "dark"
-            }
-        )
+    /// "1080p · 30 fps", explaining the chosen quality in the row's second line.
+    var qualityDetail: String {
+        let preset = RecordingQualityPreset(rawValue: recordingResolution) ?? .compact
+        return DisplayFormatting.qualitySummary(preset)
     }
 
-    func title(for preset: RecordingQualityPreset) -> String {
-        switch preset {
+    func title(forPresetRawValue rawValue: String) -> String {
+        switch RecordingQualityPreset(rawValue: rawValue) {
         case .high:
-            return "High (1080p / 30 fps)"
+            return "High"
         case .standard:
-            return "Standard (720p / 30 fps)"
-        case .compact:
-            return "Compact (720p / 24 fps)"
+            return "Standard"
+        case .compact, nil:
+            return "Compact"
         }
     }
 }
@@ -125,7 +164,7 @@ enum CameraSelection: String, CaseIterable {
     var title: String {
         switch self {
         case .back:
-            return "Back"
+            return "Rear"
         case .front:
             return "Front"
         }
@@ -144,7 +183,7 @@ private enum StorageCapOption: Int, CaseIterable {
     var title: String {
         switch self {
         case .noCap:
-            return "No Cap"
+            return "No limit"
         case .fiveGB:
             return "5 GB"
         case .tenGB:
@@ -172,11 +211,11 @@ enum CleanupPolicy: String, CaseIterable {
         case .off:
             return "Off"
         case .deleteOldestSessionsFirst:
-            return "Delete Oldest Sessions First"
+            return "Oldest drives first"
         case .deleteLargestEditedClipsFirst:
-            return "Delete Largest Edited Clips First"
+            return "Largest edited clips first"
         case .deleteOldestEditedClipsFirst:
-            return "Delete Oldest Edited Clips First"
+            return "Oldest edited clips first"
         }
     }
 }

@@ -3,7 +3,6 @@ import AVKit
 
 struct VideoPlayerView: View {
     @State private var viewModel: VideoPlayerViewModel
-    @Environment(\.dismiss) private var dismiss
 
     let onTrim: (() -> Void)?
     let onMerge: (() -> Void)?
@@ -22,80 +21,102 @@ struct VideoPlayerView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            header
-            content
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .background(.black)
-        .toolbar {
-            ToolbarItemGroup(placement: .topBarTrailing) {
-                if let onTrim {
-                    Button("Trim", systemImage: "scissors") {
-                        onTrim()
-                    }
-                    .minimumTouchTarget()
-                }
+        VStack(alignment: .leading, spacing: Spacing.s20) {
+            PlayerHeader(
+                title: viewModel.formattedSessionDate,
+                subtitle: viewModel.formattedSessionDuration
+            )
+            .padding(.horizontal, Spacing.s20)
 
-                if let onMerge {
-                    Button("Merge", systemImage: "square.stack.3d.down.right") {
-                        onMerge()
-                    }
-                    .minimumTouchTarget()
-                }
+            PlayerContent(playerState: viewModel.playerState)
+                .aspectRatio(16 / 9, contentMode: .fit)
+                .frame(maxWidth: .infinity)
+                .background(Palette.camera)
 
-                if let onShare {
-                    Button("Share", systemImage: "square.and.arrow.up") {
-                        guard let item = viewModel.shareConfirmationItem else { return }
-                        onShare(item)
+            Spacer(minLength: 0)
+
+            if hasTools {
+                HStack {
+                    if let onTrim {
+                        PlayerToolButton(title: "Trim", icon: .scissors, action: onTrim)
+                            .accessibilityLabel("Trim this video")
                     }
-                    .minimumTouchTarget()
+
+                    if let onMerge {
+                        PlayerToolButton(title: "Merge", icon: .merge, action: onMerge)
+                            .accessibilityLabel("Merge with other drives")
+                    }
+
+                    if let onShare {
+                        PlayerToolButton(title: "Share", icon: .share) {
+                            guard let item = viewModel.shareConfirmationItem else { return }
+                            onShare(item)
+                        }
+                        .accessibilityLabel("Share this video")
+                    }
                 }
+                .padding(.horizontal, Spacing.s20)
+                .padding(.bottom, Spacing.s8)
             }
         }
-        .toolbarBackground(.hidden, for: .navigationBar)
-        .toolbarColorScheme(.dark, for: .navigationBar)
+        .padding(.top, Spacing.s8)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             viewModel.onAppear()
         }
     }
 
-    private var header: some View {
-        VStack(spacing: 4) {
-            Text(viewModel.formattedSessionDate)
-                .font(.subheadline.weight(.semibold))
-                .foregroundStyle(.white)
-
-            Text(viewModel.formattedSessionDuration)
-                .font(.caption.monospacedDigit())
-                .foregroundStyle(.white.opacity(0.7))
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .background(.black.opacity(0.9))
+    private var hasTools: Bool {
+        onTrim != nil || onMerge != nil || onShare != nil
     }
+}
 
-    @ViewBuilder
-    private var content: some View {
-        switch viewModel.playerState {
+/// "Today, 08:12" in `nav-title` with the duration under it.
+private struct PlayerHeader: View {
+    let title: String
+    let subtitle: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .textStyle(.navTitle)
+                .foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+
+            Text(subtitle)
+                .textStyle(.numericLabel)
+                .foregroundStyle(Palette.inkMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// The video area: always on `camera`, which never changes with the theme.
+private struct PlayerContent: View {
+    let playerState: Loadable<AVPlayer>
+
+    var body: some View {
+        switch playerState {
         case .idle, .loading:
             ProgressView("Loading video…")
-                .tint(.white)
-                .foregroundStyle(.white)
+                .tint(Palette.onFootage)
+                .foregroundStyle(Palette.onFootage)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .loaded(let player):
             VideoPlayerRepresentable(player: player)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed(let message):
             ContentUnavailableView(
-                "Playback Error",
-                systemImage: "exclamationmark.triangle",
+                "Couldn't play this video",
+                systemImage: Icon.warning.systemName,
                 description: Text(message)
             )
+            .foregroundStyle(Palette.onFootage)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
-            .foregroundStyle(.white)
         }
     }
 }

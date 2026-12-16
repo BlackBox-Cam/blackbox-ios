@@ -1,9 +1,8 @@
 import SwiftUI
 
 enum AppTheme {
-    static let accentColor: Color = .gray
-    static let warningColor: Color = .yellow
-    static let cardMaterial: Material = .ultraThinMaterial
+    static let accentColor: Color = Palette.accent
+    static let warningColor: Color = Palette.warning
     static let defaultAppearance = "dark"
 
     static func preferredColorScheme(for appearance: String) -> ColorScheme {

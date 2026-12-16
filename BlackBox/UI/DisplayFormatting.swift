@@ -6,6 +6,15 @@ enum DisplayFormatting {
         case adaptiveHistoryList
     }
 
+    /// Distance split into number and unit, for layouts that mute the unit: ("28.4", "km").
+    static func distanceParts(_ metres: Double) -> (value: String, unit: String) {
+        if metres >= 1_000 {
+            return ((metres / 1_000).formatted(.number.precision(.fractionLength(1))), "km")
+        }
+
+        return (metres.formatted(.number.precision(.fractionLength(0))), "m")
+    }
+
     static func distance(_ metres: Double) -> String {
         if metres >= 1_000 {
             return "\((metres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"
@@ -37,5 +46,81 @@ enum DisplayFormatting {
                 .time(pattern: .minuteSecond(padMinuteToLength: 1))
             )
         }
+    }
+
+    /// The recording setup as a chip reads it: "1080p · 30 fps".
+    static func qualitySummary(_ preset: RecordingQualityPreset) -> String {
+        "\(resolutionLabel(preset)) · \(preset.frameRate.formatted(.number)) fps"
+    }
+
+    static func resolutionLabel(_ preset: RecordingQualityPreset) -> String {
+        switch preset {
+        case .high: "1080p"
+        case .standard, .compact: "720p"
+        }
+    }
+
+    /// Translates free space into what it means for the driver, using the preset's
+    /// average bitrates: "About 55 hours of recording left".
+    static func recordingTimeLeft(bytes: Int64, preset: RecordingQualityPreset) -> String {
+        let bytesPerSecond = Double(preset.averageVideoBitRate + preset.audioBitRate) / 8
+        guard bytesPerSecond > 0, bytes > 0 else { return "No recording time left" }
+
+        let hours = Double(bytes) / bytesPerSecond / 3_600
+        if hours >= 1 {
+            let wholeHours = Int(hours.rounded(.down))
+            return "About \(wholeHours.formatted(.number)) \(wholeHours == 1 ? "hour" : "hours") of recording left"
+        }
+
+        let minutes = max(1, Int((hours * 60).rounded(.down)))
+        return "About \(minutes.formatted(.number)) min of recording left"
+    }
+
+    /// Time of day for titles and ranges, in the user's locale ("08:12" or "8:12 AM").
+    static func timeOfDay(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .shortened)
+    }
+
+    /// Day label for grouping and subtitles: "Today", "Yesterday" or "16 Dec".
+    static func dayLabel(_ date: Date, calendar: Calendar = .current) -> String {
+        if calendar.isDateInToday(date) {
+            return "Today"
+        }
+
+        if calendar.isDateInYesterday(date) {
+            return "Yesterday"
+        }
+
+        return date.formatted(.dateTime.day().month(.abbreviated))
+    }
+
+    /// "Today, 08:12": how a drive or clip is named, never by file name.
+    static func dayAndTime(_ date: Date) -> String {
+        "\(dayLabel(date)), \(timeOfDay(date))"
+    }
+
+    /// "Today · 08:12 – 08:54" (en dash for time ranges, middle dot between facts).
+    static func driveTimeRange(start: Date, end: Date?) -> String {
+        guard let end else {
+            return "\(dayLabel(start)) · \(timeOfDay(start))"
+        }
+
+        return "\(dayLabel(start)) · \(timeOfDay(start)) – \(timeOfDay(end))"
+    }
+
+    /// Compact duration for row titles: "42 min" or "1 h 05 min".
+    static func shortDuration(start: Date, end: Date?) -> String {
+        let minutes = Int(max(0, (end ?? .now).timeIntervalSince(start)) / 60)
+        if minutes >= 60 {
+            let remainder = minutes % 60
+            let paddedRemainder = remainder < 10 ? "0\(remainder)" : "\(remainder)"
+            return "\((minutes / 60).formatted(.number)) h \(paddedRemainder) min"
+        }
+
+        return "\(minutes.formatted(.number)) min"
+    }
+
+    static func fileSize(_ bytes: Int64) -> String {
+        bytes.formatted(.byteCount(style: .file))
     }
 }

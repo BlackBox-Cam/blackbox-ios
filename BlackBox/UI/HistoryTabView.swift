@@ -11,6 +11,7 @@ struct HistoryTabView: View {
         NavigationStack(path: $coordinator.path) {
             SessionHistoryView(
                 viewModel: container.makeSessionHistoryViewModel(),
+                settings: container.appSettings,
                 onOpenSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }

@@ -14,9 +14,9 @@ final class SessionMergeEntryViewModel {
         var title: String {
             switch self {
             case .wholeSession:
-                return "Whole Session"
+                return "Whole drive"
             case .trimmedRange:
-                return "Trimmed Range"
+                return "Part of drive"
             }
         }
     }
@@ -127,8 +127,8 @@ final class SessionMergeEntryViewModel {
     }
 
     var selectedCandidateSummary: String {
-        guard let selectedCandidate else { return "Candidate unavailable" }
-        return "\(selectedCandidate.candidateKindTitle) • \(formattedSelectedDuration)"
+        guard let selectedCandidate else { return "Nothing to merge yet" }
+        return "\(selectedCandidate.candidateKindTitle) · \(formattedSelectedDuration)"
     }
 
     var formattedMergeProgress: String {

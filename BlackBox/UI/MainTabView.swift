@@ -5,23 +5,27 @@ struct MainTabView: View {
 
     var body: some View {
         TabView {
-            Tab("Home", systemImage: "house.fill") {
+            Tab("Home", systemImage: Icon.home.systemName) {
                 HomeTabView(container: container)
+                    .tabBarSurface()
             }
 
-            Tab("History", systemImage: "clock.fill") {
+            Tab("History", systemImage: Icon.history.systemName) {
                 HistoryTabView(container: container)
+                    .tabBarSurface()
             }
 
-            Tab("Clips", systemImage: "film.stack.fill") {
+            Tab("Clips", systemImage: Icon.clips.systemName) {
                 ClipsTabView(container: container)
+                    .tabBarSurface()
             }
 
-            Tab("Settings", systemImage: "gearshape.fill") {
+            Tab("Settings", systemImage: Icon.settings.systemName) {
                 SettingsTabView(container: container)
+                    .tabBarSurface()
             }
         }
-        .tint(AppTheme.accentColor)
+        .tint(Palette.accent)
         .background {
             SharePresenterView(shareService: container.shareService)
         }

@@ -20,90 +20,79 @@ struct SavedClipsView: View {
     }
 
     var body: some View {
-        Group {
-            switch viewModel.clips {
-            case .idle, .loading:
-                ProgressView("Loading clips…")
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .failed(let message):
-                ContentUnavailableView(
-                    "Unable to Load Clips",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(message)
-                )
-            case .loaded(let clips):
-                if clips.isEmpty {
-                    ContentUnavailableView(
-                        "No Saved Clips",
-                        systemImage: "film.stack",
-                        description: Text("Trimmed and merged clips will appear here.")
-                    )
-                } else {
-                    List(clips) { clip in
-                        SavedClipRow(
-                            clip: clip,
-                            thumbnail: viewModel.thumbnail(for: clip.id),
-                            formattedDuration: viewModel.formattedDuration(for: clip),
-                            formattedFileSize: viewModel.formattedFileSize(for: clip),
-                            badgeTitle: viewModel.badgeTitle(for: clip),
-                            isSelectingForMerge: viewModel.isSelectingForMerge,
-                            isSelected: viewModel.selectedClipIds.contains(clip.id),
-                            onTap: {
-                                if viewModel.isSelectingForMerge {
-                                    viewModel.toggleSelection(clipId: clip.id)
-                                    return
-                                }
+        ScrollView {
+            VStack(spacing: Spacing.s12) {
+                ScreenHeader(title: "Clips", subtitle: viewModel.librarySummary) {
+                    if viewModel.isSelectingForMerge {
+                        Button("Cancel") {
+                            viewModel.cancelMergeSelection()
+                        }
+                        .buttonStyle(.blackBox(.pill))
+                    } else if hasClips {
+                        Button("Merge", systemImage: Icon.merge.systemName) {
+                            viewModel.beginMergeSelection()
+                        }
+                        .buttonStyle(.blackBox(.pillPrimary))
+                        .accessibilityLabel("Choose clips to merge")
+                    }
+                }
 
-                                onOpenClip(clip)
-                            }
+                switch viewModel.clips {
+                case .idle, .loading:
+                    ProgressView("Loading clips…")
+                        .frame(maxWidth: .infinity, minHeight: 240)
+                case .failed(let message):
+                    ContentUnavailableView(
+                        "Couldn't load your clips",
+                        systemImage: Icon.warning.systemName,
+                        description: Text(message)
+                    )
+                case .loaded(let clips):
+                    if clips.isEmpty {
+                        ContentUnavailableView(
+                            "No clips yet",
+                            systemImage: Icon.clips.systemName,
+                            description: Text("Trimmed and merged clips will appear here.")
                         )
-                        .listRowSeparator(.visible)
-                        .swipeActions(edge: .trailing, allowsFullSwipe: true) {
-                            if !viewModel.isSelectingForMerge {
-                                Button("Delete", systemImage: "trash") {
-                                    clipPendingDeletion = clip
-                                }
-                                .tint(.red)
-                                
-                                Button("Share", systemImage: "square.and.arrow.up") {
-                                    onShareClip(viewModel.shareConfirmationItem(for: clip))
-                                }
-                            }
-                        }
-                        .contextMenu {
-                            Button("Share", systemImage: "square.and.arrow.up") {
-                                onShareClip(viewModel.shareConfirmationItem(for: clip))
-                            }
-                        }
+                    } else {
+                        ChoiceSegmentedControl(
+                            accessibilityLabel: "Show",
+                            options: ClipFilter.allCases,
+                            selection: $viewModel.clipFilter,
+                            title: \.title
+                        )
+
+                        clipsGrid
                     }
-                    .listStyle(.plain)
                 }
             }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
         }
-        .navigationTitle("Clips")
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                if viewModel.isSelectingForMerge {
-                    Button("Cancel") {
-                        viewModel.cancelMergeSelection()
-                    }
-                    .minimumTouchTarget()
-                } else {
-                    Button("Merge", systemImage: "square.stack.3d.down.right") {
-                        viewModel.beginMergeSelection()
-                    }
-                    .minimumTouchTarget()
-                }
-            }
-        }
+        .screenBackground()
+        .toolbar(.hidden, for: .navigationBar)
         .safeAreaInset(edge: .bottom) {
             if viewModel.isSelectingForMerge {
-                mergeActionBar
+                MergeSelectionBar(
+                    title: viewModel.mergeButtonTitle,
+                    canMerge: viewModel.canMerge,
+                    onMerge: { viewModel.mergeSelectedClips() }
+                )
             }
         }
         .overlay {
             if viewModel.isMerging {
-                mergeProgressOverlay
+                ZStack {
+                    Palette.surface
+                        .ignoresSafeArea()
+
+                    ProgressRing(
+                        progress: viewModel.mergeProgress,
+                        title: "Merging \(viewModel.selectedClipIds.count.formatted(.number)) clips",
+                        detail: "Your clips stay as they are"
+                    )
+                }
             }
         }
         .alert(viewModel.errorTitle, isPresented: errorIsPresented) {
@@ -114,7 +103,7 @@ struct SavedClipsView: View {
             Text(viewModel.errorMessage ?? "")
         }
         .alert(
-            "Delete Clip?",
+            "Delete this clip?",
             isPresented: clipDeletionIsPresented,
             presenting: clipPendingDeletion
         ) { clip in
@@ -124,8 +113,8 @@ struct SavedClipsView: View {
             Button("Cancel", role: .cancel) {
                 clipPendingDeletion = nil
             }
-        } message: { clip in
-            Text("This removes the clip file, cached thumbnail, and saved metadata for \(viewModel.badgeTitle(for: clip).lowercased()) clip playback.")
+        } message: { _ in
+            Text("This deletes the clip. The drives it was made from are not affected.")
         }
         .task {
             viewModel.onAppear()
@@ -157,34 +146,48 @@ struct SavedClipsView: View {
 }
 
 private extension SavedClipsView {
-    var mergeActionBar: some View {
-        VStack {
-            Button(viewModel.mergeButtonTitle) {
-                viewModel.mergeSelectedClips()
-            }
-            .minimumTouchTarget(height: TouchTarget.minimum)
-            .buttonStyle(.borderedProminent)
-            .disabled(!viewModel.canMerge)
-            .frame(maxWidth: .infinity)
-        }
-        .padding()
-        .background(.regularMaterial)
+    var hasClips: Bool {
+        guard case .loaded(let clips) = viewModel.clips else { return false }
+        return !clips.isEmpty
     }
 
-    var mergeProgressOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
+    var clipsGrid: some View {
+        LazyVGrid(
+            columns: [GridItem(.flexible(), spacing: Spacing.s12), GridItem(.flexible(), spacing: Spacing.s12)],
+            spacing: Spacing.s12
+        ) {
+            ForEach(viewModel.filteredClips) { clip in
+                SavedClipCard(
+                    title: DisplayFormatting.dayAndTime(clip.createdAt),
+                    thumbnail: viewModel.thumbnail(for: clip.id),
+                    formattedDuration: viewModel.formattedDuration(for: clip),
+                    formattedFileSize: viewModel.formattedFileSize(for: clip),
+                    badgeTitle: viewModel.badgeTitle(for: clip),
+                    isSelectingForMerge: viewModel.isSelectingForMerge,
+                    isSelected: viewModel.selectedClipIds.contains(clip.id),
+                    onOpen: {
+                        if viewModel.isSelectingForMerge {
+                            viewModel.toggleSelection(clipId: clip.id)
+                        } else {
+                            onOpenClip(clip)
+                        }
+                    },
+                    onShare: {
+                        onShareClip(viewModel.shareConfirmationItem(for: clip))
+                    }
+                )
+                .contextMenu {
+                    if !viewModel.isSelectingForMerge {
+                        Button("Share", systemImage: Icon.share.systemName) {
+                            onShareClip(viewModel.shareConfirmationItem(for: clip))
+                        }
 
-            VStack {
-                ProgressView(value: viewModel.mergeProgress)
-                    .progressViewStyle(.linear)
-                Text("Merging clips… \(viewModel.formattedMergeProgress)")
-                    .foregroundStyle(.secondary)
+                        Button("Delete", systemImage: Icon.trash.systemName, role: .destructive) {
+                            clipPendingDeletion = clip
+                        }
+                    }
+                }
             }
-            .padding()
-            .background(.regularMaterial)
-            .clipShape(.rect(cornerRadius: 16))
         }
     }
 
@@ -211,81 +214,100 @@ private extension SavedClipsView {
     }
 }
 
-private struct SavedClipRow: View {
-    let clip: EditedClip
+/// Bottom bar while choosing clips to merge. A disabled Merge keeps its place and says why.
+private struct MergeSelectionBar: View {
+    let title: String
+    let canMerge: Bool
+    let onMerge: () -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.s8) {
+            if !canMerge {
+                Text("Pick at least 2 to merge")
+                    .textStyle(.label, weight: .medium)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+
+            Button(title, systemImage: Icon.merge.systemName, action: onMerge)
+                .buttonStyle(.blackBox(.primary))
+                .disabled(!canMerge)
+        }
+        .padding(.horizontal, Spacing.s20)
+        .padding(.vertical, Spacing.s12)
+        .background(Palette.surface)
+    }
+}
+
+/// One clip in the grid: its frame with the type and length over it, then its name, size and a
+/// Share button. While choosing clips to merge, a tap selects it instead of opening it.
+private struct SavedClipCard: View {
+    let title: String
     let thumbnail: UIImage?
     let formattedDuration: String
     let formattedFileSize: String
     let badgeTitle: String
     let isSelectingForMerge: Bool
     let isSelected: Bool
-    let onTap: () -> Void
+    let onOpen: () -> Void
+    let onShare: () -> Void
 
     var body: some View {
-        Button(action: onTap) {
-            HStack {
-                thumbnailView
-
-                VStack(alignment: .leading) {
-                    HStack {
-                        Text(clip.createdAt.formatted(date: .abbreviated, time: .shortened))
-                            .foregroundStyle(.primary)
-
-                        Text(badgeTitle)
-                            .font(.caption.bold())
-                            .padding(.horizontal, 8)
-                            .padding(.vertical, 4)
-                            .background(.quaternary)
-                            .clipShape(.capsule)
+        VStack(spacing: 0) {
+            Button(action: onOpen) {
+                VideoThumbnail(image: thumbnail, cornerRadius: 0)
+                    .aspectRatio(16 / 10, contentMode: .fit)
+                    .overlay(alignment: .topLeading) {
+                        FootageBadge(text: badgeTitle)
+                            .padding(Spacing.s8)
                     }
-
-                    HStack {
-                        Text(formattedDuration)
-                        Text(formattedFileSize)
+                    .overlay(alignment: .bottomTrailing) {
+                        FootageBadge(text: formattedDuration, isNumeric: true)
+                            .padding(Spacing.s8)
                     }
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                }
+                    .overlay(alignment: .topTrailing) {
+                        if isSelectingForMerge {
+                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                .font(.system(size: 22, weight: .semibold))
+                                .foregroundStyle(isSelected ? Palette.accent : Palette.onFootage)
+                                .padding(Spacing.s6)
+                                .accessibilityHidden(true)
+                        }
+                    }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("\(badgeTitle) clip, \(title), \(formattedDuration)")
+            .accessibilityHint(isSelectingForMerge ? "Selects this clip to merge" : "Plays the clip")
+            .accessibilityAddTraits(isSelected ? .isSelected : [])
 
-                Spacer()
+            HStack(spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(title)
+                        .textStyle(.caption, weight: .semibold)
+                        .foregroundStyle(Palette.ink)
 
-                if isSelectingForMerge {
-                    Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                        .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                        .accessibilityHidden(true)
+                    Text(formattedFileSize)
+                        .textStyle(.numericLabel)
+                        .foregroundStyle(Palette.inkMuted)
                 }
+                .lineLimit(1)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button("Share clip", systemImage: Icon.share.systemName, action: onShare)
+                    .buttonStyle(.icon)
+                    .accessibilityLabel("Share clip")
+                    .disabled(isSelectingForMerge)
+            }
+            .padding(.leading, Spacing.s12)
+            .padding(.trailing, Spacing.s4)
+            .padding(.vertical, Spacing.s4)
+        }
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
+        .clipShape(.rect(cornerRadius: Radius.lg))
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Radius.lg)
+                    .strokeBorder(Palette.accent, lineWidth: 2)
             }
         }
-        .buttonStyle(.plain)
-        .accessibilityLabel(accessibilityLabel)
-    }
-
-    @ViewBuilder
-    private var thumbnailView: some View {
-        Group {
-            if let thumbnail {
-                Image(uiImage: thumbnail)
-                    .resizable()
-                    .scaledToFill()
-            } else {
-                ZStack {
-                    RoundedRectangle(cornerRadius: 12)
-                        .fill(.quaternary)
-                    Image(systemName: "film")
-                        .foregroundStyle(.secondary)
-                }
-            }
-        }
-        .frame(width: 96, height: 54)
-        .clipShape(.rect(cornerRadius: 12))
-        .accessibilityHidden(true)
-    }
-
-    private var accessibilityLabel: String {
-        if isSelectingForMerge {
-            return isSelected ? "Deselect clip" : "Select clip"
-        }
-
-        return "\(badgeTitle) clip"
     }
 }

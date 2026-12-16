@@ -13,6 +13,9 @@ struct ActiveSessionView: View {
 
     var body: some View {
         ZStack {
+            Palette.camera
+                .ignoresSafeArea()
+
             CameraPreviewRepresentable(
                 session: viewModel.captureSession,
                 cameraPosition: viewModel.cameraPosition
@@ -24,45 +27,75 @@ struct ActiveSessionView: View {
                 .accessibilityLabel("Camera preview")
                 .accessibilityHint("Double-tap to switch cameras")
 
-            VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: Spacing.s12) {
                 RecordingTopHUD(
                     sessionState: viewModel.sessionState,
                     formattedTime: viewModel.formattedElapsedTime,
-                    currentSpeed: viewModel.currentSpeed,
-                    speedUnitLabel: viewModel.speedUnitLabel,
                     isMuted: viewModel.isMuted
                 )
 
-                Spacer()
-
-                storageWarningBanner
-
-                RecordingZoomControl(
-                    zoomFactors: viewModel.availableZoomFactors,
-                    selectedZoomFactor: viewModel.currentZoomFactor,
-                    labelForZoomFactor: { factor in
-                        viewModel.formattedZoomFactor(factor)
-                    },
-                    onSelectZoomFactor: { factor in
-                        viewModel.setZoomFactor(factor)
-                    }
+                RecordingAlertBanner(
+                    storageWarningState: viewModel.storageWarningState,
+                    isThermallyThrottled: viewModel.isThermallyThrottled
                 )
 
+                SpeedDisplay(
+                    currentSpeed: viewModel.currentSpeed,
+                    unitLabel: viewModel.speedUnitLabel,
+                    detail: speedDetail
+                )
+
+                Spacer(minLength: Spacing.s12)
+
+                CameraSwitchHint()
+                    .frame(maxWidth: .infinity)
+
+                HStack(alignment: .bottom) {
+                    LiveTimestamp()
+
+                    Spacer()
+
+                    RecordingZoomControl(
+                        zoomFactors: viewModel.availableZoomFactors,
+                        selectedZoomFactor: viewModel.currentZoomFactor,
+                        labelForZoomFactor: { factor in
+                            viewModel.formattedZoomFactor(factor)
+                        },
+                        onSelectZoomFactor: { factor in
+                            viewModel.setZoomFactor(factor)
+                        }
+                    )
+                }
+            }
+            .padding(.horizontal, Spacing.s16)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s12)
+            .safeAreaInset(edge: .bottom, spacing: 0) {
                 RecordingBottomControls(
                     isMuted: viewModel.isMuted,
                     sessionState: viewModel.sessionState,
                     onToggleMute: { viewModel.toggleMute() },
                     onTogglePause: { viewModel.togglePause() },
-                    onStop: {
-                        Task {
-                            if let sessionId = await viewModel.stopSession() {
-                                onStopSession(sessionId)
-                            }
-                        }
-                    }
+                    onStop: stopAndSave
                 )
             }
+
+            if showThermalAlert {
+                OverheatingDialog(
+                    onEndDrive: {
+                        showThermalAlert = false
+                        stopAndSave()
+                    },
+                    onKeepRecording: {
+                        hasAcknowledgedThermalEpisode = true
+                        showThermalAlert = false
+                    }
+                )
+                .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: showThermalAlert)
+        .toolbar(.hidden, for: .tabBar)
         .task {
             await viewModel.onAppear()
         }
@@ -79,67 +112,22 @@ struct ActiveSessionView: View {
                 hasAcknowledgedThermalEpisode = false
             }
         }
-        .alert("Phone is Overheating", isPresented: $showThermalAlert) {
-            Button("Continue Recording") {
-                hasAcknowledgedThermalEpisode = true
-            }
-            Button("End Session", role: .destructive) {
-                Task {
-                    if let sessionId = await viewModel.stopSession() {
-                        onStopSession(sessionId)
-                    }
-                }
-            }
-        } message: {
-            Text("Your phone is getting very hot. Recording quality has been reduced. Consider ending the session or repositioning the phone out of direct sunlight.")
-        }
     }
 }
 
 private extension ActiveSessionView {
-    @ViewBuilder
-    var storageWarningBanner: some View {
-        switch viewModel.storageWarningState {
-        case .ok:
-            EmptyView()
-        case .warning(let remainingBytes):
-            storageBanner(
-                systemImage: "exclamationmark.triangle.fill",
-                iconColor: AppTheme.warningColor,
-                backgroundColor: AppTheme.warningColor.opacity(0.15),
-                message: "Storage running low. \(remainingBytes.formatted(.byteCount(style: .file))) remaining."
-            )
-        case .critical:
-            storageBanner(
-                systemImage: "xmark.octagon.fill",
-                iconColor: .red,
-                backgroundColor: .red.opacity(0.15),
-                message: "Storage critically low. Recording paused."
-            )
-        }
+    /// "Rear camera", plus a note while the phone is warm and quality is reduced.
+    var speedDetail: String {
+        let camera = viewModel.cameraPosition == .front ? "Front camera" : "Rear camera"
+        return viewModel.isThermallyThrottled ? "\(camera) · lower quality" : camera
     }
 
-    func storageBanner(
-        systemImage: String,
-        iconColor: Color,
-        backgroundColor: Color,
-        message: String
-    ) -> some View {
-        HStack {
-            Image(systemName: systemImage)
-                .foregroundStyle(iconColor)
-                .accessibilityHidden(true)
-
-            Text(message)
-                .font(.caption)
+    func stopAndSave() {
+        Task {
+            if let sessionId = await viewModel.stopSession() {
+                onStopSession(sessionId)
+            }
         }
-        .accessibilityElement(children: .combine)
-        .padding()
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(backgroundColor)
-        .clipShape(.rect(cornerRadius: 12))
-        .padding(.horizontal)
-        .padding(.bottom, 12)
     }
 }
 

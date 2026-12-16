@@ -38,6 +38,23 @@ final class SavedClipsViewModel {
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
 
+    /// The segment chosen above the grid. Switching applies at once.
+    var clipFilter: ClipFilter = .all
+
+    /// Loaded clips that match `clipFilter`.
+    var filteredClips: [EditedClip] {
+        guard case .loaded(let allClips) = clips else { return [] }
+        return allClips.filter { clipFilter.includes($0) }
+    }
+
+    /// "6 clips · 214 MB" under the Clips title.
+    var librarySummary: String? {
+        guard case .loaded(let allClips) = clips, !allClips.isEmpty else { return nil }
+        let count = allClips.count
+        let totalBytes = allClips.reduce(Int64(0)) { $0 + Int64($1.fileSizeBytes) }
+        return "\(count.formatted(.number)) \(count == 1 ? "clip" : "clips") · \(totalBytes.formatted(.byteCount(style: .file)))"
+    }
+
     var selectedClips: [EditedClip] {
         guard case .loaded(let allClips) = clips else { return [] }
         return allClips.filter { selectedClipIds.contains($0.id) }
@@ -52,7 +69,7 @@ final class SavedClipsViewModel {
     }
 
     var mergeButtonTitle: String {
-        "Merge (\(selectedClipIds.count))"
+        canMerge ? "Merge \(selectedClipIds.count.formatted(.number)) clips" : "Merge"
     }
 
     var formattedMergeProgress: String {

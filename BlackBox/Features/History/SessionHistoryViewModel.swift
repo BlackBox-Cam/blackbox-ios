@@ -30,6 +30,20 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         thermalMonitor
     }
 
+    /// Loaded drives grouped under day labels, newest day first as fetched.
+    var sessionDays: [SessionDayGroup] {
+        guard case .loaded(let sessions) = sessions else { return [] }
+        return SessionDayGroup.grouping(sessions)
+    }
+
+    /// "14 drives · 6.2 GB" under the History title.
+    var librarySummary: String? {
+        guard case .loaded(let sessions) = sessions, !sessions.isEmpty else { return nil }
+        let count = sessions.count
+        let totalBytes = sessions.reduce(Int64(0)) { $0 + $1.totalFileSizeBytes }
+        return "\(count.formatted(.number)) \(count == 1 ? "drive" : "drives") · \(DisplayFormatting.fileSize(totalBytes))"
+    }
+
     func onAppear() {
         guard case .idle = sessions else { return }
         loadSessions(showLoadingState: true)

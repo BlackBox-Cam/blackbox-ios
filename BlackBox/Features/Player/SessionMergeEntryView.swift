@@ -13,26 +13,43 @@ struct SessionMergeEntryView: View {
             Group {
                 switch viewModel.loadState {
                 case .idle, .loading:
-                    ProgressView("Loading session…")
+                    ProgressView("Loading drive…")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 case .failed(let message):
                     ContentUnavailableView(
-                        "Unable to Prepare Merge",
-                        systemImage: "exclamationmark.triangle",
+                        "Couldn't prepare the merge",
+                        systemImage: Icon.warning.systemName,
                         description: Text(message)
                     )
                 case .loaded:
                     content
                 }
             }
+            .screenBackground()
             .navigationTitle("Merge")
             .navigationBarTitleDisplayMode(.inline)
-            .overlay {
-                if viewModel.isMerging {
-                    mergeProgressOverlay
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(.blackBox(.ghost, fullWidth: false))
+                        .disabled(viewModel.isMerging)
                 }
             }
-            .alert("Merge Setup Failed", isPresented: errorIsPresented) {
+            .overlay {
+                if viewModel.isMerging {
+                    ZStack {
+                        Palette.surface
+                            .ignoresSafeArea()
+
+                        ProgressRing(
+                            progress: viewModel.mergeProgress,
+                            title: "Merging",
+                            detail: "Your drive and clips stay as they are"
+                        )
+                    }
+                }
+            }
+            .alert("Couldn't merge", isPresented: errorIsPresented) {
                 Button("OK") {
                     viewModel.dismissError()
                 }
@@ -51,98 +68,89 @@ struct SessionMergeEntryView: View {
     }
 
     private var content: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text("Choose whether this merge candidate should use the full session or a trimmed source range.")
-                .foregroundStyle(.secondary)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s14) {
+                Text("Use the whole drive or just part of it, then add any clips to join after it.")
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
 
-            Picker("Merge Source", selection: $viewModel.selectionMode) {
-                ForEach(SessionMergeEntryViewModel.MergeSelectionMode.allCases) { mode in
-                    Text(mode.title).tag(mode)
-                }
-            }
-            .pickerStyle(.segmented)
-
-            if viewModel.selectionMode == .trimmedRange {
-                SessionMergeRangePicker(
-                    startFraction: $viewModel.startFraction,
-                    endFraction: $viewModel.endFraction,
-                    formattedStartTime: viewModel.formattedStartTime,
-                    formattedEndTime: viewModel.formattedEndTime
+                ChoiceSegmentedControl(
+                    accessibilityLabel: "Part of the drive to use",
+                    options: SessionMergeEntryViewModel.MergeSelectionMode.allCases,
+                    selection: $viewModel.selectionMode,
+                    title: \.title
                 )
+
+                if viewModel.selectionMode == .trimmedRange {
+                    SessionMergeRangePicker(
+                        startFraction: $viewModel.startFraction,
+                        endFraction: $viewModel.endFraction,
+                        formattedStartTime: viewModel.formattedStartTime,
+                        formattedEndTime: viewModel.formattedEndTime
+                    )
+                }
+
+                SessionMergeCandidateSummaryCard(
+                    summary: viewModel.selectedCandidateSummary,
+                    sourceSessionCount: viewModel.selectedCandidate?.sourceSessionIds.count ?? 0
+                )
+
+                savedClipsSection
             }
-
-            SessionMergeCandidateSummaryCard(
-                summary: viewModel.selectedCandidateSummary,
-                sourceChunkCount: viewModel.selectedCandidate?.sourceChunkIds.count ?? 0,
-                sourceSessionCount: viewModel.selectedCandidate?.sourceSessionIds.count ?? 0
-            )
-
-            savedClipsSection
-
-            Button("Merge Media", systemImage: "square.stack.3d.down.right") {
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            Button("Merge", systemImage: Icon.merge.systemName) {
                 viewModel.executeMerge()
             }
-            .minimumTouchTarget(height: TouchTarget.minimum)
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(.blackBox(.primary))
             .disabled(!viewModel.canExecuteMerge)
-
-            Text("This merge candidate can be exported on its own or combined with selected saved clips.")
-                .font(.caption)
-                .foregroundStyle(.tertiary)
-
-            Spacer()
+            .padding(.horizontal, Spacing.s20)
+            .padding(.vertical, Spacing.s12)
+            .background(Palette.surface)
         }
-        .padding()
     }
 
     @ViewBuilder
     private var savedClipsSection: some View {
-        switch viewModel.savedClipsState {
-        case .idle, .loading:
-            ProgressView("Loading saved clips…")
-        case .failed(let message):
-            Text(message)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        case .loaded(let clips):
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Add Saved Clips")
-                    .bold()
+        VStack(alignment: .leading, spacing: Spacing.s8) {
+            SectionLabel(text: "Add clips")
 
+            switch viewModel.savedClipsState {
+            case .idle, .loading:
+                ProgressView("Loading clips…")
+                    .frame(maxWidth: .infinity)
+            case .failed(let message):
+                Text(message)
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            case .loaded(let clips):
                 if clips.isEmpty {
-                    Text("No saved clips available to combine with this raw-session candidate.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                    Text("You have no clips to add yet.")
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.inkMuted)
                 } else {
                     ForEach(clips) { clip in
+                        let isSelected = viewModel.selectedSavedClipIds.contains(clip.id)
+
                         Button {
                             viewModel.toggleSavedClipSelection(clip.id)
                         } label: {
-                            HStack {
-                                VStack(alignment: .leading) {
-                                    Text(clip.createdAt.formatted(date: .abbreviated, time: .shortened))
-                                        .foregroundStyle(.primary)
-                                    Text("\(clip.clipType.capitalized) • \(format(duration: clip.durationSeconds))")
-                                        .font(.caption)
-                                        .foregroundStyle(.secondary)
-                                }
-
-                                Spacer()
-
-                                Image(systemName: viewModel.selectedSavedClipIds.contains(clip.id) ? "checkmark.circle.fill" : "circle")
-                                    .foregroundStyle(
-                                        viewModel.selectedSavedClipIds.contains(clip.id)
-                                        ? AnyShapeStyle(.tint)
-                                        : AnyShapeStyle(.secondary)
-                                    )
+                            MediaRow(
+                                title: DisplayFormatting.dayAndTime(clip.createdAt),
+                                subtitle: "\(clip.clipType == "merged" ? "Merged" : "Trimmed") · \(format(duration: clip.durationSeconds))",
+                                isSelected: isSelected
+                            ) {
+                                Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
+                                    .font(.system(size: 22, weight: .semibold))
+                                    .foregroundStyle(isSelected ? Palette.accent : Palette.inkMuted)
                                     .accessibilityHidden(true)
                             }
-                            .frame(maxWidth: .infinity, minHeight: TouchTarget.minimum, alignment: .leading)
-                            .padding()
-                            .background(.quaternary)
-                            .clipShape(.rect(cornerRadius: 12))
                         }
                         .buttonStyle(.plain)
+                        .accessibilityAddTraits(isSelected ? .isSelected : [])
                     }
                 }
             }
@@ -160,23 +168,6 @@ struct SessionMergeEntryView: View {
         )
     }
 
-    private var mergeProgressOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
-
-            VStack {
-                ProgressView(value: viewModel.mergeProgress)
-                    .progressViewStyle(.linear)
-                Text("Merging media… \(viewModel.formattedMergeProgress)")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .background(.regularMaterial)
-            .clipShape(.rect(cornerRadius: 16))
-        }
-    }
-
     private func format(duration: Double) -> String {
         let totalSeconds = max(Int(duration.rounded(.down)), 0)
         let hours = totalSeconds / 3600
@@ -191,6 +182,7 @@ struct SessionMergeEntryView: View {
     }
 }
 
+/// Start and end of the part of the drive to use, on a `surfaceRaised` card.
 private struct SessionMergeRangePicker: View {
     @Binding var startFraction: Double
     @Binding var endFraction: Double
@@ -199,63 +191,74 @@ private struct SessionMergeRangePicker: View {
     let formattedEndTime: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Trimmed Range")
-                .bold()
-            Text("Adjust the raw-session time range that will become the merge candidate.")
-                .font(.subheadline)
-                .foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: Spacing.s12) {
+            RangeSliderRow(
+                label: "Start",
+                value: $startFraction,
+                range: 0...max(endFraction - 0.01, 0.01),
+                formattedValue: formattedStartTime
+            )
 
-            VStack {
-                VStack(alignment: .leading) {
-                    Text("Start")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Slider(value: $startFraction, in: 0...max(endFraction - 0.01, 0.01))
-                    Text(formattedStartTime)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-
-                VStack(alignment: .leading) {
-                    Text("End")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Slider(value: $endFraction, in: min(startFraction + 0.01, 0.99)...1)
-                    Text(formattedEndTime)
-                        .font(.caption.monospacedDigit())
-                        .foregroundStyle(.secondary)
-                }
-            }
+            RangeSliderRow(
+                label: "End",
+                value: $endFraction,
+                range: min(startFraction + 0.01, 0.99)...1,
+                formattedValue: formattedEndTime
+            )
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.quaternary)
-        .clipShape(.rect(cornerRadius: 16))
+        .cardStyle()
     }
 }
 
+private struct RangeSliderRow: View {
+    let label: String
+    @Binding var value: Double
+    let range: ClosedRange<Double>
+    let formattedValue: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s4) {
+            HStack {
+                Text(label)
+                    .textStyle(.label)
+                    .foregroundStyle(Palette.inkMuted)
+
+                Spacer()
+
+                Text(formattedValue)
+                    .textStyle(.numericLabel, weight: .semibold)
+                    .foregroundStyle(Palette.ink)
+            }
+
+            Slider(value: $value, in: range)
+                .tint(Palette.accent)
+                .accessibilityLabel(label)
+                .accessibilityValue(formattedValue)
+        }
+    }
+}
+
+/// What will be merged, in plain words.
 private struct SessionMergeCandidateSummaryCard: View {
     let summary: String
-    let sourceChunkCount: Int
     let sourceSessionCount: Int
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Current Candidate")
-                .bold()
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Part to merge")
+                .textStyle(.label)
+                .foregroundStyle(Palette.inkMuted)
+
             Text(summary)
-            Text("Source sessions: \(sourceSessionCount)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            Text("Source chunks: \(sourceChunkCount)")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .textStyle(.bodyStrong)
+                .foregroundStyle(Palette.ink)
+
+            Text("From \(sourceSessionCount.formatted(.number)) \(sourceSessionCount == 1 ? "drive" : "drives")")
+                .textStyle(.caption)
+                .foregroundStyle(Palette.inkMuted)
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding()
-        .background(.quaternary)
-        .clipShape(.rect(cornerRadius: 16))
+        .cardStyle()
+        .accessibilityElement(children: .combine)
     }
 }
 

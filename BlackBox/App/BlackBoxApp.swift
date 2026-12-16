@@ -20,12 +20,20 @@ struct BlackBoxApp: App {
                     .preferredColorScheme(preferredColorScheme)
             } else if let launchError {
                 ContentUnavailableView(
-                    "Unable to Start",
-                    systemImage: "exclamationmark.triangle",
+                    "BlackBox couldn't start",
+                    systemImage: Icon.warning.systemName,
                     description: Text(launchError.localizedDescription)
                 )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .background(Palette.surface)
+                .preferredColorScheme(preferredColorScheme)
             } else {
                 ProgressView("Starting BlackBox…")
+                    .tint(Palette.accent)
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .background(Palette.surface)
+                    .preferredColorScheme(preferredColorScheme)
                     .task { await initContainer() }
             }
         }

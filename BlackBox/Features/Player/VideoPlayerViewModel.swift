@@ -112,13 +112,13 @@ final class VideoPlayerViewModel {
                 return "—"
             }
 
-            return session.startTime.formatted(date: .abbreviated, time: .shortened)
+            return DisplayFormatting.dayAndTime(session.startTime)
         case .clip:
             guard case .loaded(let clip) = clip else {
                 return "—"
             }
 
-            return clip.createdAt.formatted(date: .abbreviated, time: .shortened)
+            return DisplayFormatting.dayAndTime(clip.createdAt)
         }
     }
 
