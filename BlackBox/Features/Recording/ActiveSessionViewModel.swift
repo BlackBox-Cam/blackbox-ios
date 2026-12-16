@@ -40,6 +40,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
+    @ObservationIgnored private let idleTimerOwnerID = UUID()
     @ObservationIgnored private var chunkIndex: Int = 0
     @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
     @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
@@ -175,9 +176,7 @@ final class ActiveSessionViewModel {
     }
 
     isolated deinit {
-        Task { @MainActor in
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
+        releaseIdleTimerIfOwned(reason: "view model deinit")
         if let didBecomeActiveObserver {
             NotificationCenter.default.removeObserver(didBecomeActiveObserver)
         }
@@ -577,12 +576,37 @@ final class ActiveSessionViewModel {
     }
 
     private func setIdleTimerDisabled(_ isDisabled: Bool, reason: String) {
+        if isDisabled {
+            IdleTimerOwnership.currentOwnerID = idleTimerOwnerID
+        } else if IdleTimerOwnership.currentOwnerID != idleTimerOwnerID {
+            logger.info(
+                "Skipped idle timer update because a newer recording owner now controls it — reason: \(reason, privacy: .public)"
+            )
+            return
+        }
+
         let previousValue = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = isDisabled
+        if !isDisabled {
+            IdleTimerOwnership.currentOwnerID = nil
+        }
 
         if previousValue != isDisabled {
             logger.info(
                 "Idle timer \(isDisabled ? "disabled" : "enabled", privacy: .public) — reason: \(reason, privacy: .public)"
+            )
+        }
+    }
+
+    private func releaseIdleTimerIfOwned(reason: String) {
+        guard IdleTimerOwnership.currentOwnerID == idleTimerOwnerID else { return }
+        let previousValue = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = false
+        IdleTimerOwnership.currentOwnerID = nil
+
+        if previousValue {
+            logger.info(
+                "Idle timer enabled — reason: \(reason, privacy: .public)"
             )
         }
     }
@@ -918,7 +942,7 @@ final class ActiveSessionViewModel {
                 await self.persistTopSpeed()
 
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(120))
+                    try? await Task.sleep(for: .seconds(60))
                     guard !Task.isCancelled else { break }
                     await self.logCurrentLocation()
                     await self.persistTopSpeed()
@@ -1196,6 +1220,11 @@ final class ActiveSessionViewModel {
             }
         )
     }
+}
+
+@MainActor
+private enum IdleTimerOwnership {
+    static var currentOwnerID: UUID?
 }
 
 private final class TaskBag {

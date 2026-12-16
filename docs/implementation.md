@@ -207,3 +207,4 @@ M6 progress:
 - `BlackBox/UI/ThermalWarningBanner.swift` now extracts the duplicated thermal/system-pressure banner view from Home, History, and Settings into one reusable shared component.
 - `BlackBox/Protocols/ThermalWarningPresenting.swift` now extracts the repeated `ThermalMonitor` banner-state access and dismiss glue from Home, History, and Settings view models into a shared `@MainActor` protocol extension.
 - `BlackBox/UI/DisplayFormatting.swift` now centralizes repeated distance and session-duration formatting used by Home, History, Session Detail, and Session Summary.
+- `BlackBox/Features/Recording/ActiveSessionViewModel.swift` now guards idle-timer ownership with a per-recording owner ID so stale/deinitialized recording view models cannot re-enable screen sleep underneath the currently active recording session.

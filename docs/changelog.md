@@ -22,6 +22,7 @@ All notable changes to this project will be documented in this file.
 - Added matching app-wide M6 thermal/system-pressure banners to both History screens (`SessionHistoryView` and `SessionDetailView`) using the shared `ThermalMonitor` warning episode state and per-episode dismissal behavior.
 - Added the final app-shell M6 thermal/system-pressure banner to Settings via a lightweight `SettingsViewModel`, keeping the shared warning source and per-episode dismissal behavior consistent with Home and History.
 - Extracted duplicated thermal warning banner UI, warning-presenting view-model glue, and shared distance/session-duration formatting into `UI/ThermalWarningBanner.swift`, `Protocols/ThermalWarningPresenting.swift`, and `UI/DisplayFormatting.swift`.
+- Hardened active-session idle-timer control by making `ActiveSessionViewModel` own screen-awake state through a recording-owner token, preventing stale/deinitialized recording VMs from turning auto-lock back on during an active session.
 - Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
 - Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
