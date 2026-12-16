@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SettingsView: View {
+    @State private var viewModel: SettingsViewModel
     @AppStorage("recordingResolution") private var recordingResolution = RecordingQualityPreset.compact.rawValue
     @AppStorage("speedUnit") private var speedUnit = SpeedUnit.kilometersPerHour.rawValue
     @AppStorage("blackbox.defaultCameraPosition") private var defaultCamera = CameraSelection.back.rawValue
@@ -10,8 +11,22 @@ struct SettingsView: View {
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
     @AppStorage("appearance") private var appearance = "dark"
 
+    init(viewModel: SettingsViewModel) {
+        _viewModel = State(wrappedValue: viewModel)
+    }
+
     var body: some View {
         Form {
+            if let thermalWarningState = viewModel.activeThermalWarningState {
+                Section {
+                    ThermalWarningBanner(
+                        warningState: thermalWarningState,
+                        addsOuterHorizontalPadding: false,
+                        onDismiss: viewModel.dismissThermalWarning
+                    )
+                }
+            }
+
             Section("Recording") {
                 Picker("Resolution", selection: $recordingResolution) {
                     ForEach(RecordingQualityPreset.allCases, id: \.rawValue) { preset in
@@ -61,7 +76,7 @@ struct SettingsView: View {
 
 #Preview {
     NavigationStack {
-        SettingsView()
+        SettingsView(viewModel: SettingsViewModel(thermalMonitor: ThermalMonitor()))
     }
 }
 

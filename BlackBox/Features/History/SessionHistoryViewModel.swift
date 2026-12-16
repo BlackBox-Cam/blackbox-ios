@@ -3,24 +3,31 @@ import Observation
 
 @MainActor
 @Observable
-final class SessionHistoryViewModel {
+final class SessionHistoryViewModel: ThermalWarningPresenting {
     private(set) var sessions: Loadable<[Session]> = .idle
     private(set) var isDeleting = false
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
+    private let thermalMonitor: ThermalMonitorProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
-        sessionLibraryRefreshController: SessionLibraryRefreshController
+        sessionLibraryRefreshController: SessionLibraryRefreshController,
+        thermalMonitor: ThermalMonitorProtocol
     ) {
         self.database = database
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
+        self.thermalMonitor = thermalMonitor
+    }
+
+    var thermalWarningMonitor: ThermalMonitorProtocol {
+        thermalMonitor
     }
 
     func onAppear() {

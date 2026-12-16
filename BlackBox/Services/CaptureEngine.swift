@@ -1,4 +1,5 @@
 import AVFoundation
+import OSLog
 import Synchronization
 
 /// AVFoundation capture engine.
@@ -17,6 +18,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated private let sessionQueue = DispatchQueue(label: "blackbox.camera.session.queue")
     nonisolated private let dataOutputQueue = DispatchQueue(label: "blackbox.camera.data.queue")
+    nonisolated private let logger = Logger(subsystem: "blackbox", category: "capture-engine")
 
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
@@ -25,11 +27,18 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
     nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
     nonisolated(unsafe) private var hudOverlayRenderer: HUDOverlayRenderer?
+    nonisolated(unsafe) private var configuredRecordingPreset: RecordingQualityPreset = .compact
+    nonisolated(unsafe) private var thermalThrottleFormat: AVCaptureDevice.Format?
+    nonisolated(unsafe) private var thermalThrottleMinFrameDuration: CMTime = .invalid
+    nonisolated(unsafe) private var thermalThrottleMaxFrameDuration: CMTime = .invalid
+    nonisolated(unsafe) private var thermalThrottleRecordingPreset: RecordingQualityPreset?
     nonisolated private let hudSpeedText = Mutex<String>("0 km/h")
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
     nonisolated private let isRotatingChunk = Mutex<Bool>(false)
+    nonisolated private let isThermallyThrottled = Mutex<Bool>(false)
+    nonisolated private let isReconfiguringCaptureFormat = Mutex<Bool>(false)
 
     nonisolated private static let preferredBackCameraTypes: [AVCaptureDevice.DeviceType] = [
         .builtInTripleCamera,
@@ -257,6 +266,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             currentPosition = defaultPosition
+            configuredRecordingPreset = preset
 
             // Video input
             guard let camera = Self.preferredVideoDevice(for: defaultPosition),
@@ -267,24 +277,21 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 return
             }
 
-            // Apply desired frame rate if supported.
+            captureSession.addInput(input)
+            videoInput = input
+
             do {
                 try camera.lockForConfiguration()
                 defer { camera.unlockForConfiguration() }
-
-                let desiredFPS = Double(preset.frameRate)
-                let ranges = camera.activeFormat.videoSupportedFrameRateRanges
-                if ranges.contains(where: { $0.minFrameRate <= desiredFPS && desiredFPS <= $0.maxFrameRate }) {
-                    let duration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
-                    camera.activeVideoMinFrameDuration = duration
-                    camera.activeVideoMaxFrameDuration = duration
-                }
+                applyRecordingConfiguration(
+                    preset: preset,
+                    to: camera
+                )
             } catch {
-                // If we can't set it, proceed with device defaults.
+                logger.error(
+                    "Failed to configure initial recording preset: \(String(describing: error), privacy: .public)"
+                )
             }
-
-            captureSession.addInput(input)
-            videoInput = input
 
             // Audio input (microphone)
             if let microphone = AVCaptureDevice.default(for: .audio),
@@ -367,6 +374,23 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 currentPosition = newPosition
             }
 
+            do {
+                try newCamera.lockForConfiguration()
+                defer { newCamera.unlockForConfiguration() }
+
+                let targetPreset = isThermallyThrottled.withLock { throttled in
+                    throttled ? .compact : configuredRecordingPreset
+                }
+                applyRecordingConfiguration(
+                    preset: targetPreset,
+                    to: newCamera
+                )
+            } catch {
+                logger.error(
+                    "Failed to configure camera after toggle: \(String(describing: error), privacy: .public)"
+                )
+            }
+
             // Refresh the video connection (it may change after swapping inputs) and re-apply the desired rotation
             // before committing configuration. This avoids a brief period of mis-rotated frames.
             videoConnection = videoOutput?.connection(with: .video)
@@ -388,32 +412,115 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated func updateRecordingPreset(_ preset: RecordingQualityPreset) {
         sessionQueue.async { [self] in
+            configuredRecordingPreset = preset
             captureSession.beginConfiguration()
-
-            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
-                captureSession.sessionPreset = preset.captureSessionPreset
-            } else if captureSession.canSetSessionPreset(.high) {
-                captureSession.sessionPreset = .high
-            }
 
             if let camera = videoInput?.device {
                 do {
                     try camera.lockForConfiguration()
                     defer { camera.unlockForConfiguration() }
 
-                    let desiredFPS = Double(preset.frameRate)
-                    let ranges = camera.activeFormat.videoSupportedFrameRateRanges
-                    if ranges.contains(where: { $0.minFrameRate <= desiredFPS && desiredFPS <= $0.maxFrameRate }) {
-                        let duration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
-                        camera.activeVideoMinFrameDuration = duration
-                        camera.activeVideoMaxFrameDuration = duration
+                    let targetPreset = isThermallyThrottled.withLock { throttled in
+                        throttled ? .compact : preset
+                    }
+                    applyRecordingConfiguration(
+                        preset: targetPreset,
+                        to: camera
+                    )
+                    if targetPreset != preset {
+                        logger.info(
+                            "Recording preset updated to \(preset.rawValue, privacy: .public) while thermal throttle remains active"
+                        )
                     }
                 } catch {
-                    // Keep current device defaults if reconfiguration fails.
+                    logger.error(
+                        "Failed to update recording preset: \(String(describing: error), privacy: .public)"
+                    )
                 }
             }
 
             captureSession.commitConfiguration()
+        }
+    }
+
+    nonisolated func applyThermalThrottle(
+        enable: Bool,
+        completion: @escaping @Sendable () -> Void = {}
+    ) {
+        sessionQueue.async { [self] in
+            let didChangeState = isThermallyThrottled.withLock { throttled in
+                if throttled == enable {
+                    return false
+                }
+                throttled = enable
+                return true
+            }
+
+            guard didChangeState else {
+                completion()
+                return
+            }
+
+            guard let device = videoInput?.device else {
+                logger.error("Thermal throttle change skipped because no active video device is available")
+                isThermallyThrottled.withLock { $0 = !enable }
+                completion()
+                return
+            }
+
+            isReconfiguringCaptureFormat.withLock { $0 = true }
+            captureSession.beginConfiguration()
+
+            do {
+                try device.lockForConfiguration()
+                defer { device.unlockForConfiguration() }
+
+                if enable {
+                    thermalThrottleFormat = device.activeFormat
+                    thermalThrottleMinFrameDuration = device.activeVideoMinFrameDuration
+                    thermalThrottleMaxFrameDuration = device.activeVideoMaxFrameDuration
+                    thermalThrottleRecordingPreset = configuredRecordingPreset
+                    applyRecordingConfiguration(
+                        preset: .compact,
+                        to: device
+                    )
+                    logger.warning("Thermal throttle enabled; capture reconfigured to Compact (720p/24)")
+                } else if
+                    let format = thermalThrottleFormat,
+                    let recordingPreset = thermalThrottleRecordingPreset
+                {
+                    restoreThermalSnapshot(
+                        format: format,
+                        minFrameDuration: thermalThrottleMinFrameDuration,
+                        maxFrameDuration: thermalThrottleMaxFrameDuration,
+                        recordingPreset: recordingPreset,
+                        on: device
+                    )
+                    thermalThrottleFormat = nil
+                    thermalThrottleMinFrameDuration = .invalid
+                    thermalThrottleMaxFrameDuration = .invalid
+                    thermalThrottleRecordingPreset = nil
+                } else {
+                    applyRecordingConfiguration(
+                        preset: configuredRecordingPreset,
+                        to: device
+                    )
+                    logger.info(
+                        "Thermal throttle disabled without an exact snapshot; restored configured preset \(self.configuredRecordingPreset.rawValue, privacy: .public)"
+                    )
+                }
+            } catch {
+                logger.error(
+                    "Failed to apply thermal throttle change: \(String(describing: error), privacy: .public)"
+                )
+                isThermallyThrottled.withLock { $0 = !enable }
+            }
+
+            captureSession.commitConfiguration()
+            sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
+                isReconfiguringCaptureFormat.withLock { $0 = false }
+            }
+            completion()
         }
     }
 
@@ -496,6 +603,100 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             displayMultiplier: displayMultiplier
         )
     }
+
+    nonisolated private func applyRecordingConfiguration(
+        preset: RecordingQualityPreset,
+        to device: AVCaptureDevice
+    ) {
+        if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+            captureSession.sessionPreset = preset.captureSessionPreset
+        } else if captureSession.canSetSessionPreset(.high) {
+            captureSession.sessionPreset = .high
+        }
+
+        if let format = Self.captureFormat(for: device, preset: preset) {
+            device.activeFormat = format
+        }
+
+        let desiredFrameRate = Double(preset.frameRate)
+        let desiredDuration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
+        let supportsDesiredRate = device.activeFormat.videoSupportedFrameRateRanges.contains { range in
+            range.minFrameRate <= desiredFrameRate && desiredFrameRate <= range.maxFrameRate
+        }
+
+        if supportsDesiredRate {
+            device.activeVideoMinFrameDuration = desiredDuration
+            device.activeVideoMaxFrameDuration = desiredDuration
+        } else {
+            logger.warning(
+                "Active format does not support target frame rate \(preset.frameRate, privacy: .public) for preset \(preset.rawValue, privacy: .public)"
+            )
+        }
+    }
+
+    nonisolated private func restoreThermalSnapshot(
+        format: AVCaptureDevice.Format,
+        minFrameDuration: CMTime,
+        maxFrameDuration: CMTime,
+        recordingPreset: RecordingQualityPreset,
+        on device: AVCaptureDevice
+    ) {
+        if captureSession.canSetSessionPreset(recordingPreset.captureSessionPreset) {
+            captureSession.sessionPreset = recordingPreset.captureSessionPreset
+        } else if captureSession.canSetSessionPreset(.high) {
+            captureSession.sessionPreset = .high
+        }
+
+        let exactFormatStillAvailable = device.formats.contains { candidate in
+            ObjectIdentifier(candidate) == ObjectIdentifier(format)
+        }
+
+        if exactFormatStillAvailable {
+            device.activeFormat = format
+            device.activeVideoMinFrameDuration = minFrameDuration
+            device.activeVideoMaxFrameDuration = maxFrameDuration
+            logger.info(
+                "Thermal throttle disabled; restored exact pre-throttle format for preset \(recordingPreset.rawValue, privacy: .public)"
+            )
+        } else {
+            applyRecordingConfiguration(
+                preset: recordingPreset,
+                to: device
+            )
+            logger.info(
+                "Thermal throttle disabled; exact pre-throttle format unavailable, restored preset \(recordingPreset.rawValue, privacy: .public)"
+            )
+        }
+    }
+
+    nonisolated private static func captureFormat(
+        for device: AVCaptureDevice,
+        preset: RecordingQualityPreset
+    ) -> AVCaptureDevice.Format? {
+        let targetWidth: Int32
+        let targetHeight: Int32
+
+        switch preset {
+        case .high:
+            targetWidth = 1920
+            targetHeight = 1080
+        case .standard, .compact:
+            targetWidth = 1280
+            targetHeight = 720
+        }
+
+        let desiredFrameRate = Double(preset.frameRate)
+        return device.formats.first { format in
+            let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
+            guard dimensions.width == targetWidth, dimensions.height == targetHeight else {
+                return false
+            }
+
+            return format.videoSupportedFrameRateRanges.contains { range in
+                range.minFrameRate <= desiredFrameRate && desiredFrameRate <= range.maxFrameRate
+            }
+        }
+    }
 }
 
 extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCaptureAudioDataOutputSampleBufferDelegate {
@@ -505,6 +706,7 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         from connection: AVCaptureConnection
     ) {
         guard !isSwitchingCamera.withLock({ $0 }) else { return }
+        guard !isReconfiguringCaptureFormat.withLock({ $0 }) else { return }
 
         let engine = currentEngine.withLock { $0 }
         guard let engine else { return }

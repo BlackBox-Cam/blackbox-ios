@@ -39,6 +39,14 @@ struct SessionDetailView: View {
             }
         }
         .navigationTitle("Detail")
+        .safeAreaInset(edge: .top) {
+            if let thermalWarningState = viewModel.activeThermalWarningState {
+                ThermalWarningBanner(
+                    warningState: thermalWarningState,
+                    onDismiss: viewModel.dismissThermalWarning
+                )
+            }
+        }
         .task {
             viewModel.onAppear()
         }
@@ -67,7 +75,8 @@ struct SessionDetailView: View {
                 database: database,
                 storageService: StorageService(database: database),
                 sessionLibraryRefreshController: SessionLibraryRefreshController(),
-                appSettings: AppSettings()
+                appSettings: AppSettings(),
+                thermalMonitor: ThermalMonitor()
             ),
             onPlay: { _ in },
             onShare: { _ in },
@@ -158,4 +167,5 @@ private extension SessionDetailView {
             .padding(.vertical)
         }
     }
+
 }

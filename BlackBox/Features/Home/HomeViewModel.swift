@@ -3,22 +3,25 @@ import Observation
 
 @MainActor
 @Observable
-final class HomeViewModel {
+final class HomeViewModel: ThermalWarningPresenting {
     private(set) var lastSession: Loadable<Session?> = .idle
     private(set) var totalStorageUsedBytes: Int64 = 0
     private(set) var storageWarningState: StorageWarningState = .ok
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
+    private let thermalMonitor: ThermalMonitorProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
-        storageService: StorageServiceProtocol
+        storageService: StorageServiceProtocol,
+        thermalMonitor: ThermalMonitorProtocol
     ) {
         self.database = database
         self.storageService = storageService
+        self.thermalMonitor = thermalMonitor
     }
 
     var storageCapGB: Int? {
@@ -47,6 +50,14 @@ final class HomeViewModel {
 
     var isStorageWarning: Bool {
         storageWarningState.isWarning
+    }
+
+    var shouldShowThermalWarning: Bool {
+        activeThermalWarningState != nil
+    }
+
+    var thermalWarningMonitor: ThermalMonitorProtocol {
+        thermalMonitor
     }
 
     func onAppear() {

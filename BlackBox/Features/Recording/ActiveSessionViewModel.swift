@@ -22,10 +22,12 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
     private(set) var storageWarningState: StorageWarningState = .ok
+    private(set) var isThermallyThrottled: Bool = false
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
     private let speedService: SpeedServiceProtocol
+    private let thermalMonitor: ThermalMonitorProtocol
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
@@ -38,6 +40,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
+    @ObservationIgnored private let idleTimerOwnerID = UUID()
     @ObservationIgnored private var chunkIndex: Int = 0
     @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
     @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
@@ -45,6 +48,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
+    @ObservationIgnored private var isSystemPressureWarningActive = false
     @ObservationIgnored private var lastKnownValidLocation: CLLocation?
     @ObservationIgnored private var lastProcessedLocationTimestamp: Date?
     @ObservationIgnored nonisolated(unsafe) private var didBecomeActiveObserver:
@@ -65,6 +69,7 @@ final class ActiveSessionViewModel {
         cameraService: CameraServiceProtocol,
         locationService: LocationServiceProtocol,
         speedService: SpeedServiceProtocol,
+        thermalMonitor: ThermalMonitorProtocol,
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
@@ -75,6 +80,7 @@ final class ActiveSessionViewModel {
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
+        self.thermalMonitor = thermalMonitor
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
@@ -120,6 +126,10 @@ final class ActiveSessionViewModel {
         appSettings.speedUnitLabel
     }
 
+    var shouldShowThermalWarning: Bool {
+        sessionState == .recording && thermalMonitor.shouldWarn
+    }
+
     func setZoomFactor(_ factor: CGFloat) {
         cameraService.setZoomFactor(factor)
     }
@@ -157,15 +167,16 @@ final class ActiveSessionViewModel {
         if recordsAudio {
             audioSessionService.activateForRecording()
         }
+        thermalMonitor.startMonitoring()
+        await syncThermalThrottleState(rotateChunkIfRecording: false)
+        startThermalMonitoringIfNeeded()
         await startRecording()
         cameraService.start()
         await refreshStorageWarningState()
     }
 
-    deinit {
-        Task { @MainActor in
-            UIApplication.shared.isIdleTimerDisabled = false
-        }
+    isolated deinit {
+        releaseIdleTimerIfOwned(reason: "view model deinit")
         if let didBecomeActiveObserver {
             NotificationCenter.default.removeObserver(didBecomeActiveObserver)
         }
@@ -197,6 +208,8 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
+        taskBag.cancelThermalMonitoringTask()
+        clearSystemPressureWarningIfNeeded()
     }
 
     func toggleCamera() {
@@ -286,6 +299,9 @@ final class ActiveSessionViewModel {
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
         taskBag.cancelSpeedMonitoringTask()
+        taskBag.cancelThermalMonitoringTask()
+        clearSystemPressureWarningIfNeeded()
+        thermalMonitor.stopMonitoring()
 
         await logCurrentLocation()
         await persistTopSpeed()
@@ -364,6 +380,7 @@ final class ActiveSessionViewModel {
         speedService.reset()
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
+        isThermallyThrottled = false
         return sessionId
     }
 
@@ -428,10 +445,7 @@ final class ActiveSessionViewModel {
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         startTimerIfNeeded()
-        startChunkRotationIfNeeded(
-            width: dimensions.width,
-            height: dimensions.height
-        )
+        startChunkRotationIfNeeded()
         startLocationLoggingIfNeeded()
         startSpeedMonitoringIfNeeded()
         //
@@ -496,11 +510,17 @@ final class ActiveSessionViewModel {
         ) { [weak self] notification in
             let reason =
                 Self.captureInterruptionReason(from: notification) ?? "unknown"
+            let isSystemPressureInterruption =
+                Self.captureInterruptionIsSystemPressure(notification)
             Task { @MainActor in
                 guard let self else { return }
                 self.logger.error(
                     "Capture session interrupted: \(reason, privacy: .public)"
                 )
+                if isSystemPressureInterruption {
+                    self.thermalMonitor.beginSystemPressureWarning()
+                    self.isSystemPressureWarningActive = true
+                }
                 self.syncIdleTimerForSessionState(
                     reason: "capture interrupted (\(reason))"
                 )
@@ -516,6 +536,7 @@ final class ActiveSessionViewModel {
                 Task { @MainActor in
                     guard let self else { return }
                     self.logger.info("Capture session interruption ended")
+                    self.clearSystemPressureWarningIfNeeded()
                     self.syncIdleTimerForSessionState(
                         reason: "capture interruption ended"
                     )
@@ -555,12 +576,37 @@ final class ActiveSessionViewModel {
     }
 
     private func setIdleTimerDisabled(_ isDisabled: Bool, reason: String) {
+        if isDisabled {
+            IdleTimerOwnership.currentOwnerID = idleTimerOwnerID
+        } else if IdleTimerOwnership.currentOwnerID != idleTimerOwnerID {
+            logger.info(
+                "Skipped idle timer update because a newer recording owner now controls it — reason: \(reason, privacy: .public)"
+            )
+            return
+        }
+
         let previousValue = UIApplication.shared.isIdleTimerDisabled
         UIApplication.shared.isIdleTimerDisabled = isDisabled
+        if !isDisabled {
+            IdleTimerOwnership.currentOwnerID = nil
+        }
 
         if previousValue != isDisabled {
             logger.info(
                 "Idle timer \(isDisabled ? "disabled" : "enabled", privacy: .public) — reason: \(reason, privacy: .public)"
+            )
+        }
+    }
+
+    private func releaseIdleTimerIfOwned(reason: String) {
+        guard IdleTimerOwnership.currentOwnerID == idleTimerOwnerID else { return }
+        let previousValue = UIApplication.shared.isIdleTimerDisabled
+        UIApplication.shared.isIdleTimerDisabled = false
+        IdleTimerOwnership.currentOwnerID = nil
+
+        if previousValue {
+            logger.info(
+                "Idle timer enabled — reason: \(reason, privacy: .public)"
             )
         }
     }
@@ -574,7 +620,7 @@ final class ActiveSessionViewModel {
                 width: width,
                 height: height,
                 useHEVC: activeVideoCodec == .hevc,
-                recordingPreset: cameraService.recordingPreset,
+                recordingPreset: effectiveRecordingPreset,
                 isMuted: isMuted
             ) { engine in
                 continuation.resume(returning: engine)
@@ -609,12 +655,13 @@ final class ActiveSessionViewModel {
                 width: width,
                 height: height,
                 useHEVC: activeVideoCodec == .hevc,
-                recordingPreset: cameraService.recordingPreset,
+                recordingPreset: effectiveRecordingPreset,
                 isMuted: isMuted,
                 didStartNewChunk: { [weak self] newEngine in
                     Task { @MainActor in
                         if let self, let newEngine {
                             let now = Date.now
+                            self.chunkIndex = nextChunkIndex
                             self.recordingEngine = newEngine
                             self.chunkStartTimes[nextChunkIndex] = now
                             self.chunkEndTimes[previousChunkIndex] = now
@@ -895,7 +942,7 @@ final class ActiveSessionViewModel {
                 await self.persistTopSpeed()
 
                 while !Task.isCancelled {
-                    try? await Task.sleep(for: .seconds(120))
+                    try? await Task.sleep(for: .seconds(60))
                     guard !Task.isCancelled else { break }
                     await self.logCurrentLocation()
                     await self.persistTopSpeed()
@@ -1078,7 +1125,75 @@ final class ActiveSessionViewModel {
             .localizedDescription
     }
 
-    private func startChunkRotationIfNeeded(width: Int, height: Int) {
+    nonisolated private static func captureInterruptionIsSystemPressure(
+        _ notification: Notification
+    ) -> Bool {
+        guard
+            let reasonValue = notification.userInfo?[
+                AVCaptureSessionInterruptionReasonKey
+            ] as? Int,
+            let reason = AVCaptureSession.InterruptionReason(
+                rawValue: reasonValue
+            )
+        else {
+            return false
+        }
+
+        return reason == .videoDeviceNotAvailableDueToSystemPressure
+    }
+
+    private func clearSystemPressureWarningIfNeeded() {
+        guard isSystemPressureWarningActive else { return }
+        thermalMonitor.endSystemPressureWarning()
+        isSystemPressureWarningActive = false
+    }
+
+    private var effectiveRecordingPreset: RecordingQualityPreset {
+        isThermallyThrottled ? .compact : cameraService.recordingPreset
+    }
+
+    private func syncThermalThrottleState(rotateChunkIfRecording: Bool) async {
+        let shouldThrottle = thermalMonitor.shouldThrottle
+        guard shouldThrottle != isThermallyThrottled else { return }
+
+        await withCheckedContinuation { continuation in
+            cameraService.engine.applyThermalThrottle(enable: shouldThrottle) {
+                continuation.resume()
+            }
+        }
+
+        isThermallyThrottled = shouldThrottle
+        logger.warning(
+            "Thermal throttle \(shouldThrottle ? "enabled" : "disabled", privacy: .public) for state \(String(describing: self.thermalMonitor.thermalState), privacy: .public)"
+        )
+
+        guard rotateChunkIfRecording, sessionState == .recording else { return }
+        let dimensions = await captureVideoDimensions()
+        await rotateChunk(width: dimensions.width, height: dimensions.height)
+    }
+
+    private func startThermalMonitoringIfNeeded() {
+        taskBag.setThermalMonitoringTask(
+            Task { [weak self] in
+                guard let self else { return }
+                var previousThrottle = self.thermalMonitor.shouldThrottle
+
+                while !Task.isCancelled {
+                    let shouldThrottle = self.thermalMonitor.shouldThrottle
+                    if shouldThrottle != previousThrottle {
+                        await self.syncThermalThrottleState(
+                            rotateChunkIfRecording: true
+                        )
+                        previousThrottle = shouldThrottle
+                    }
+
+                    try? await Task.sleep(for: .seconds(1))
+                }
+            }
+        )
+    }
+
+    private func startChunkRotationIfNeeded() {
         taskBag.setChunkRotationTask(
             Task { [weak self] in
                 let rotationIntervalSeconds: Int = {
@@ -1096,11 +1211,20 @@ final class ActiveSessionViewModel {
                     self.chunkRotationIntervalSeconds = rotationIntervalSeconds
                     try? await Task.sleep(for: rotationInterval)
                     guard !Task.isCancelled else { break }
-                    await self.rotateChunk(width: width, height: height)
+                    let dimensions = await self.captureVideoDimensions()
+                    await self.rotateChunk(
+                        width: dimensions.width,
+                        height: dimensions.height
+                    )
                 }
             }
         )
     }
+}
+
+@MainActor
+private enum IdleTimerOwnership {
+    static var currentOwnerID: UUID?
 }
 
 private final class TaskBag {
@@ -1109,6 +1233,7 @@ private final class TaskBag {
     private let chunkRotationTask = Mutex<Task<Void, Never>?>(nil)
     private let locationLogTask = Mutex<Task<Void, Never>?>(nil)
     private let speedMonitoringTask = Mutex<Task<Void, Never>?>(nil)
+    private let thermalMonitoringTask = Mutex<Task<Void, Never>?>(nil)
 
     nonisolated func setTimerTask(_ task: Task<Void, Never>) {
         timerTask.withLock { current in
@@ -1180,11 +1305,26 @@ private final class TaskBag {
         }
     }
 
+    nonisolated func setThermalMonitoringTask(_ task: Task<Void, Never>) {
+        thermalMonitoringTask.withLock { current in
+            current?.cancel()
+            current = task
+        }
+    }
+
+    nonisolated func cancelThermalMonitoringTask() {
+        thermalMonitoringTask.withLock { current in
+            current?.cancel()
+            current = nil
+        }
+    }
+
     nonisolated deinit {
         cancelTimerTask()
         cancelAutoStopTask()
         cancelChunkRotationTask()
         cancelLocationLogTask()
         cancelSpeedMonitoringTask()
+        cancelThermalMonitoringTask()
     }
 }

@@ -17,6 +17,12 @@ All notable changes to this project will be documented in this file.
 - Added shared SwiftUI `cardStyle()` modifier (`UI/CardStyle.swift`).
 - Added `CaptureEngine` (AVFoundation capture session engine on a dedicated serial queue with a documented concurrency invariant).
 - Added `CameraService` (`@MainActor @Observable`) as a UI-safe wrapper for `CaptureEngine`.
+- Added `ThermalMonitor` (`@MainActor @Observable`) as the first M6 service, observing `ProcessInfo.thermalStateDidChangeNotification` via `NotificationCenter.notifications(named:)` and exposing `thermalState` / `shouldThrottle` / `shouldWarn`.
+- Added the first app-wide M6 thermal banner on Home by wiring shared `ThermalMonitor` warning episodes into `HomeViewModel` / `HomeView`, including per-episode dismissal for thermal elevation, critical overheating, and system-pressure warnings.
+- Added matching app-wide M6 thermal/system-pressure banners to both History screens (`SessionHistoryView` and `SessionDetailView`) using the shared `ThermalMonitor` warning episode state and per-episode dismissal behavior.
+- Added the final app-shell M6 thermal/system-pressure banner to Settings via a lightweight `SettingsViewModel`, keeping the shared warning source and per-episode dismissal behavior consistent with Home and History.
+- Extracted duplicated thermal warning banner UI, warning-presenting view-model glue, and shared distance/session-duration formatting into `UI/ThermalWarningBanner.swift`, `Protocols/ThermalWarningPresenting.swift`, and `UI/DisplayFormatting.swift`.
+- Hardened active-session idle-timer control by making `ActiveSessionViewModel` own screen-awake state through a recording-owner token, preventing stale/deinitialized recording VMs from turning auto-lock back on during an active session.
 - Added `CameraPreviewRepresentable` (`UIViewRepresentable`) to host `AVCaptureVideoPreviewLayer` for the live camera preview.
 - Added Active Session UI scaffold: `ActiveSessionView` + `ActiveSessionViewModel` and extracted HUD/control views (`RecordingTopHUD`, `SpeedDisplay`, `RecordingBottomControls`).
 - Added `RecordingEngine` (`@unchecked Sendable`) using `AVAssetWriter` (HEVC primary, H.264 fallback) with `Mutex` flags for `isRecording` and `isMuted`.
@@ -121,6 +127,10 @@ All notable changes to this project will be documented in this file.
 - Added device-backed zoom controls to the recording flow by exposing the active camera’s supported zoom factors through `CaptureEngine` and `CameraService`, preferring virtual multi-camera devices where available, and rendering a recording-screen zoom selector from those factors instead of hard-coded zoom presets.
 - Adjusted the zoom selector to start at the device’s actual minimum supported zoom factor and format zoom labels without rounding that minimum upward.
 - Fixed the zoom selector on ultra-wide-capable devices by preserving AVFoundation’s `displayVideoZoomFactorMultiplier` instead of clamping it to `1`, so the UI now shows the correct `0.5×` floor when the active camera supports it.
+- Added M6 thermal throttling to the recording pipeline by wiring `ThermalMonitor` into `ActiveSessionViewModel`, adding queue-owned format throttling/restoration in `CaptureEngine`, and rotating chunks on thermal transitions so new writers match the updated capture dimensions and effective preset.
+- Added the first M6 critical thermal alert to the recording screen, using a modern SwiftUI alert that recommends ending the session or repositioning the phone and only reappears after the device cools and a later critical episode occurs.
+- Added the shared M6 thermal warning episode model and extended `ThermalMonitor` to own app-wide warning state, per-episode dismissal, and future system-pressure episode hooks so the remaining Home/History/Settings banner work can reuse one source of truth.
+- Escalated system-pressure capture interruptions from log-only recording events into shared thermal warning episodes, with explicit clearing when interruptions end or the recording flow tears down.
 
 ### Changed
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
@@ -135,7 +145,9 @@ All notable changes to this project will be documented in this file.
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
 - M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).
+- `DependencyContainer` now instantiates and owns `ThermalMonitor`, preparing the recording and app-shell flows for upcoming M6 thermal-warning wiring.
 
 ### Changed
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
 - Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.
+- Clarified the pre-implementation M6 policy: thermal throttling always falls back to `Compact`, recovery prefers exact prior format/frame-duration restoration, Home/History/Settings also show dismissible thermal/system-pressure banners, and system-pressure interruptions are treated as escalated user-visible warnings.

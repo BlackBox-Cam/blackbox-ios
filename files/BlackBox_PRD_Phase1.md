@@ -134,7 +134,7 @@ A session represents a single continuous driving journey. The following rules go
 | **Storage Efficiency** | At the `Compact` preset (`720p / 24 fps`) with HEVC encoding, no more than ~250 MB per hour. |
 | **Security** | Location data encrypted at rest using AES-256. Session metadata database encrypted. |
 | **Compatibility** | iOS 18+ and Android 10 (API 29)+. Graceful fallback to H.264 on devices without HEVC hardware. |
-| **Thermal Resilience** | Monitor thermal state and throttle at Serious (iOS) / SEVERE (Android). On iOS, Critical shows a prominent warning while continuing at reduced quality. Android finalises and saves only at EMERGENCY / SHUTDOWN. See Section 7.6. |
+| **Thermal Resilience** | Monitor thermal state and throttle at Serious (iOS) / SEVERE (Android). On iOS, Serious falls back to the Compact preset (`720p / 24 fps`), Critical shows a prominent warning while continuing at reduced quality, and recovery should restore the exact prior device format/frame duration when available. Home, History, and Settings also surface dismissible thermal/system-pressure banners. Android finalises and saves only at EMERGENCY / SHUTDOWN. See Section 7.6. |
 | **Editing Performance** | Trim within 5 seconds (no re-encode). Merge within 10 seconds per minute of footage. Progress for operations >3 seconds. |
 | **Concurrency Safety** | All shared mutable state protected by actor isolation, `@MainActor`, or `Mutex`. Project compiles with `SWIFT_STRICT_CONCURRENCY = complete`. No data races between capture pipeline, GPS service, and UI. |
 
@@ -285,8 +285,8 @@ iOS: audio and location background modes, background task assertion. Android: fo
 | **Thermal State** | **App Response** |
 | --- | --- |
 | **Nominal / Fair** | No action. Record at user-selected quality. |
-| **Serious** | Throttle to 720p and/or 24 fps. Non-intrusive warning. |
-| **Critical** | Prominent alert recommending session end. Continue at reduced quality. |
+| **Serious** | Throttle to the Compact fallback (`720p / 24 fps`). Show non-intrusive warning surfaces, including dismissible banners on Home, History, and Settings. |
+| **Critical** | Prominent in-session alert recommending session end. Continue at reduced quality. If the device later cools and re-enters a new critical episode, the alert may be shown again. |
 
 #### 7.6.2 Android Thermal Thresholds
 
