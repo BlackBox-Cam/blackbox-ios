@@ -11,6 +11,9 @@ All notable changes to this project will be documented in this file.
 - A merged clip keeps its "Made from N parts" summary and coloured timeline every time it opens (new `editedClip.mergeParts` column, added to existing databases on launch).
 - Clip players have Trim, Share and Delete, as in the design; Trim can now cut a saved clip into a new clip.
 
+### Fixed
+- A clip trimmed from a merged clip is now tagged "Trimmed" instead of "Merged".
+
 ### Removed
 - The old merge sheet (Whole drive / Part of drive) and the Clips grid's merge-selection mode.
 
