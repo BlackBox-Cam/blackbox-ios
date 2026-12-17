@@ -11,6 +11,7 @@ enum RecordingDestination: Hashable {
 
 enum RecordingSheet: Identifiable {
     case trim(sessionId: String)
+    case trimClip(clipId: String)
     case shareConfirmation(ShareConfirmationItem)
 
     var id: String {

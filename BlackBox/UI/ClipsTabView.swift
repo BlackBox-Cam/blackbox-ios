@@ -26,12 +26,24 @@ struct ClipsTabView: View {
                 case .videoPlayer(let clipId, let mergeSummary):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                        onTrim: {
+                            coordinator.showTrim(clipId: clipId)
+                        },
                         onShare: { item in
                             shareConfirmationItem = item
                         },
-                        mergeSummary: mergeSummary
+                        mergeSummary: mergeSummary,
+                        onDeleted: {
+                            coordinator.closeDeletedClip()
+                        }
                     )
                 }
+            }
+        }
+        .sheet(item: $coordinator.sheet) { sheet in
+            switch sheet {
+            case .trim(let clipId):
+                TrimView(viewModel: container.makeTrimViewModel(clipId: clipId))
             }
         }
         .fullScreenCover(item: $coordinator.mergeFlow) { request in

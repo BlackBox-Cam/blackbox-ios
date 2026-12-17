@@ -37,6 +37,17 @@ final class RecordingCoordinator {
         path.append(.clipPlayer(clipId: clipId, mergeSummary: summary))
     }
 
+    func showTrim(clipId: String) {
+        sheet = .trimClip(clipId: clipId)
+    }
+
+    /// Leaves a clip's player after the clip was deleted.
+    func closeDeletedClip() {
+        if !path.isEmpty {
+            path.removeLast()
+        }
+    }
+
     func dismissSheet() {
         sheet = nil
     }

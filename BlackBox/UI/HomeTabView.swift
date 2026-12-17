@@ -72,10 +72,16 @@ struct HomeTabView: View {
                     case .clipPlayer(let clipId, let mergeSummary):
                         VideoPlayerView(
                             viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                            onTrim: {
+                                coordinator.showTrim(clipId: clipId)
+                            },
                             onShare: { item in
                                 coordinator.sheet = .shareConfirmation(item)
                             },
-                            mergeSummary: mergeSummary
+                            mergeSummary: mergeSummary,
+                            onDeleted: {
+                                coordinator.closeDeletedClip()
+                            }
                         )
                     }
                 }
@@ -94,6 +100,10 @@ struct HomeTabView: View {
             case .trim(let sessionId):
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                )
+            case .trimClip(let clipId):
+                TrimView(
+                    viewModel: container.makeTrimViewModel(clipId: clipId)
                 )
             case .shareConfirmation(let item):
                 ShareConfirmationView(

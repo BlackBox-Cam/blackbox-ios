@@ -9,6 +9,7 @@ enum HistoryDestination: Hashable {
 
 enum HistorySheet: Identifiable {
     case trim(sessionId: String)
+    case trimClip(clipId: String)
 
     var id: String {
         "\(self)"
