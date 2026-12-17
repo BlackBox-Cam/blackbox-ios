@@ -68,7 +68,7 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 | Session Detail | `SessionDetailView` | `SessionDetailViewModel` | `Features/History/` |
 | Video Player | `VideoPlayerView` | `VideoPlayerViewModel` | `Features/Player/` |
 | Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
-| Merge Entry | `SessionMergeEntryView` | `SessionMergeEntryViewModel` | `Features/Player/` |
+| Merge flow (Choose → Review → Trim a part → Merging) | `MergeFlowView`, `MergeSelectView`, `MergeReviewView`, `MergeTrimPartView`, `MergeProgressView` | `MergeFlowViewModel` (+ `MergeReviewPreview`, `MergePartTrimViewModel`) | `Features/Merge/` |
 | Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
 | Settings | `SettingsView` | `SettingsViewModel` + local `@AppStorage` form state | `Features/Settings/` |
 
@@ -504,18 +504,22 @@ TrimViewModel
     │       └── Save EditedClip record to DB
     └── Navigate back
 
-User taps Merge (from SavedClips)
+User taps Merge (Clips header, drive detail or player; full-screen cover)
     │
     ▼
-SavedClipsViewModel
-    ├── Multi-select clips
-    ├── mergeSelectedClips()
-    │       ├── Build AVMutableComposition from clip URLs
-    │       ├── Same codec/resolution → .passthrough
-    │       ├── Mismatched formats → .presetHighestQuality
-    │       ├── Progress polling via Task loop
-    │       └── Save merged EditedClip to DB
-    └── Refresh clips list
+MergeFlowViewModel
+    ├── Choose: drives + clips (All / Drives / Clips), tapped in order; a drive opened from
+    │   its detail or player starts as part 1
+    ├── goToReview(): MergeMediaResolver measures each source's files → [MergePart]
+    ├── Review: MergeReviewPreview plays the joined parts; reorder (drag handle / VoiceOver
+    │   actions), remove, or trim a part (MergePartTrimViewModel sheet; source unchanged)
+    ├── startMerge()
+    │       ├── MergeCompositionBuilder joins every part's kept segments into one composition
+    │       ├── VideoEditorService.exportComposition: .passthrough when all parts share a
+    │       │   format (fallback to .presetHighestQuality), else .presetHighestQuality
+    │       ├── Cancel → back to Review, partial file removed
+    │       └── Save merged EditedClip to DB, invalidate the clips library
+    └── Host closes the cover and pushes the new clip's player with MergedClipSummary
 ```
 
 ---

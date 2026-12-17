@@ -164,11 +164,12 @@ final class DependencyContainer {
         )
     }
 
-    func makeSessionMergeEntryViewModel(sessionId: String) -> SessionMergeEntryViewModel {
-        SessionMergeEntryViewModel(
-            sessionId: sessionId,
+    func makeMergeFlowViewModel(preselectedSessionId: String?) -> MergeFlowViewModel {
+        MergeFlowViewModel(
+            preselectedSessionId: preselectedSessionId,
             database: database,
             videoEditorService: videoEditorService,
+            thumbnailStore: thumbnailStore,
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
@@ -176,7 +177,6 @@ final class DependencyContainer {
     func makeSavedClipsViewModel() -> SavedClipsViewModel {
         SavedClipsViewModel(
             database: database,
-            videoEditorService: videoEditorService,
             storageService: storageService,
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
