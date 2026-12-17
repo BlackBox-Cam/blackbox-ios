@@ -41,6 +41,10 @@ BlackBox/                          ← project root
     BlackBox_M4_Playback_Editing.md
     BlackBox_M5_Sharing_UI.md
     BlackBox_M6_Thermal_Testing.md
+    BlackBox_PRD_Phase2.md
+    BlackBox_Phase2_Implementation_Plan.md
+    BlackBox_Phase2_Feature_Implementation_Guide.md
+    phase2/                        ← one guide per feature, plus shared data and verification
   BlackBox/                        ← Xcode project source
     App/
     Models/
@@ -63,6 +67,7 @@ This project has a living `docs/` folder with architecture, implementation, patt
 
 ### Session Start
 - Read `docs/architecture.md` and `docs/implementation.md` before doing any work.
+- For Phase 2 work, read the [Phase 2 PRD](files/BlackBox_PRD_Phase2.md), [implementation plan](files/BlackBox_Phase2_Implementation_Plan.md), and applicable guides in [§9.5](#95-phase-2-implementation-references).
 - These files contain the project map — do not re-scan the codebase from scratch.
 
 ### ⚠️ Red Flags — Don't Do These
@@ -565,6 +570,24 @@ These reviews apply across all milestones. Consult them during any implementatio
 2. **Before reviewing code:** Cross-reference the Architecture Review and SwiftUI Review for known issues and corrected patterns.
 3. **When resolving concurrency issues:** The Architecture Review contains corrected code for every service. Start there before reaching for the `swift-concurrency` skill.
 4. **When in doubt about a requirement:** The PRD is the source of truth for what the app should do. Implementation guides are the source of truth for how.
+
+---
+
+### 9.5 Phase 2 Implementation References
+
+Use the [Phase 2 PRD](files/BlackBox_PRD_Phase2.md) for requirements and the [Phase 2 implementation plan](files/BlackBox_Phase2_Implementation_Plan.md) for milestone dependencies and release gates. The [feature guide index](files/BlackBox_Phase2_Feature_Implementation_Guide.md) links each requirement to its implementation guide. When a Phase 1 reference describes superseded behavior, follow the Phase 2 PRD for Phase 2 work.
+
+| Requirement | Guide | When to use it |
+|---|---|---|
+| REC-01 | [Recording without media](files/phase2/Recording_Without_Media.md) | Shared trip lifecycle, camera and microphone isolation, Pause, mode-aware recovery and History. |
+| DIST-01 | [Driven distance](files/phase2/Driven_Distance.md) | GPS filtering, offline distance, coverage and OSRM Match refinement. |
+| MAP-01 | [Route plotting](files/phase2/Route_Plotting.md) | Recorded and planned geometry, map presentation, checkpoints and route gaps. |
+| ROUTE-01 | [Planned trips](files/phase2/Planned_Trips.md) | Endpoint selection, OSRM Route, location triggers, automatic start without media in the background and stop on arrival. |
+| VID-01 | [Burned-in video location](files/phase2/Video_Location_Overlay.md) | Capture-time coordinates and place labels, staleness, chunk rotation and export verification. |
+| Data and privacy | [GPS trace and encryption](files/phase2/GPS_Trace_and_Encryption.md) | The 60-second checkpoints and 2–5-second moving trace, encrypted batches, legacy migration and deletion. |
+| Release acceptance | [Cross-feature verification](files/phase2/Verification.md) | Fixtures, Xcode and device checks, storage measurement and documentation handoff. |
+
+Use the GPS trace and encryption guide alongside features that persist or read location data. Use the recording lifecycle guide alongside planned trip triggers, and the driven-distance guide alongside route plotting. Phase 2 distribution requires the location encryption and upgrade checks in the implementation plan.
 
 ---
 
