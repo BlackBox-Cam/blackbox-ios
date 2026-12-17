@@ -240,6 +240,7 @@ private extension ActiveSessionView {
                 audioSessionService: AudioSessionService(),
                 storageService: StorageService(database: database),
                 database: database,
+                tripController: TripController(database: database),
                 activeVideoCodec: .hevc,
                 recordsAudio: true,
                 appSettings: AppSettings()

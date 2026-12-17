@@ -13,3 +13,7 @@ The implementation starts with `AfterFirstUnlockThisDeviceOnly` to support the p
 Use SQLite's rollback journal and one schema transaction to add encrypted checkpoints, verify each decrypted value and the final row count, and drop the legacy checkpoint table with secure deletion enabled. Switching from WAL to the rollback journal lets SQLite checkpoint and remove any existing WAL before conversion. Non-location tables stay in the same database.
 
 Reserve database user version 0 for Phase 1, 1 for committed encryption with cleanup pending, and 2 for the readable encrypted store. A failure during conversion rolls back to the Phase 1 schema. A retry after the schema commit opens with the existing key and reruns VACUUM before allowing normal database use. This removes reusable pages that could contain old coordinates. Physical storage remnants and earlier backups are outside this cleanup.
+
+## 2026-12-17 — App-owned trip records
+
+`DependencyContainer` owns one `TripController` for the current trip. The controller claims the session before startup and claims completion before asynchronous teardown. Writes queue in snapshot order so an earlier status or telemetry write cannot overwrite the completed record. The existing recording view model retains responsibility for the video pipeline while later milestones introduce other start sources.

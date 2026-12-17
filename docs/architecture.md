@@ -178,6 +178,8 @@ enum RecordingSheet: Identifiable {
 
 ### 2.4 Service Layer
 
+`DependencyContainer` owns a main-actor `TripController`. The controller claims the current trip and orders durable session writes independently of camera and navigation. The active recording view model uses it for the video flow and still orchestrates capture, location sampling, and screen state.
+
 Services are long-lived singleton-style objects. They outlive any individual screen. Each service exposes a protocol for testability and is created once in `DependencyContainer`.
 
 | Service | Isolation | Protocol | Responsibility |

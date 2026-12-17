@@ -40,6 +40,7 @@ final class ActiveSessionViewModel {
     private let audioSessionService: AudioSessionService
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
+    private let tripController: TripController
     private let activeVideoCodec: VideoCodec
     private let recordsAudio: Bool
     private let appSettings: AppSettings
@@ -53,7 +54,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var resumedAt: Date?
     @ObservationIgnored private var recordingSpanStart: ContinuousClock.Instant?
     @ObservationIgnored private var recordedDuration: Duration = .zero
-    @ObservationIgnored private var currentSession: Session?
+    @ObservationIgnored private var currentSessionID: String?
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
@@ -94,6 +95,7 @@ final class ActiveSessionViewModel {
         audioSessionService: AudioSessionService,
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
+        tripController: TripController,
         activeVideoCodec: VideoCodec = .hevc,
         recordsAudio: Bool = true,
         appSettings: AppSettings
@@ -105,6 +107,7 @@ final class ActiveSessionViewModel {
         self.audioSessionService = audioSessionService
         self.storageService = storageService
         self.database = database
+        self.tripController = tripController
         self.activeVideoCodec = activeVideoCodec
         self.recordsAudio = recordsAudio
         self.appSettings = appSettings
@@ -223,17 +226,48 @@ final class ActiveSessionViewModel {
     }
 
     func onAppear() async {
-        locationService.requestPermission()
-        locationService.startUpdating()
-        if recordsAudio {
-            await audioSessionService.activateForRecording()
+        guard sessionState == .idle, !Task.isCancelled else { return }
+        do {
+            guard let session = try await tripController.begin() else { return }
+            currentSessionID = session.id
+
+            if !Task.isCancelled {
+                locationService.requestPermission()
+                locationService.startUpdating()
+                if recordsAudio {
+                    await audioSessionService.activateForRecording()
+                }
+                thermalMonitor.startMonitoring()
+                await syncThermalThrottleState(rotateChunkIfRecording: false)
+            }
+
+            if !Task.isCancelled, await startRecording(session: session) {
+                guard !Task.isCancelled else {
+                    _ = await stopSession(reason: "recording screen closed during startup")
+                    return
+                }
+                cameraService.start()
+                startThermalMonitoringIfNeeded()
+                await refreshStorageWarningState()
+                return
+            }
+
+            locationService.stopUpdating()
+            thermalMonitor.stopMonitoring()
+            if recordsAudio {
+                await audioSessionService.deactivate()
+            }
+            currentSessionID = nil
+            sessionDirectories = nil
+            do {
+                try await storageService.deleteSessionData(sessionId: session.id)
+            } catch {
+                logger.error("Failed to remove unstarted session media: \(String(describing: error), privacy: .public)")
+            }
+            try await tripController.discardUnstartedTrip(id: session.id)
+        } catch {
+            logger.error("Could not prepare recording: \(String(describing: error), privacy: .public)")
         }
-        thermalMonitor.startMonitoring()
-        await syncThermalThrottleState(rotateChunkIfRecording: false)
-        startThermalMonitoringIfNeeded()
-        await startRecording()
-        cameraService.start()
-        await refreshStorageWarningState()
     }
 
     isolated deinit {
@@ -339,7 +373,7 @@ final class ActiveSessionViewModel {
                 self.recordingEngine = nil
                 await precedingResume?.value
                 guard !Task.isCancelled else { return }
-                await self.saveRecordingStatus("paused")
+                await self.saveRecordingPause(true)
                 await self.pendingRotation?.value
                 for await url in finalizedChunk.stream {
                     guard !Task.isCancelled, let url else { break }
@@ -392,15 +426,13 @@ final class ActiveSessionViewModel {
         setIdleTimerDisabled(true, reason: "resume recording")
         startTimerIfNeeded()
         startChunkRotationIfNeeded()
-        await saveRecordingStatus("active")
+        await saveRecordingPause(false)
     }
 
-    private func saveRecordingStatus(_ status: String) async {
-        guard var session = currentSession else { return }
-        session.status = status
-        currentSession = session
+    private func saveRecordingPause(_ paused: Bool) async {
+        guard let id = currentSessionID else { return }
         do {
-            try await database.saveSession(session)
+            try await tripController.setPaused(paused, id: id)
         } catch {
             logger.error("Failed to save recording status: \(String(describing: error), privacy: .public)")
         }
@@ -411,17 +443,13 @@ final class ActiveSessionViewModel {
     }
 
     private func stopSession(reason: String) async -> String? {
-        guard !isStopping else { return nil }
-        switch sessionState {
-        case .idle, .completed:
-            return nil
-        default:
-            break
-        }
+        guard !isStopping, let id = currentSessionID,
+              let session = tripController.claimStop(id: id) else { return nil }
 
+        let stoppedAt = Date.now
         isStopping = true
         defer { isStopping = false }
-        taskBag.cancelTimerTask()
+        closeRecordingSpan()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
@@ -432,7 +460,7 @@ final class ActiveSessionViewModel {
 
         await resumeTask?.value
         if sessionState == .recording {
-            chunkEndTimes[chunkIndex] = .now
+            chunkEndTimes[chunkIndex] = stoppedAt
         }
         let outputURL = await stopRecording()
         await pauseTask?.value
@@ -440,7 +468,6 @@ final class ActiveSessionViewModel {
         pauseTask = nil
 
         await logCurrentLocation()
-        await persistTopSpeed()
 
         cameraService.stop()
         locationService.stopUpdating()
@@ -450,12 +477,6 @@ final class ActiveSessionViewModel {
         }
 
         setIdleTimerDisabled(false, reason: reason)
-
-        if var session = currentSession {
-            session.status = "completed"
-            session.endTime = .now
-            currentSession = session
-        }
 
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
@@ -467,38 +488,24 @@ final class ActiveSessionViewModel {
         }
         await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
 
-        let session = currentSession
-        if var session {
-            session.endTime = .now
-            session.status = "completed"
-            session.averageSpeedKmh = await calculateAverageSpeed(
-                sessionId: session.id
-            )
-            session.totalDistanceMetres = await calculateTotalDistance(
-                sessionId: session.id
-            )
-            session.totalFileSizeBytes = finalizedChunkURLs.reduce(
-                into: Int64(0)
-            ) { partial, url in
-                let size =
-                    (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize)
-                    .map { Int64($0) } ?? 0
-                partial += size
-            }
-            do {
-                try await database.saveSession(session)
-            } catch {
-                logger.error(
-                    "Failed to finalize Session: \(String(describing: error), privacy: .public)"
-                )
-            }
-            self.sessionState = .completed(session)
+        var completed = session
+        completed.endTime = max(session.startTime, stoppedAt)
+        completed.status = "completed"
+        completed.topSpeedKmh = speedService.topSpeedKmh
+        completed.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
+        completed.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
+        completed.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { total, url in
+            total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
-
-        let sessionId = session?.id
+        do {
+            try await tripController.finish(completed)
+        } catch {
+            logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
+        }
+        sessionState = .completed(completed)
 
         recordingEngine = nil
-        currentSession = nil
+        currentSessionID = nil
         sessionDirectories = nil
         recordingBaseTimestamp = nil
         chunkIndex = 0
@@ -515,22 +522,10 @@ final class ActiveSessionViewModel {
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         isThermallyThrottled = false
-        return sessionId
+        return session.id
     }
 
-    private func startRecording() async {
-        guard sessionState == .idle else { return }
-
-        let session = Session(startTime: .now)
-        do {
-            try await database.saveSession(session)
-        } catch {
-            logger.error(
-                "Failed to create Session: \(String(describing: error), privacy: .public)"
-            )
-        }
-        currentSession = session
-
+    private func startRecording(session: Session) async -> Bool {
         do {
             sessionDirectories =
                 try await storageService.createSessionDirectories(
@@ -561,6 +556,7 @@ final class ActiveSessionViewModel {
             currentCaptureVideoRotationAngle()
         )
         let dimensions = await captureVideoDimensions()
+        guard !Task.isCancelled else { return false }
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
 
@@ -572,11 +568,12 @@ final class ActiveSessionViewModel {
 
         guard let engine else {
             logger.error("Failed to start writing.")
-            return
+            return false
         }
 
         recordingEngine = engine
 
+        tripController.activate(id: session.id)
         sessionState = .recording
         setIdleTimerDisabled(true, reason: "start recording")
         completedSessionID = nil
@@ -595,6 +592,7 @@ final class ActiveSessionViewModel {
         //            _ = await self.stopSession()
         //        })
         //#endif
+        return true
     }
 
     private func registerForLifecycleNotifications() {
@@ -975,7 +973,7 @@ final class ActiveSessionViewModel {
     }
 
     private func persistFinalizedChunkIfNeeded(url: URL, resolution: String? = nil) async {
-        guard let sessionId = currentSession?.id else { return }
+        guard let sessionId = currentSessionID else { return }
         guard let index = chunkIndexFromURL(url) else { return }
 
         let startTime = chunkStartTimes[index] ?? .now
@@ -1001,7 +999,7 @@ final class ActiveSessionViewModel {
             try await database.saveVideoChunk(chunk)
             lastSegmentSavedAt = .now
             await storageService.enforceStorageCapIfNeeded(
-                excludingSessionIDs: currentSession.map { [$0.id] } ?? []
+                excludingSessionIDs: currentSessionID.map { [$0] } ?? []
             )
             await refreshStorageWarningState()
         } catch {
@@ -1042,7 +1040,7 @@ final class ActiveSessionViewModel {
 
         do {
             let state = try await storageService.freeUpSpaceNow(
-                excludingSessionIDs: currentSession.map { [$0.id] } ?? []
+                excludingSessionIDs: currentSessionID.map { [$0] } ?? []
             )
             storageWarningState = state
 
@@ -1184,7 +1182,7 @@ final class ActiveSessionViewModel {
 
     private func logCurrentLocation() async {
         guard sessionState == .recording else { return }
-        guard let sessionId = currentSession?.id else { return }
+        guard let sessionId = currentSessionID else { return }
         guard let currentLocation = locationService.currentLocation,
               resumedAt.map({ currentLocation.timestamp >= $0 }) ?? true
         else { return }
@@ -1225,16 +1223,11 @@ final class ActiveSessionViewModel {
     }
 
     private func persistTopSpeed() async {
-        guard var session = currentSession else { return }
-        session.topSpeedKmh = speedService.topSpeedKmh
-        currentSession = session
-
+        guard let id = currentSessionID else { return }
         do {
-            try await database.saveSession(session)
+            try await tripController.checkpointTopSpeed(speedService.topSpeedKmh, id: id)
         } catch {
-            logger.error(
-                "Failed to persist top speed: \(String(describing: error), privacy: .public)"
-            )
+            logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
         }
     }
 

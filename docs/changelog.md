@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M1 trip ownership
+
+- The app-owned trip controller guards duplicate video starts and Stop claims and writes session transitions and speed checkpoints in order.
+- A failed startup releases the trip claim and cleans up the empty session.
+
 ## 2026-12-17 — Phase 2 M1 checkpoint migration
 
 - Database startup migrates Phase 1 checkpoints to encrypted storage and retries unfinished cleanup before opening the drive library.

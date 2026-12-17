@@ -25,6 +25,7 @@ final class SessionLibraryRefreshController {
 final class DependencyContainer {
     let appSettings: AppSettings
     let database: DatabaseManagerProtocol
+    let tripController: TripController
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
     let speedService: SpeedServiceProtocol
@@ -55,6 +56,7 @@ final class DependencyContainer {
     ) {
         self.appSettings = appSettings
         self.database = database
+        self.tripController = TripController(database: database)
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
@@ -129,6 +131,7 @@ final class DependencyContainer {
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
+            tripController: tripController,
             activeVideoCodec: activeVideoCodec,
             recordsAudio: appSettings.recordAudio,
             appSettings: appSettings
