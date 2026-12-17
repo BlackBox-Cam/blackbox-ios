@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import SwiftUI
 
 /// The video area: footage on `camera` (never themed), the date and speed stamp bottom left,

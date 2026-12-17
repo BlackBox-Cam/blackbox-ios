@@ -1,4 +1,4 @@
-@preconcurrency import AVFoundation
+@preconcurrency internal import AVFoundation
 import UIKit
 
 /// Still frames from video files: drive and clip thumbnails, and Trim's filmstrip.
