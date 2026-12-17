@@ -33,21 +33,11 @@ final class AudioSessionService {
         }
     }
 
-    /// Configures the session for recording and activates it. Activation runs off the main
-    /// thread because it can block while iOS sets up audio.
+    /// Configures the session for recording and activates it, off the main thread: setting the
+    /// category and activating can both block while iOS reconfigures audio.
     func activateForRecording() async {
         do {
-            try session.setCategory(
-                .playAndRecord,
-                mode: .videoRecording,
-                options: [
-                    .mixWithOthers,
-                    .allowBluetoothA2DP
-                ]
-            )
-
-            try await Self.setSharedSessionActive(true)
-            try preferBuiltInMicrophone()
+            try await Self.configureAndActivateSharedSession()
         } catch {
             logger.error("Failed to activate AVAudioSession: \(String(describing: error), privacy: .public)")
         }
@@ -60,6 +50,29 @@ final class AudioSessionService {
         } catch {
             logger.error("Failed to deactivate AVAudioSession: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// Category, activation and preferred microphone in one step on the concurrent pool, so none
+    /// of these potentially blocking calls runs on the caller's actor.
+    @concurrent
+    nonisolated private static func configureAndActivateSharedSession() async throws {
+        let session = AVAudioSession.sharedInstance()
+        try session.setCategory(
+            .playAndRecord,
+            mode: .videoRecording,
+            options: [
+                .mixWithOthers,
+                .allowBluetoothA2DP
+            ]
+        )
+        try session.setActive(true)
+        try preferBuiltInMicrophone(on: session)
+    }
+
+    /// Re-applies the built-in microphone after a route change, off the main thread.
+    @concurrent
+    nonisolated private static func reapplyPreferredMicrophone() async throws {
+        try preferBuiltInMicrophone(on: AVAudioSession.sharedInstance())
     }
 
     /// `setActive` can block for a noticeable time, so it runs on the concurrent pool rather than
@@ -105,17 +118,21 @@ final class AudioSessionService {
         guard let reason else { return }
         switch reason {
         case .newDeviceAvailable, .oldDeviceUnavailable, .routeConfigurationChange, .override, .categoryChange:
-            do {
-                try preferBuiltInMicrophone()
-            } catch {
-                logger.error("Failed to re-apply preferred microphone after route change: \(String(describing: error), privacy: .public)")
+            Task {
+                do {
+                    try await Self.reapplyPreferredMicrophone()
+                } catch {
+                    logger.error("Failed to re-apply preferred microphone after route change: \(String(describing: error), privacy: .public)")
+                }
             }
         default:
             break
         }
     }
 
-    private func preferBuiltInMicrophone() throws {
+    /// Uses the phone's own microphone when available, so a connected headset or car kit
+    /// doesn't replace the cabin audio.
+    nonisolated private static func preferBuiltInMicrophone(on session: AVAudioSession) throws {
         guard let availableInputs = session.availableInputs else { return }
 
         if let builtInMic = availableInputs.first(where: { $0.portType == .builtInMic }) {
