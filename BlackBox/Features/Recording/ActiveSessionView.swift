@@ -1,4 +1,5 @@
 import SwiftUI
+internal import AVFoundation
 
 struct ActiveSessionView: View {
     @State private var viewModel: ActiveSessionViewModel

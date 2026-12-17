@@ -1,6 +1,6 @@
 import Foundation
 import Observation
-import AVFoundation
+internal import AVFoundation
 
 @MainActor
 @Observable

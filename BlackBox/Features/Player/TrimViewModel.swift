@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import Observation
 import UIKit
 

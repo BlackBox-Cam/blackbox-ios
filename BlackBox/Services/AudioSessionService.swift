@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import OSLog
 
 @MainActor
