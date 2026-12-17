@@ -35,25 +35,25 @@ final class StorageService: StorageServiceProtocol {
         return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
-            guard fileManager.fileExists(atPath: root.path) else { return 0 }
+            return try Self.directorySize(at: root, fileManager: fileManager)
+        }
+    }
 
-            let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
-            guard let enumerator = fileManager.enumerator(
-                at: root,
-                includingPropertiesForKeys: Array(keys),
-                options: [.skipsHiddenFiles]
-            ) else {
-                return 0
-            }
-
-            var total: Int64 = 0
-            for case let fileURL as URL in enumerator {
-                let values = try fileURL.resourceValues(forKeys: keys)
-                guard values.isRegularFile == true else { continue }
-                total += Int64(values.fileSize ?? 0)
-            }
-
-            return total
+    func storageBreakdown() async throws -> StorageBreakdown {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            return StorageBreakdown(
+                totalBytes: try Self.directorySize(at: root, fileManager: fileManager),
+                drivesBytes: try Self.directorySize(
+                    at: root.appending(path: "sessions", directoryHint: .isDirectory),
+                    fileManager: fileManager
+                ),
+                clipsBytes: try Self.directorySize(
+                    at: root.appending(path: "clips", directoryHint: .isDirectory),
+                    fileManager: fileManager
+                )
+            )
         }
     }
 
@@ -313,6 +313,28 @@ private extension StorageService {
             throw StorageError.failedToResolveDocumentsDirectory
         }
         return documents.appending(path: "BlackBox", directoryHint: .isDirectory)
+    }
+
+    /// Bytes in every file under `url`; 0 when the folder doesn't exist yet.
+    nonisolated static func directorySize(at url: URL, fileManager: FileManager) throws -> Int64 {
+        guard fileManager.fileExists(atPath: url.path) else { return 0 }
+
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard let enumerator = fileManager.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try fileURL.resourceValues(forKeys: keys)
+            guard values.isRegularFile == true else { continue }
+            total += Int64(values.fileSize ?? 0)
+        }
+        return total
     }
 
     nonisolated static func ensureBaseLayoutExists(fileManager: FileManager, root: URL) throws {

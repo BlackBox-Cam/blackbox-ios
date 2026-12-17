@@ -82,6 +82,11 @@ struct SettingsView: View {
                 }
 
                 SettingsGroup(title: "Storage") {
+                    StorageUsageBlock(
+                        breakdown: viewModel.storageBreakdown,
+                        capGB: storageCapGB
+                    )
+
                     SettingsRow(label: "Storage limit") {
                         SettingsMenuValue(
                             accessibilityLabel: "Storage limit",
@@ -114,13 +119,16 @@ struct SettingsView: View {
             .padding(.bottom, Spacing.s16)
         }
         .screenBackground()
+        .task(id: viewModel.libraryRevision) {
+            await viewModel.loadStorage()
+        }
         .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 #Preview {
     NavigationStack {
-        SettingsView(viewModel: SettingsViewModel(thermalMonitor: ThermalMonitor()))
+        SettingsView(viewModel: try! DependencyContainer().makeSettingsViewModel())
     }
 }
 

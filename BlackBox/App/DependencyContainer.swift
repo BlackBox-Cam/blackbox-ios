@@ -204,6 +204,11 @@ final class DependencyContainer {
     }
 
     func makeSettingsViewModel() -> SettingsViewModel {
-        SettingsViewModel(thermalMonitor: thermalMonitor)
+        SettingsViewModel(
+            thermalMonitor: thermalMonitor,
+            storageService: storageService,
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
+        )
     }
 }

@@ -29,6 +29,8 @@ protocol StorageServiceProtocol: Sendable {
     func enforceStorageCapIfNeeded(excludingSessionIDs: Set<String>) async
     /// Deletes recordings by the "When full, delete" rule, even when automatic cleanup is off,
     /// until about 500 MB is free again. Returns the storage state afterwards.
+    /// Space used in all, by drives and by clips.
+    func storageBreakdown() async throws -> StorageBreakdown
     func freeUpSpaceNow(excludingSessionIDs: Set<String>) async throws -> StorageWarningState
 
     func deleteSessionData(sessionId: String) async throws
