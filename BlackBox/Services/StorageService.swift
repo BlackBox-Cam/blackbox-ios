@@ -143,6 +143,31 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
+    func freeUpSpaceNow(excludingSessionIDs: Set<String>) async throws -> StorageWarningState {
+        let usedBytes = try await totalUsedBytes()
+        let remainingBytes = try await remainingManagedBytes()
+        let bytesToFree = StorageWarningState.warningThresholdBytes - remainingBytes
+        guard bytesToFree > 0 else { return try await storageWarningState() }
+
+        // Shrinking BlackBox's own use frees the same space under a limit or on the phone.
+        let targetBytes = max(usedBytes - bytesToFree, 1)
+        let cleanupPolicy = UserDefaults.standard.string(forKey: "cleanupPolicy")
+            ?? CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
+
+        switch cleanupPolicy {
+        case CleanupPolicy.off.rawValue:
+            break
+        case CleanupPolicy.deleteOldestSessionsFirst.rawValue:
+            try await enforceStorageCap(capBytes: targetBytes, excludingSessionIDs: excludingSessionIDs)
+        case CleanupPolicy.deleteOldestEditedClipsFirst.rawValue:
+            try await enforceEditedClipCap(capBytes: targetBytes, sortOrder: .oldestFirst)
+        default:
+            try await enforceEditedClipCap(capBytes: targetBytes, sortOrder: .largestFirst)
+        }
+
+        return try await storageWarningState()
+    }
+
     func enforceStorageCap(capBytes: Int64) async throws {
         try await enforceStorageCap(capBytes: capBytes, excludingSessionIDs: [])
     }

@@ -3,6 +3,10 @@ import SwiftUI
 /// The recording control panel: Mute, Stop and Pause, each one tap with a visible caption.
 /// Stop is the biggest and sits in the middle; stopping always saves, with no confirmation.
 struct RecordingBottomControls: View {
+    /// "Segment 5 · last saved 1 min ago" for a given moment, re-read every few seconds.
+    let segmentStatus: (Date) -> String
+    /// Distance so far, "7.9 km".
+    let distance: String
     let isMuted: Bool
     let sessionState: ActiveSessionViewModel.SessionState
     let onToggleMute: () -> Void
@@ -11,10 +15,20 @@ struct RecordingBottomControls: View {
 
     var body: some View {
         VStack(spacing: Spacing.s14) {
-            Text(sessionState == .paused ? "Paused · tap Resume to keep recording" : "Stopping always saves your drive")
-                .textStyle(.label, weight: .medium)
-                .foregroundStyle(Palette.inkMuted)
-                .frame(maxWidth: .infinity, alignment: .leading)
+            HStack {
+                TimelineView(.periodic(from: .now, by: 5)) { context in
+                    Text(segmentStatus(context.date))
+                }
+
+                Spacer(minLength: Spacing.s8)
+
+                Text(distance)
+                    .textStyle(.timestamp)
+                    .accessibilityLabel("\(distance) driven")
+            }
+            .textStyle(.label, weight: .medium)
+            .foregroundStyle(Palette.inkMuted)
+            .lineLimit(1)
 
             HStack {
                 RecordingControlButton(
@@ -44,6 +58,7 @@ struct RecordingBottomControls: View {
                 }
                 .buttonStyle(.plain)
                 .accessibilityLabel("Stop and save")
+                .accessibilityHint("Ends the drive. Stopping always saves it.")
 
                 Spacer()
 
