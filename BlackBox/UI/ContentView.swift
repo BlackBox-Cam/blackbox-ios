@@ -23,7 +23,7 @@ struct ContentView: View {
         }
     }
 
-    private var preferredColorScheme: ColorScheme {
+    private var preferredColorScheme: ColorScheme? {
         AppTheme.preferredColorScheme(for: appearance)
     }
 }

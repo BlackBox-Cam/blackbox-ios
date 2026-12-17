@@ -1,17 +1,20 @@
 import SwiftUI
+import UIKit
 
 /// The design system's ListRow: one drive or clip with a thumbnail, two lines of text and a
 /// trailing value or control. 68pt tall on `surfaceRaised`; the whole row is one target.
 struct MediaRow<Trailing: View>: View {
     let title: String
     let subtitle: String
+    /// The footage frame; a placeholder is drawn until it loads.
+    var thumbnail: UIImage?
     /// Merge selection: draws the `accent` ring.
     var isSelected = false
     @ViewBuilder var trailing: Trailing
 
     var body: some View {
         HStack(spacing: Spacing.s12) {
-            VideoThumbnail()
+            VideoThumbnail(image: thumbnail)
                 .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
 
             VStack(alignment: .leading, spacing: 2) {
@@ -44,8 +47,8 @@ struct MediaRow<Trailing: View>: View {
 
 extension MediaRow where Trailing == MediaRowValue {
     /// A row whose trailing item is a muted figure such as the file size.
-    init(title: String, subtitle: String, value: String, isSelected: Bool = false) {
-        self.init(title: title, subtitle: subtitle, isSelected: isSelected) {
+    init(title: String, subtitle: String, value: String, thumbnail: UIImage? = nil, isSelected: Bool = false) {
+        self.init(title: title, subtitle: subtitle, thumbnail: thumbnail, isSelected: isSelected) {
             MediaRowValue(text: value)
         }
     }

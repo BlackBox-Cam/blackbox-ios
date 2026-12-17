@@ -28,7 +28,9 @@ struct HomeView: View {
                 ScreenHeader(
                     title: "BlackBox",
                     eyebrow: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
-                )
+                ) {
+                    GPSStatusChip(status: viewModel.gpsStatus)
+                }
 
                 StartRecordingCard(setupChips: setupChips, onStart: onStartRecording)
 
@@ -102,7 +104,8 @@ struct HomeView: View {
             viewModel: HomeViewModel(
                 database: database,
                 storageService: StorageService(database: database),
-                thermalMonitor: ThermalMonitor()
+                thermalMonitor: ThermalMonitor(),
+                locationService: LocationService()
             ),
             settings: AppSettings(),
             sessionLibraryRefreshController: SessionLibraryRefreshController(),

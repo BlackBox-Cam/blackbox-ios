@@ -1,5 +1,6 @@
 internal import AVFoundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -10,6 +11,13 @@ final class TrimViewModel {
     private(set) var exportProgress: Double = 0
     private(set) var exportedClipId: String?
     private(set) var errorMessage: String?
+    /// Plays the footage above the strip; shows the frame at a handle while it's dragged.
+    private(set) var previewPlayer: AVPlayer?
+    private(set) var isPreviewPlaying = false
+    /// Frames spread across the drive, drawn under the trim handles.
+    private(set) var filmstripFrames: [UIImage] = []
+
+    static let filmstripFrameCount = 8
 
     var startFraction: Double = 0
     var endFraction: Double = 1
@@ -24,6 +32,8 @@ final class TrimViewModel {
     @ObservationIgnored private var chunks: [VideoChunk] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
+    @ObservationIgnored private var filmstripTask: Task<Void, Never>?
+    @ObservationIgnored private var selectionEndObserver: Any?
 
     init(
         sessionId: String,
@@ -106,6 +116,11 @@ final class TrimViewModel {
                 self.composition = composition
                 self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
                 self.originalFileSizeBytes = chunks.reduce(0) { $0 + $1.fileSizeBytes }
+                // The preview gets its own copy so it never shares a mutable asset with export.
+                if let previewAsset = composition.copy() as? AVComposition {
+                    self.previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: previewAsset))
+                }
+                loadFilmstrip(from: urls)
             } catch is CancellationError {
                 return
             } catch {
@@ -114,8 +129,83 @@ final class TrimViewModel {
         }
     }
 
+    // MARK: - Preview
+
+    /// Plays from the start handle and stops at the end handle.
+    func togglePreviewPlayback() {
+        guard let previewPlayer else { return }
+
+        if isPreviewPlaying {
+            stopPreview()
+            return
+        }
+
+        removeSelectionEndObserver()
+        let endTime = CMTime(seconds: selectedEndSeconds, preferredTimescale: 600)
+        selectionEndObserver = previewPlayer.addBoundaryTimeObserver(
+            forTimes: [NSValue(time: endTime)],
+            queue: .main
+        ) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.stopPreview()
+            }
+        }
+
+        previewPlayer.seek(
+            to: CMTime(seconds: selectedStartSeconds, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, self.isPreviewPlaying else { return }
+                self.previewPlayer?.play()
+            }
+        }
+        isPreviewPlaying = true
+    }
+
+    /// Shows the frame at a handle while it moves.
+    func showPreviewFrame(atFraction fraction: Double) {
+        guard let previewPlayer else { return }
+        if isPreviewPlaying {
+            stopPreview()
+        }
+        previewPlayer.seek(
+            to: CMTime(seconds: totalDurationSeconds * min(max(fraction, 0), 1), preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+    }
+
+    func stopPreview() {
+        previewPlayer?.pause()
+        isPreviewPlaying = false
+        removeSelectionEndObserver()
+    }
+
+    private func removeSelectionEndObserver() {
+        if let selectionEndObserver {
+            previewPlayer?.removeTimeObserver(selectionEndObserver)
+        }
+        selectionEndObserver = nil
+    }
+
+    private func loadFilmstrip(from urls: [URL]) {
+        filmstripTask?.cancel()
+        filmstripTask = Task { [weak self] in
+            let frames = (try? await VideoFrameGenerator.filmstrip(
+                from: urls,
+                count: Self.filmstripFrameCount
+            )) ?? []
+            guard !Task.isCancelled else { return }
+            self?.filmstripFrames = frames
+        }
+    }
+
     func exportTrimmedClip() {
         guard !isExporting, let composition, let session else { return }
+        stopPreview()
 
         let selectedRange = selectedStartSeconds...selectedEndSeconds
         let timeRange = CMTimeRange(
@@ -235,5 +325,6 @@ final class TrimViewModel {
     deinit {
         loadTask?.cancel()
         exportTask?.cancel()
+        filmstripTask?.cancel()
     }
 }

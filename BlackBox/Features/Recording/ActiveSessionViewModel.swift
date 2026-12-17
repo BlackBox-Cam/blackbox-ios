@@ -23,6 +23,15 @@ final class ActiveSessionViewModel {
     private(set) var completedSessionID: String?
     private(set) var storageWarningState: StorageWarningState = .ok
     private(set) var isThermallyThrottled: Bool = false
+    /// Distance driven so far, added up from GPS fixes as they arrive.
+    private(set) var distanceMetres: Double = 0
+    /// When the latest segment was saved; `nil` until the first one is.
+    private(set) var lastSegmentSavedAt: Date?
+    /// Recording was paused because storage ran out; the dialog offers to free up space.
+    private(set) var isPausedForStorage = false
+    private(set) var isFreeingSpace = false
+    /// Freeing up space found nothing more it was allowed to delete.
+    private(set) var couldNotFreeSpace = false
 
     private let cameraService: CameraServiceProtocol
     private let locationService: LocationServiceProtocol
@@ -41,10 +50,14 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
     @ObservationIgnored private let idleTimerOwnerID = UUID()
-    @ObservationIgnored private var chunkIndex: Int = 0
+    /// Observed: the bottom panel shows it as the segment number.
+    private var chunkIndex: Int = 0
+    /// The last fix counted towards `distanceMetres`; cleared while paused.
+    @ObservationIgnored private var lastDistanceLocation: CLLocation?
     @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
     @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
-    @ObservationIgnored private var lastConfiguredResolution: String = ""
+    /// Observed: the speed panel shows the actual resolution when quality is lowered.
+    private var lastConfiguredResolution: String = ""
     @ObservationIgnored private var finalizedChunkURLs: [URL] = []
     @ObservationIgnored private var chunkRotationIntervalSeconds: Int = 5 * 60
     @ObservationIgnored private var userMuted: Bool = false
@@ -126,6 +139,46 @@ final class ActiveSessionViewModel {
         appSettings.speedUnitLabel
     }
 
+    /// "88": the drive's top speed so far, in the user's unit.
+    var formattedTopSpeed: String {
+        appSettings.formatSpeedValue(speedService.topSpeedKmh)
+    }
+
+    var formattedDistance: String {
+        DisplayFormatting.distance(distanceMetres)
+    }
+
+    /// "720p" from the resolution recording is using now; `nil` before it starts.
+    var currentResolutionLabel: String? {
+        let parts = lastConfiguredResolution.split(separator: "x")
+        guard parts.count == 2, let width = Int(parts[0]), let height = Int(parts[1]) else {
+            return nil
+        }
+        return "\(min(width, height))p"
+    }
+
+    /// "Segment 5 · last saved 1 min ago"; before the first save, how often it saves.
+    func segmentStatus(at now: Date) -> String {
+        let segment = "Segment \((chunkIndex + 1).formatted(.number))"
+        guard let lastSegmentSavedAt else {
+            let minutes = max(chunkRotationIntervalSeconds / 60, 1)
+            return "\(segment) · saves every \(minutes.formatted(.number)) min"
+        }
+
+        let minutesAgo = Int(now.timeIntervalSince(lastSegmentSavedAt) / 60)
+        let ago = minutesAgo < 1 ? "just now" : "\(minutesAgo.formatted(.number)) min ago"
+        return "\(segment) · last saved \(ago)"
+    }
+
+    /// GPS state for the HUD pill. Takes the time so the view can re-check a fix going stale.
+    func gpsStatus(at now: Date) -> GPSStatus {
+        GPSStatus.live(
+            authorization: locationService.authorizationStatus,
+            location: locationService.currentLocation,
+            now: now
+        )
+    }
+
     var shouldShowThermalWarning: Bool {
         sessionState == .recording && thermalMonitor.shouldWarn
     }
@@ -165,7 +218,7 @@ final class ActiveSessionViewModel {
         locationService.requestPermission()
         locationService.startUpdating()
         if recordsAudio {
-            audioSessionService.activateForRecording()
+            await audioSessionService.activateForRecording()
         }
         thermalMonitor.startMonitoring()
         await syncThermalThrottleState(rotateChunkIfRecording: false)
@@ -244,7 +297,7 @@ final class ActiveSessionViewModel {
         case .ended(let shouldResume):
             updateMuteState()
             if shouldResume {
-                audioSessionService.activateForRecording()
+                Task { await audioSessionService.activateForRecording() }
             }
             syncIdleTimerForSessionState(reason: "audio interruption ended")
         }
@@ -254,6 +307,7 @@ final class ActiveSessionViewModel {
         switch sessionState {
         case .recording:
             sessionState = .paused
+            lastDistanceLocation = nil
             setIdleTimerDisabled(false, reason: "pause recording")
             taskBag.cancelTimerTask()
             Task { @MainActor [weak self] in
@@ -266,6 +320,7 @@ final class ActiveSessionViewModel {
             }
         case .paused:
             sessionState = .recording
+            isPausedForStorage = false
             setIdleTimerDisabled(true, reason: "resume recording")
             startTimerIfNeeded()
             Task { @MainActor [weak self] in
@@ -310,7 +365,7 @@ final class ActiveSessionViewModel {
         locationService.stopUpdating()
 
         if recordsAudio {
-            audioSessionService.deactivate()
+            await audioSessionService.deactivate()
         }
 
         setIdleTimerDisabled(false, reason: reason)
@@ -410,6 +465,11 @@ final class ActiveSessionViewModel {
 
         chunkIndex = 0
         chunkStartTimes[chunkIndex] = .now
+        distanceMetres = 0
+        lastDistanceLocation = nil
+        lastSegmentSavedAt = nil
+        isPausedForStorage = false
+        couldNotFreeSpace = false
         recordingBaseTimestamp = Date.now
             .formatted(
                 .iso8601.year().month().day().time(
@@ -852,6 +912,7 @@ final class ActiveSessionViewModel {
         do {
             try applyExportProtection(to: url)
             try await database.saveVideoChunk(chunk)
+            lastSegmentSavedAt = .now
             await storageService.enforceStorageCapIfNeeded(
                 excludingSessionIDs: currentSession.map { [$0.id] } ?? []
             )
@@ -881,6 +942,36 @@ final class ActiveSessionViewModel {
     private func pauseRecordingForCriticalStorage() {
         guard sessionState == .recording else { return }
         togglePause()
+        isPausedForStorage = true
+        couldNotFreeSpace = false
+    }
+
+    /// "Free up space" in the Recording paused dialog: applies the "When full, delete" rule
+    /// now (never to this drive) and resumes if that freed enough.
+    func freeUpSpaceAndResume() async {
+        guard isPausedForStorage, !isFreeingSpace else { return }
+        isFreeingSpace = true
+        defer { isFreeingSpace = false }
+
+        do {
+            let state = try await storageService.freeUpSpaceNow(
+                excludingSessionIDs: currentSession.map { [$0.id] } ?? []
+            )
+            storageWarningState = state
+
+            if case .critical = state {
+                couldNotFreeSpace = true
+                return
+            }
+
+            isPausedForStorage = false
+            couldNotFreeSpace = false
+            if sessionState == .paused {
+                togglePause()
+            }
+        } catch {
+            couldNotFreeSpace = true
+        }
     }
 
     private func chunkIndexFromURL(_ url: URL) -> Int? {
@@ -970,10 +1061,24 @@ final class ActiveSessionViewModel {
         }
 
         lastProcessedLocationTimestamp = location.timestamp
+        accumulateDistance(to: location)
         speedService.update(from: location)
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         lastKnownValidLocation = location
+    }
+
+    /// Adds the stretch since the last good fix while recording. Weak fixes are skipped so
+    /// GPS jitter doesn't add phantom distance.
+    private func accumulateDistance(to location: CLLocation) {
+        guard sessionState == .recording,
+              location.horizontalAccuracy <= GPSStatus.maximumAccuracyMetres
+        else { return }
+
+        if let lastDistanceLocation {
+            distanceMetres += location.distance(from: lastDistanceLocation)
+        }
+        lastDistanceLocation = location
     }
 
     private func logCurrentLocation() async {
@@ -1148,7 +1253,8 @@ final class ActiveSessionViewModel {
         isSystemPressureWarningActive = false
     }
 
-    private var effectiveRecordingPreset: RecordingQualityPreset {
+    /// The quality recording uses now: Compact while the phone is warm.
+    var effectiveRecordingPreset: RecordingQualityPreset {
         isThermallyThrottled ? .compact : cameraService.recordingPreset
     }
 

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -11,6 +12,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let thermalMonitor: ThermalMonitorProtocol
+    private let thumbnailStore: ThumbnailStore
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -18,8 +20,10 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
-        thermalMonitor: ThermalMonitorProtocol
+        thermalMonitor: ThermalMonitorProtocol,
+        thumbnailStore: ThumbnailStore
     ) {
+        self.thumbnailStore = thumbnailStore
         self.database = database
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
@@ -44,9 +48,26 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         return "\(count.formatted(.number)) \(count == 1 ? "drive" : "drives") · \(DisplayFormatting.fileSize(totalBytes))"
     }
 
-    func onAppear() {
-        guard case .idle = sessions else { return }
-        loadSessions(showLoadingState: true)
+    /// Bumps whenever a drive is saved or deleted anywhere in the app.
+    var libraryRevision: Int {
+        sessionLibraryRefreshController.revision
+    }
+
+    /// First load shows the spinner; later loads keep the current list on screen.
+    func thumbnail(for sessionId: String) -> UIImage? {
+        thumbnailStore.thumbnail(forSession: sessionId)
+    }
+
+    func loadThumbnail(for sessionId: String) async {
+        await thumbnailStore.loadThumbnail(forSession: sessionId)
+    }
+
+    func loadOrRefresh() {
+        if case .idle = sessions {
+            loadSessions(showLoadingState: true)
+        } else {
+            refresh()
+        }
     }
 
     func refresh() {
@@ -63,6 +84,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
             try await storageService.deleteSessionData(sessionId: id)
             try await database.deleteSession(id: id)
             sessionLibraryRefreshController.invalidate()
+            thumbnailStore.forget(sessionId: id)
             removeSessionFromState(id: id)
         } catch {
             sessions = .failed(error.localizedDescription)

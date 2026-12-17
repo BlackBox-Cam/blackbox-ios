@@ -63,10 +63,11 @@ enum DisplayFormatting {
     /// Translates free space into what it means for the driver, using the preset's
     /// average bitrates: "About 55 hours of recording left".
     static func recordingTimeLeft(bytes: Int64, preset: RecordingQualityPreset) -> String {
-        let bytesPerSecond = Double(preset.averageVideoBitRate + preset.audioBitRate) / 8
-        guard bytesPerSecond > 0, bytes > 0 else { return "No recording time left" }
+        guard let seconds = recordingSeconds(bytes: bytes, preset: preset) else {
+            return "No recording time left"
+        }
 
-        let hours = Double(bytes) / bytesPerSecond / 3_600
+        let hours = seconds / 3_600
         if hours >= 1 {
             let wholeHours = Int(hours.rounded(.down))
             return "About \(wholeHours.formatted(.number)) \(wholeHours == 1 ? "hour" : "hours") of recording left"
@@ -74,6 +75,28 @@ enum DisplayFormatting {
 
         let minutes = max(1, Int((hours * 60).rounded(.down)))
         return "About \(minutes.formatted(.number)) min of recording left"
+    }
+
+    /// Compact recording time for banners: "1 h 40 min", "42 min" or "under 1 min".
+    static func recordingDuration(bytes: Int64, preset: RecordingQualityPreset) -> String {
+        guard let seconds = recordingSeconds(bytes: bytes, preset: preset) else {
+            return "no time"
+        }
+
+        let minutes = Int(seconds / 60)
+        guard minutes >= 1 else { return "under 1 min" }
+        guard minutes >= 60 else { return "\(minutes.formatted(.number)) min" }
+
+        let remainder = minutes % 60
+        let paddedRemainder = remainder < 10 ? "0\(remainder)" : "\(remainder)"
+        return "\((minutes / 60).formatted(.number)) h \(paddedRemainder) min"
+    }
+
+    /// Seconds of video `bytes` holds at the preset's average bitrates; `nil` when none.
+    private static func recordingSeconds(bytes: Int64, preset: RecordingQualityPreset) -> Double? {
+        let bytesPerSecond = Double(preset.averageVideoBitRate + preset.audioBitRate) / 8
+        guard bytesPerSecond > 0, bytes > 0 else { return nil }
+        return Double(bytes) / bytesPerSecond
     }
 
     /// Time of day for titles and ranges, in the user's locale ("08:12" or "8:12 AM").
@@ -122,5 +145,21 @@ enum DisplayFormatting {
 
     static func fileSize(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .file))
+    }
+
+    /// The date stamp over footage: "16 DEC 2026 · 08:36:51".
+    static func footageTimestamp(_ date: Date) -> String {
+        let day = date.formatted(.dateTime.day().month(.abbreviated).year()).uppercased()
+        let time = date.formatted(.dateTime.hour().minute().second())
+        return "\(day) · \(time)"
+    }
+
+    /// A playback position: "12:04", or "1:02:04" past an hour.
+    static func playbackTime(_ seconds: Double) -> String {
+        let totalSeconds = max(0, Int(seconds.isFinite ? seconds.rounded(.down) : 0))
+        let pattern: Duration.TimeFormatStyle.Pattern = totalSeconds >= 3_600
+            ? .hourMinuteSecond
+            : .minuteSecond(padMinuteToLength: 1)
+        return Duration.seconds(totalSeconds).formatted(.time(pattern: pattern))
     }
 }

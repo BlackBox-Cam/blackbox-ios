@@ -29,15 +29,20 @@ struct ActiveSessionView: View {
                 .accessibilityHint("Double-tap to switch cameras")
 
             VStack(alignment: .leading, spacing: Spacing.s12) {
-                RecordingTopHUD(
-                    sessionState: viewModel.sessionState,
-                    formattedTime: viewModel.formattedElapsedTime,
-                    isMuted: viewModel.isMuted
-                )
+                // Re-checks every second so a lost or stale fix shows even when no update arrives.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    RecordingTopHUD(
+                        sessionState: viewModel.sessionState,
+                        formattedTime: viewModel.formattedElapsedTime,
+                        isMuted: viewModel.isMuted,
+                        gpsStatus: viewModel.gpsStatus(at: context.date)
+                    )
+                }
 
                 RecordingAlertBanner(
                     storageWarningState: viewModel.storageWarningState,
-                    isThermallyThrottled: viewModel.isThermallyThrottled
+                    isThermallyThrottled: viewModel.isThermallyThrottled,
+                    recordingPreset: viewModel.effectiveRecordingPreset
                 )
 
                 SpeedDisplay(
@@ -73,6 +78,8 @@ struct ActiveSessionView: View {
             .padding(.bottom, Spacing.s12)
             .safeAreaInset(edge: .bottom, spacing: 0) {
                 RecordingBottomControls(
+                    segmentStatus: { viewModel.segmentStatus(at: $0) },
+                    distance: viewModel.formattedDistance,
                     isMuted: viewModel.isMuted,
                     sessionState: viewModel.sessionState,
                     onToggleMute: { viewModel.toggleMute() },
@@ -81,7 +88,18 @@ struct ActiveSessionView: View {
                 )
             }
 
-            if showThermalAlert {
+            if viewModel.isPausedForStorage {
+                StoragePausedDialog(
+                    remainingBytes: viewModel.storageWarningState.remainingBytes,
+                    isFreeingSpace: viewModel.isFreeingSpace,
+                    couldNotFreeSpace: viewModel.couldNotFreeSpace,
+                    onFreeUpSpace: {
+                        Task { await viewModel.freeUpSpaceAndResume() }
+                    },
+                    onEndDrive: stopAndSave
+                )
+                .transition(.opacity)
+            } else if showThermalAlert {
                 OverheatingDialog(
                     onEndDrive: {
                         showThermalAlert = false
@@ -96,6 +114,7 @@ struct ActiveSessionView: View {
             }
         }
         .animation(.easeOut(duration: 0.2), value: showThermalAlert)
+        .animation(.easeOut(duration: 0.2), value: viewModel.isPausedForStorage)
         .toolbar(.hidden, for: .tabBar)
         .task {
             await viewModel.onAppear()
@@ -118,9 +137,14 @@ struct ActiveSessionView: View {
 
 private extension ActiveSessionView {
     /// "Rear camera", plus a note while the phone is warm and quality is reduced.
+    /// "Top 88 · Rear camera", plus the lowered resolution ("· 720p") while the phone is warm.
     var speedDetail: String {
         let camera = viewModel.cameraPosition == .front ? "Front camera" : "Rear camera"
-        return viewModel.isThermallyThrottled ? "\(camera) · lower quality" : camera
+        var parts = ["Top \(viewModel.formattedTopSpeed)", camera]
+        if viewModel.isThermallyThrottled {
+            parts.append(viewModel.currentResolutionLabel ?? "lower quality")
+        }
+        return parts.joined(separator: " · ")
     }
 
     func stopAndSave() {

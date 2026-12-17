@@ -9,7 +9,7 @@ struct SettingsView: View {
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
-    @AppStorage("appearance") private var appearance = "dark"
+    @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
 
     init(viewModel: SettingsViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -73,15 +73,20 @@ struct SettingsView: View {
                     SettingsRow(label: "Appearance") {
                         ChoiceSegmentedControl(
                             accessibilityLabel: "Appearance",
-                            options: ["dark", "light"],
+                            options: ["dark", "light", "system"],
                             selection: $appearance,
                             density: .compact,
-                            title: { $0 == "light" ? "Light" : "Dark" }
+                            title: { Self.appearanceTitle(for: $0) }
                         )
                     }
                 }
 
                 SettingsGroup(title: "Storage") {
+                    StorageUsageBlock(
+                        breakdown: viewModel.storageBreakdown,
+                        capGB: storageCapGB
+                    )
+
                     SettingsRow(label: "Storage limit") {
                         SettingsMenuValue(
                             accessibilityLabel: "Storage limit",
@@ -108,23 +113,120 @@ struct SettingsView: View {
                     .disabled(!autoCleanup)
                     .opacity(autoCleanup ? 1 : 0.5)
                 }
+
+                Menu {
+                    ForEach(DriveAgeCutoff.allCases) { cutoff in
+                        Button(cutoff.title) {
+                            Task { await viewModel.prepareDeletion(olderThan: cutoff) }
+                        }
+                    }
+                } label: {
+                    if viewModel.isDeletingOldDrives {
+                        ProgressView()
+                            .tint(Palette.record)
+                            .accessibilityLabel("Deleting drives")
+                    } else {
+                        Text("Delete drives older than…")
+                    }
+                }
+                .menuStyle(.button)
+                .buttonStyle(.blackBox(.destructive))
+                .disabled(viewModel.isDeletingOldDrives)
+                .padding(.top, Spacing.s8)
+                .accessibilityHint("Choose an age, then confirm")
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
             .padding(.bottom, Spacing.s16)
         }
         .screenBackground()
+        .task(id: viewModel.libraryRevision) {
+            await viewModel.loadStorage()
+        }
+        .alert(
+            oldDrivesAlertTitle,
+            isPresented: oldDrivesAlertIsPresented,
+            presenting: viewModel.pendingOldDrivesDeletion
+        ) { deletion in
+            if deletion.sessionIDs.isEmpty {
+                Button("OK", role: .cancel) {
+                    viewModel.cancelOldDrivesDeletion()
+                }
+            } else {
+                Button("Delete", role: .destructive) {
+                    Task { await viewModel.confirmOldDrivesDeletion(deletion) }
+                }
+                Button("Cancel", role: .cancel) {
+                    viewModel.cancelOldDrivesDeletion()
+                }
+            }
+        } message: { deletion in
+            Text(oldDrivesAlertMessage(for: deletion))
+        }
+        .alert("Couldn't delete every drive", isPresented: deletionErrorIsPresented) {
+            Button("OK", role: .cancel) {
+                viewModel.dismissDeletionError()
+            }
+        } message: {
+            Text(viewModel.deletionErrorMessage ?? "")
+        }
         .toolbar(.hidden, for: .navigationBar)
     }
 }
 
 #Preview {
     NavigationStack {
-        SettingsView(viewModel: SettingsViewModel(thermalMonitor: ThermalMonitor()))
+        SettingsView(viewModel: try! DependencyContainer().makeSettingsViewModel())
     }
 }
 
 private extension SettingsView {
+    /// "Delete 12 drives?", or "No drives older than 1 month" when there's nothing to delete.
+    var oldDrivesAlertTitle: String {
+        guard let deletion = viewModel.pendingOldDrivesDeletion else { return "" }
+        let count = deletion.sessionIDs.count
+        guard count > 0 else { return "No drives older than \(deletion.cutoff.title)" }
+        return "Delete \(count.formatted(.number)) \(count == 1 ? "drive" : "drives")?"
+    }
+
+    func oldDrivesAlertMessage(for deletion: OldDrivesDeletion) -> String {
+        guard !deletion.sessionIDs.isEmpty else {
+            return "Nothing was deleted."
+        }
+        return "Drives older than \(deletion.cutoff.title) · \(DisplayFormatting.fileSize(deletion.totalBytes)). "
+            + "Saved clips are kept. This can't be undone."
+    }
+
+    var oldDrivesAlertIsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.pendingOldDrivesDeletion != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.cancelOldDrivesDeletion()
+                }
+            }
+        )
+    }
+
+    var deletionErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.deletionErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.dismissDeletionError()
+                }
+            }
+        )
+    }
+
+    static func appearanceTitle(for appearance: String) -> String {
+        switch appearance {
+        case "light": "Light"
+        case "dark": "Dark"
+        default: "System"
+        }
+    }
+
     /// "1080p · 30 fps", explaining the chosen quality in the row's second line.
     var qualityDetail: String {
         let preset = RecordingQualityPreset(rawValue: recordingResolution) ?? .compact

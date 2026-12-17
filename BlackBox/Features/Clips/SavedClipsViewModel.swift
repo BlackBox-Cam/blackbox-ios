@@ -305,18 +305,7 @@ final class SavedClipsViewModel {
             throw ClipFileError.missingClipFile
         }
 
-        return try await Task.detached(priority: .utility) {
-            let asset = AVURLAsset(url: url)
-            let generator = AVAssetImageGenerator(asset: asset)
-            generator.appliesPreferredTrackTransform = true
-            generator.maximumSize = CGSize(width: 320, height: 180)
-            let cgImage = try await generator.image(at: .zero).image
-            let image = UIImage(cgImage: cgImage)
-            guard let data = image.jpegData(compressionQuality: 0.8) else {
-                throw CocoaError(.coderInvalidValue)
-            }
-            return data
-        }.value
+        return try await VideoFrameGenerator.jpegData(from: url, atSeconds: 0)
     }
 
     private func twoDigits(_ value: Int) -> String {

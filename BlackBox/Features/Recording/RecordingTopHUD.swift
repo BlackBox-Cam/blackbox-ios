@@ -1,11 +1,12 @@
 import SwiftUI
 
 /// Top-left recording status (blinking REC dot or PAUSED, with elapsed time) and,
-/// top-right, the muted indicator.
+/// top-right, the muted indicator and GPS pill.
 struct RecordingTopHUD: View {
     let sessionState: ActiveSessionViewModel.SessionState
     let formattedTime: String
     let isMuted: Bool
+    let gpsStatus: GPSStatus
 
     var body: some View {
         HStack(alignment: .top) {
@@ -31,14 +32,18 @@ struct RecordingTopHUD: View {
 
             Spacer()
 
-            if isMuted {
-                HUDPill {
-                    Image(systemName: Icon.micOff.systemName)
-                        .font(.system(size: 13, weight: .semibold))
-                        .accessibilityHidden(true)
-                    Text("Muted")
+            HStack(spacing: Spacing.s8) {
+                if isMuted {
+                    HUDPill {
+                        Image(systemName: Icon.micOff.systemName)
+                            .font(.system(size: 13, weight: .semibold))
+                            .accessibilityHidden(true)
+                        Text("Muted")
+                    }
+                    .accessibilityElement(children: .combine)
                 }
-                .accessibilityElement(children: .combine)
+
+                GPSHUDPill(status: gpsStatus)
             }
         }
     }

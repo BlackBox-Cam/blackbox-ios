@@ -69,6 +69,10 @@ struct SessionSummaryView: View {
                     timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
                 )
 
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
+                }
+
                 Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
                     GridRow {
                         SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)

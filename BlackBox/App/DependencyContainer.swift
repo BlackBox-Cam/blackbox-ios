@@ -36,6 +36,7 @@ final class DependencyContainer {
     let activeVideoCodec: VideoCodec
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let sessionLibraryRefreshController: SessionLibraryRefreshController
+    let thumbnailStore: ThumbnailStore
 
     init(
         appSettings: AppSettings,
@@ -65,6 +66,7 @@ final class DependencyContainer {
         self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
+        self.thumbnailStore = ThumbnailStore(database: database, storageService: storageService)
     }
 
     convenience init() throws {
@@ -107,7 +109,8 @@ final class DependencyContainer {
         HomeViewModel(
             database: database,
             storageService: storageService,
-            thermalMonitor: thermalMonitor
+            thermalMonitor: thermalMonitor,
+            locationService: locationService
         )
     }
 
@@ -139,14 +142,16 @@ final class DependencyContainer {
     func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             sessionId: sessionId,
-            database: database
+            database: database,
+            appSettings: appSettings
         )
     }
 
     func makeVideoPlayerViewModel(clipId: String) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             clipId: clipId,
-            database: database
+            database: database,
+            appSettings: appSettings
         )
     }
 
@@ -182,7 +187,8 @@ final class DependencyContainer {
             database: database,
             storageService: storageService,
             sessionLibraryRefreshController: sessionLibraryRefreshController,
-            thermalMonitor: thermalMonitor
+            thermalMonitor: thermalMonitor,
+            thumbnailStore: thumbnailStore
         )
     }
 
@@ -198,6 +204,12 @@ final class DependencyContainer {
     }
 
     func makeSettingsViewModel() -> SettingsViewModel {
-        SettingsViewModel(thermalMonitor: thermalMonitor)
+        SettingsViewModel(
+            thermalMonitor: thermalMonitor,
+            storageService: storageService,
+            database: database,
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
+        )
     }
 }

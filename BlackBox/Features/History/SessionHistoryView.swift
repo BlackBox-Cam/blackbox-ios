@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 struct SessionHistoryView: View {
     @State private var viewModel: SessionHistoryViewModel
@@ -81,8 +82,8 @@ struct SessionHistoryView: View {
                 .background(Palette.surface)
             }
         }
-        .task {
-            viewModel.onAppear()
+        .task(id: viewModel.libraryRevision) {
+            viewModel.loadOrRefresh()
         }
     }
 }
@@ -96,7 +97,11 @@ struct SessionHistoryView: View {
                 database: database,
                 storageService: StorageService(database: database),
                 sessionLibraryRefreshController: SessionLibraryRefreshController(),
-                thermalMonitor: ThermalMonitor()
+                thermalMonitor: ThermalMonitor(),
+                thumbnailStore: ThumbnailStore(
+                    database: database,
+                    storageService: StorageService(database: database)
+                )
             ),
             settings: AppSettings(),
             onOpenSession: { _ in }
@@ -123,8 +128,12 @@ private extension SessionHistoryView {
                         HistorySessionRow(
                             session: session,
                             settings: settings,
+                            thumbnail: viewModel.thumbnail(for: session.id),
                             isSelected: selectedSessionIDs.contains(session.id)
                         )
+                        .task(id: session.id) {
+                            await viewModel.loadThumbnail(for: session.id)
+                        }
                         .onTapGesture {
                             guard editMode != .active else { return }
                             onOpenSession(session.id)
@@ -153,6 +162,9 @@ private extension SessionHistoryView {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .refreshable {
+            viewModel.refresh()
+        }
     }
 }
 
@@ -160,6 +172,7 @@ private extension SessionHistoryView {
 private struct HistorySessionRow: View {
     let session: Session
     let settings: AppSettings
+    let thumbnail: UIImage?
     let isSelected: Bool
 
     var body: some View {
@@ -167,6 +180,7 @@ private struct HistorySessionRow: View {
             title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(start: session.startTime, end: session.endTime))",
             subtitle: "\(DisplayFormatting.distance(session.totalDistanceMetres)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
             value: DisplayFormatting.fileSize(session.totalFileSizeBytes),
+            thumbnail: thumbnail,
             isSelected: isSelected
         )
         .accessibilityElement(children: .combine)

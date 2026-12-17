@@ -8,15 +8,18 @@ final class AudioSessionService {
         case ended(shouldResume: Bool)
     }
 
-    private let session: AVAudioSession
+    /// Always the shared session, so `setActive` can be called on it off the main actor
+    /// without handing a non-Sendable object across threads.
+    private var session: AVAudioSession {
+        .sharedInstance()
+    }
     private let logger = Logger(subsystem: "blackbox", category: "audio-session")
     nonisolated(unsafe) private var interruptionObserver: NSObjectProtocol?
     nonisolated(unsafe) private var routeChangeObserver: NSObjectProtocol?
 
     var onInterruption: (@MainActor (InterruptionEvent) -> Void)?
 
-    init(session: AVAudioSession = .sharedInstance()) {
-        self.session = session
+    init() {
         registerForInterruptions()
         registerForRouteChanges()
     }
@@ -30,7 +33,9 @@ final class AudioSessionService {
         }
     }
 
-    func activateForRecording() {
+    /// Configures the session for recording and activates it. Activation runs off the main
+    /// thread because it can block while iOS sets up audio.
+    func activateForRecording() async {
         do {
             try session.setCategory(
                 .playAndRecord,
@@ -41,19 +46,30 @@ final class AudioSessionService {
                 ]
             )
 
-            try session.setActive(true)
+            try await Self.setSharedSessionActive(true)
             try preferBuiltInMicrophone()
         } catch {
             logger.error("Failed to activate AVAudioSession: \(String(describing: error), privacy: .public)")
         }
     }
 
-    func deactivate() {
+    /// Deactivates the session and lets other apps' audio resume. Runs off the main thread.
+    func deactivate() async {
         do {
-            try session.setActive(false, options: [.notifyOthersOnDeactivation])
+            try await Self.setSharedSessionActive(false, options: [.notifyOthersOnDeactivation])
         } catch {
             logger.error("Failed to deactivate AVAudioSession: \(String(describing: error), privacy: .public)")
         }
+    }
+
+    /// `setActive` can block for a noticeable time, so it runs on the concurrent pool rather than
+    /// the caller's actor.
+    @concurrent
+    nonisolated private static func setSharedSessionActive(
+        _ active: Bool,
+        options: AVAudioSession.SetActiveOptions = []
+    ) async throws {
+        try AVAudioSession.sharedInstance().setActive(active, options: options)
     }
 
     private func registerForInterruptions() {
