@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import Foundation
 import Observation
 
@@ -54,6 +54,16 @@ final class AppSettings {
         }
 
         return "\(formattedValue) \(speedUnitLabel)"
+    }
+
+    /// The speed number alone, in the driver's unit ("41"), for layouts that set the unit apart.
+    func formatSpeedValue(_ speedKmh: Double) -> String {
+        let displaySpeed = usesMph ? speedKmh * 0.621371 : speedKmh
+        return displaySpeed.formatted(
+            .number
+                .precision(.fractionLength(0))
+                .rounded(rule: .toNearestOrAwayFromZero)
+        )
     }
 
     var defaultCameraPosition: AVCaptureDevice.Position {

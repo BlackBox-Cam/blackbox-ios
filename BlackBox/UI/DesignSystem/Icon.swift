@@ -1,0 +1,46 @@
+/// The BlackBox icon set, mapped to SF Symbols.
+///
+/// The design system draws its own 24px line icons (2px stroke, round caps, no fills except Play).
+/// These are the closest outline SF Symbols; keeping them in one place means the custom set
+/// can replace them later without touching call sites.
+enum Icon: String {
+    // Tab bar
+    case home = "house"
+    case history = "clock"
+    case clips = "film"
+    case settings = "slider.horizontal.3"
+
+    // Recording
+    case mic = "mic"
+    case micOff = "mic.slash"
+    case pause = "pause.fill"
+    case resume = "record.circle"
+    case cameraSwitch = "arrow.triangle.2.circlepath.camera"
+    case gps = "location"
+    case gpsOff = "location.slash"
+    case thermometer = "thermometer.medium"
+    case storage = "internaldrive"
+
+    // Editing and sharing
+    case scissors = "scissors"
+    case merge = "arrow.triangle.merge"
+    case share = "square.and.arrow.up"
+    case folder = "folder"
+    case trash = "trash"
+    case play = "play.fill"
+    case skipBack = "gobackward.10"
+    case skipForward = "goforward.10"
+    case fullscreen = "arrow.up.left.and.arrow.down.right"
+
+    // Navigation and feedback
+    case back = "chevron.left"
+    case chevronRight = "chevron.right"
+    case close = "xmark"
+    case check = "checkmark"
+    case info = "info.circle"
+    case dragHandle = "line.3.horizontal"
+    case warning = "exclamationmark.triangle"
+    case alert = "exclamationmark.circle"
+
+    var systemName: String { rawValue }
+}

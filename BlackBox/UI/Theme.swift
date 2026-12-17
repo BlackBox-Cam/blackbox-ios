@@ -1,17 +1,20 @@
 import SwiftUI
 
 enum AppTheme {
-    static let accentColor: Color = .gray
-    static let warningColor: Color = .yellow
-    static let cardMaterial: Material = .ultraThinMaterial
-    static let defaultAppearance = "dark"
+    static let accentColor: Color = Palette.accent
+    static let warningColor: Color = Palette.warning
+    /// Stored values for the `appearance` setting: "system", "dark" or "light".
+    static let defaultAppearance = "system"
 
-    static func preferredColorScheme(for appearance: String) -> ColorScheme {
+    /// `nil` follows the phone's own light or dark setting.
+    static func preferredColorScheme(for appearance: String) -> ColorScheme? {
         switch appearance {
         case "light":
             return .light
-        default:
+        case "dark":
             return .dark
+        default:
+            return nil
         }
     }
 }

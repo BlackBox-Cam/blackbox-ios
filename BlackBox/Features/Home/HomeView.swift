@@ -1,4 +1,5 @@
 import SwiftUI
+internal import AVFoundation
 
 struct HomeView: View {
     @State private var viewModel: HomeViewModel
@@ -23,45 +24,66 @@ struct HomeView: View {
 
     var body: some View {
         ScrollView {
-            VStack {
-                startRecordingButton
+            VStack(spacing: Spacing.s14) {
+                ScreenHeader(
+                    title: "BlackBox",
+                    eyebrow: Date.now.formatted(.dateTime.weekday(.wide).day().month(.wide))
+                ) {
+                    GPSStatusChip(status: viewModel.gpsStatus)
+                }
+
+                StartRecordingCard(setupChips: setupChips, onStart: onStartRecording)
 
                 if let thermalWarningState = viewModel.activeThermalWarningState {
                     ThermalWarningBanner(
                         warningState: thermalWarningState,
+                        addsOuterHorizontalPadding: false,
                         onDismiss: viewModel.dismissThermalWarning
                     )
                 }
 
                 switch viewModel.lastSession {
                 case .idle, .loading:
-                    ProgressView("Loading last session…")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .padding(.horizontal)
+                    ProgressView("Loading last drive…")
+                        .tint(Palette.inkMuted)
+                        .foregroundStyle(Palette.inkMuted)
+                        .frame(maxWidth: .infinity, minHeight: 120)
                 case .loaded(let session):
                     if let session {
-                        lastSessionCard(session)
+                        LastDriveCard(session: session, settings: settings) {
+                            onOpenLastSession(session.id)
+                        }
                     } else {
-                        ContentUnavailableView(
-                            "No Sessions Yet",
-                            systemImage: "clock.badge.questionmark",
-                            description: Text("Your most recent drive will appear here after you finish recording.")
+                        HomeMessageCard(
+                            title: "No drives yet",
+                            message: "Your most recent drive will appear here after you finish recording."
                         )
-                        .padding(.horizontal)
                     }
                 case .failed(let message):
-                    ContentUnavailableView(
-                        "Unable to Load Home Data",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(message)
-                    )
-                    .padding(.horizontal)
+                    HomeMessageCard(title: "Couldn't load your last drive", message: message)
                 }
 
-                storageSection
+                StorageCard(
+                    usedBytes: viewModel.totalStorageUsedBytes,
+                    capGB: viewModel.storageCapGB,
+                    usageFraction: viewModel.storageUsageFraction,
+                    recordingTimeLeft: recordingTimeLeft,
+                    isWarning: viewModel.isStorageWarning
+                )
+
+                if viewModel.isStorageWarning, let remainingBytes = viewModel.remainingManagedBytes {
+                    NoticeBanner(
+                        icon: .storage,
+                        title: "Storage almost full",
+                        message: "\(DisplayFormatting.fileSize(remainingBytes)) left · \(DisplayFormatting.recordingTimeLeft(bytes: remainingBytes, preset: settings.recordingPreset))"
+                    )
+                }
             }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.bottom, Spacing.s16)
         }
-        .navigationTitle("BlackBox")
+        .screenBackground()
+        .toolbar(.hidden, for: .navigationBar)
         .task {
             viewModel.onAppear()
         }
@@ -82,7 +104,8 @@ struct HomeView: View {
             viewModel: HomeViewModel(
                 database: database,
                 storageService: StorageService(database: database),
-                thermalMonitor: ThermalMonitor()
+                thermalMonitor: ThermalMonitor(),
+                locationService: LocationService()
             ),
             settings: AppSettings(),
             sessionLibraryRefreshController: SessionLibraryRefreshController(),
@@ -93,148 +116,39 @@ struct HomeView: View {
 }
 
 private extension HomeView {
-    var startRecordingButton: some View {
-        Button(action: onStartRecording) {
-            VStack {
-                Image(systemName: "record.circle.fill")
-                    .font(.system(size: 64))
-                    .accessibilityHidden(true)
-
-                Text("Start Recording")
-                    .font(.title3.bold())
-            }
-            .foregroundStyle(.white)
-            .frame(width: 200, height: 200)
-            .background(.red)
-            .clipShape(.circle)
-        }
-        .frame(maxWidth: .infinity)
-        .padding(.top, 40)
-        .padding(.bottom)
-        .accessibilityLabel("Start recording")
+    /// The current recording setup, as Home's chips state it.
+    var setupChips: [String] {
+        [
+            DisplayFormatting.qualitySummary(settings.recordingPreset),
+            settings.defaultCameraPosition == .front ? "Front camera" : "Rear camera",
+            settings.recordAudio ? "Audio on" : "Audio off"
+        ]
     }
 
-    func lastSessionCard(_ session: Session) -> some View {
-        Button {
-            onOpenLastSession(session.id)
-        } label: {
-            VStack(alignment: .leading) {
-                Text("Last Session")
-                    .font(.headline)
+    /// "About 55 hours of recording left", from the space left under the storage limit.
+    var recordingTimeLeft: String? {
+        guard let capBytes = viewModel.storageCapBytes else { return nil }
+        let remainingBytes = max(0, capBytes - viewModel.totalStorageUsedBytes)
+        return DisplayFormatting.recordingTimeLeft(bytes: remainingBytes, preset: settings.recordingPreset)
+    }
+}
 
-                HStack {
-                    Label(
-                        session.startTime.formatted(date: .abbreviated, time: .shortened),
-                        systemImage: "calendar"
-                    )
+/// Empty and error states on Home, in the place the last-drive card would take.
+private struct HomeMessageCard: View {
+    let title: String
+    let message: String
 
-                    Spacer()
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(title)
+                .textStyle(.bodyStrong)
+                .foregroundStyle(Palette.ink)
 
-                    Label(
-                        DisplayFormatting.distance(session.totalDistanceMetres),
-                        systemImage: "road.lanes"
-                    )
-                }
-                .foregroundStyle(.secondary)
-
-                HStack {
-                    Label(
-                        formattedAverageSpeed(session.averageSpeedKmh),
-                        systemImage: "speedometer"
-                    )
-
-                    Spacer()
-
-                    Label(
-                        DisplayFormatting.sessionDuration(
-                            start: session.startTime,
-                            end: session.endTime,
-                            style: .paddedHours
-                        ),
-                        systemImage: "clock"
-                    )
-                }
-                .foregroundStyle(.secondary)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            Text(message)
+                .textStyle(.caption)
+                .foregroundStyle(Palette.inkMuted)
         }
-        .buttonStyle(.plain)
         .cardStyle()
-        .padding(.horizontal)
-        .accessibilityLabel("Open last session details")
-    }
-
-    var storageSection: some View {
-        VStack(alignment: .leading) {
-            Text("Storage")
-                .font(.headline)
-
-            if let storageCapGB = viewModel.storageCapGB,
-               let storageUsageFraction = viewModel.storageUsageFraction {
-                HStack {
-                    Text(
-                        "\(formattedStorageUsed) of \(storageCapGB.formatted(.number)) GB used"
-                    )
-                    .foregroundStyle(.secondary)
-
-                    Spacer()
-
-                    if viewModel.isStorageWarning {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.yellow)
-                            .accessibilityHidden(true)
-                    }
-                }
-
-                ProgressView(value: storageUsageFraction)
-                    .tint(viewModel.isStorageWarning ? .red : .accentColor)
-
-                if viewModel.isStorageWarning {
-                    storageWarningBanner
-                }
-            } else {
-                Text("\(formattedStorageUsed) used")
-                    .foregroundStyle(.secondary)
-
-                Text("No storage cap is currently set.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-
-                if viewModel.isStorageWarning {
-                    storageWarningBanner
-                }
-            }
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .cardStyle()
-        .padding(.horizontal)
-        .padding(.bottom)
-    }
-
-    var formattedStorageUsed: String {
-        viewModel.totalStorageUsedBytes.formatted(.byteCount(style: .file))
-    }
-
-    @ViewBuilder
-    var storageWarningBanner: some View {
-        if let remainingBytes = viewModel.remainingManagedBytes {
-            HStack {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .foregroundStyle(AppTheme.warningColor)
-                    .accessibilityHidden(true)
-
-                Text("Storage running low. \(remainingBytes.formatted(.byteCount(style: .file))) remaining before recording is paused.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .accessibilityElement(children: .combine)
-            .padding()
-            .background(AppTheme.warningColor.opacity(0.12))
-            .clipShape(.rect(cornerRadius: 12))
-        }
-    }
-
-    func formattedAverageSpeed(_ speedKmh: Double) -> String {
-        settings.formatSpeed(speedKmh, includeAverageSuffix: true)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -9,43 +9,28 @@ import SwiftUI
 
 @main
 struct BlackBoxApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
-    @State private var container: DependencyContainer?
-    @State private var launchError: Error?
+    @State private var launcher = AppLauncher()
 
     var body: some Scene {
         WindowGroup {
-            if let container {
-                MainTabView(container: container)
-                    .preferredColorScheme(preferredColorScheme)
-            } else if let launchError {
-                ContentUnavailableView(
-                    "Unable to Start",
-                    systemImage: "exclamationmark.triangle",
-                    description: Text(launchError.localizedDescription)
-                )
-            } else {
-                ProgressView("Starting BlackBox…")
-                    .task { await initContainer() }
+            ZStack {
+                if let container = launcher.container {
+                    MainTabView(container: container)
+                        .transition(.opacity)
+                } else {
+                    LaunchView(
+                        step: launcher.currentStep,
+                        isFailed: launcher.isFailed,
+                        onRetry: { Task { await launcher.start() } }
+                    )
+                    .transition(.opacity)
+                }
             }
+            .animation(.easeInOut(duration: 0.3), value: launcher.container == nil)
+            .preferredColorScheme(AppTheme.preferredColorScheme(for: appearance))
+            .task { await launcher.start() }
         }
-    }
-
-    @MainActor
-    private func initContainer() async {
-        do {
-            let newContainer = try DependencyContainer()
-
-            // Best-effort crash recovery: never block app launch on recovery failures.
-            await CrashRecoveryService(database: newContainer.database).recoverIfNeeded()
-
-            container = newContainer
-        } catch {
-            launchError = error
-        }
-    }
-
-    private var preferredColorScheme: ColorScheme {
-        AppTheme.preferredColorScheme(for: appearance)
     }
 }

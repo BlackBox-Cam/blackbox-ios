@@ -5,6 +5,7 @@ import Observation
 final class HistoryCoordinator {
     var path: [HistoryDestination] = []
     var sheet: HistorySheet?
+    var mergeFlow: MergeFlowRequest?
 
     func showSessionDetail(sessionId: String) {
         path.append(.sessionDetail(sessionId: sessionId))
@@ -19,7 +20,24 @@ final class HistoryCoordinator {
     }
 
     func showMerge(sessionId: String) {
-        sheet = .merge(sessionId: sessionId)
+        mergeFlow = MergeFlowRequest(preselectedSessionId: sessionId)
+    }
+
+    /// Closes the merge flow and opens the clip it made on top of where the flow began.
+    func showMergedClip(clipId: String, summary: MergedClipSummary) {
+        mergeFlow = nil
+        path.append(.clipPlayer(clipId: clipId, mergeSummary: summary))
+    }
+
+    func showTrim(clipId: String) {
+        sheet = .trimClip(clipId: clipId)
+    }
+
+    /// Leaves a clip's player after the clip was deleted.
+    func closeDeletedClip() {
+        if !path.isEmpty {
+            path.removeLast()
+        }
     }
 
     func dismissSheet() {

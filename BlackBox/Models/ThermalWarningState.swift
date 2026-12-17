@@ -27,22 +27,22 @@ struct ThermalWarningState: Equatable, Sendable, Identifiable {
     var title: String {
         switch kind {
         case .thermalElevated:
-            "Phone Temperature Elevated"
+            "Phone is warm"
         case .thermalCritical:
-            "Phone is Overheating"
+            "Phone is overheating"
         case .systemPressure:
-            "Camera Under System Pressure"
+            "Camera unavailable"
         }
     }
 
     var message: String {
         switch kind {
         case .thermalElevated:
-            "Recording quality has been reduced to help the phone cool down."
+            "Recording at lower quality until it cools down."
         case .thermalCritical:
-            "Recording quality has been reduced. Consider ending the session or repositioning the phone out of direct sunlight."
+            "Recording continues at lower quality. Pull over and end the drive soon to protect your phone and footage."
         case .systemPressure:
-            "The camera became unavailable because of system pressure. Consider cooling or repositioning the phone before continuing."
+            "The phone is under strain. Cool it down or move it out of direct sunlight before you continue."
         }
     }
 }

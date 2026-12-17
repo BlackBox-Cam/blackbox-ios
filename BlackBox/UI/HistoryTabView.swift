@@ -11,6 +11,7 @@ struct HistoryTabView: View {
         NavigationStack(path: $coordinator.path) {
             SessionHistoryView(
                 viewModel: container.makeSessionHistoryViewModel(),
+                settings: container.appSettings,
                 onOpenSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }
@@ -48,8 +49,31 @@ struct HistoryTabView: View {
                             shareConfirmationItem = item
                         }
                     )
+                case .clipPlayer(let clipId, let mergeSummary):
+                    VideoPlayerView(
+                        viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                        onTrim: {
+                            coordinator.showTrim(clipId: clipId)
+                        },
+                        onShare: { item in
+                            shareConfirmationItem = item
+                        },
+                        mergeSummary: mergeSummary,
+                        onDeleted: {
+                            coordinator.closeDeletedClip()
+                        }
+                    )
                 }
             }
+        }
+        .fullScreenCover(item: $coordinator.mergeFlow) { request in
+            MergeFlowView(
+                viewModel: container.makeMergeFlowViewModel(preselectedSessionId: request.preselectedSessionId),
+                onClose: { coordinator.mergeFlow = nil },
+                onOpenClip: { clipId, summary in
+                    coordinator.showMergedClip(clipId: clipId, summary: summary)
+                }
+            )
         }
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
@@ -57,15 +81,16 @@ struct HistoryTabView: View {
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
                 )
-            case .merge(let sessionId):
-                SessionMergeEntryView(
-                    viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
+            case .trimClip(let clipId):
+                TrimView(
+                    viewModel: container.makeTrimViewModel(clipId: clipId)
                 )
             }
         }
         .sheet(item: $shareConfirmationItem) { item in
             ShareConfirmationView(
                 item: item,
+                thumbnailStore: container.thumbnailStore,
                 onShare: {
                     shareConfirmationItem = nil
                     Task {

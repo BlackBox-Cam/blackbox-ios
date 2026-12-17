@@ -1,5 +1,6 @@
-import AVFoundation
+internal import AVFoundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -10,20 +11,31 @@ final class TrimViewModel {
     private(set) var exportProgress: Double = 0
     private(set) var exportedClipId: String?
     private(set) var errorMessage: String?
+    /// Plays the footage above the strip; shows the frame at a handle while it's dragged.
+    private(set) var previewPlayer: AVPlayer?
+    private(set) var isPreviewPlaying = false
+    /// Frames spread across the drive, drawn under the trim handles.
+    private(set) var filmstripFrames: [UIImage] = []
+
+    static let filmstripFrameCount = 8
 
     var startFraction: Double = 0
     var endFraction: Double = 1
 
-    private let sessionId: String
+    private let source: TrimSource
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
     private let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     @ObservationIgnored private var composition: AVMutableComposition?
     @ObservationIgnored private var session: Session?
+    /// The clip being trimmed, when trimming a clip rather than a drive.
+    @ObservationIgnored private var sourceClip: EditedClip?
     @ObservationIgnored private var chunks: [VideoChunk] = []
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
+    @ObservationIgnored private var filmstripTask: Task<Void, Never>?
+    @ObservationIgnored private var selectionEndObserver: Any?
 
     init(
         sessionId: String,
@@ -31,7 +43,20 @@ final class TrimViewModel {
         videoEditorService: VideoEditorService,
         clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
-        self.sessionId = sessionId
+        source = .session(sessionId)
+        self.database = database
+        self.videoEditorService = videoEditorService
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
+    }
+
+    /// Trims a saved clip into a new clip; the clip itself is kept as it is.
+    init(
+        clipId: String,
+        database: DatabaseManagerProtocol,
+        videoEditorService: VideoEditorService,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController
+    ) {
+        source = .clip(clipId)
         self.database = database
         self.videoEditorService = videoEditorService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
@@ -78,6 +103,12 @@ final class TrimViewModel {
     func onAppear() {
         guard loadTask == nil else { return }
 
+        if case .clip(let clipId) = source {
+            loadClip(id: clipId)
+            return
+        }
+        guard case .session(let sessionId) = source else { return }
+
         loadTask = Task { [weak self] in
             guard let self else { return }
 
@@ -106,6 +137,11 @@ final class TrimViewModel {
                 self.composition = composition
                 self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
                 self.originalFileSizeBytes = chunks.reduce(0) { $0 + $1.fileSizeBytes }
+                // The preview gets its own copy so it never shares a mutable asset with export.
+                if let previewAsset = composition.copy() as? AVComposition {
+                    self.previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: previewAsset))
+                }
+                loadFilmstrip(from: urls)
             } catch is CancellationError {
                 return
             } catch {
@@ -114,8 +150,117 @@ final class TrimViewModel {
         }
     }
 
+    private func loadClip(id clipId: String) {
+        loadTask = Task { [weak self] in
+            guard let self else { return }
+
+            do {
+                guard let clip = try await database.fetchEditedClip(id: clipId) else {
+                    errorMessage = "Clip not found."
+                    return
+                }
+
+                guard let url = MediaPathResolver.resolveClipURL(for: clip) else {
+                    errorMessage = "This clip’s file is no longer on this phone."
+                    return
+                }
+
+                let composition = try await VideoCompositionBuilder.build(from: [url])
+                let duration = try await composition.load(.duration)
+
+                self.sourceClip = clip
+                self.composition = composition
+                self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
+                self.originalFileSizeBytes = clip.fileSizeBytes
+                if let previewAsset = composition.copy() as? AVComposition {
+                    self.previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: previewAsset))
+                }
+                loadFilmstrip(from: [url])
+            } catch is CancellationError {
+                return
+            } catch {
+                errorMessage = error.localizedDescription
+            }
+        }
+    }
+
+    // MARK: - Preview
+
+    /// Plays from the start handle and stops at the end handle.
+    func togglePreviewPlayback() {
+        guard let previewPlayer else { return }
+
+        if isPreviewPlaying {
+            stopPreview()
+            return
+        }
+
+        removeSelectionEndObserver()
+        let endTime = CMTime(seconds: selectedEndSeconds, preferredTimescale: 600)
+        selectionEndObserver = previewPlayer.addBoundaryTimeObserver(
+            forTimes: [NSValue(time: endTime)],
+            queue: .main
+        ) { [weak self] in
+            MainActor.assumeIsolated {
+                self?.stopPreview()
+            }
+        }
+
+        previewPlayer.seek(
+            to: CMTime(seconds: selectedStartSeconds, preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        ) { [weak self] finished in
+            guard finished else { return }
+            Task { @MainActor in
+                guard let self, self.isPreviewPlaying else { return }
+                self.previewPlayer?.play()
+            }
+        }
+        isPreviewPlaying = true
+    }
+
+    /// Shows the frame at a handle while it moves.
+    func showPreviewFrame(atFraction fraction: Double) {
+        guard let previewPlayer else { return }
+        if isPreviewPlaying {
+            stopPreview()
+        }
+        previewPlayer.seek(
+            to: CMTime(seconds: totalDurationSeconds * min(max(fraction, 0), 1), preferredTimescale: 600),
+            toleranceBefore: .zero,
+            toleranceAfter: .zero
+        )
+    }
+
+    func stopPreview() {
+        previewPlayer?.pause()
+        isPreviewPlaying = false
+        removeSelectionEndObserver()
+    }
+
+    private func removeSelectionEndObserver() {
+        if let selectionEndObserver {
+            previewPlayer?.removeTimeObserver(selectionEndObserver)
+        }
+        selectionEndObserver = nil
+    }
+
+    private func loadFilmstrip(from urls: [URL]) {
+        filmstripTask?.cancel()
+        filmstripTask = Task { [weak self] in
+            let frames = (try? await VideoFrameGenerator.filmstrip(
+                from: urls,
+                count: Self.filmstripFrameCount
+            )) ?? []
+            guard !Task.isCancelled else { return }
+            self?.filmstripFrames = frames
+        }
+    }
+
     func exportTrimmedClip() {
-        guard !isExporting, let composition, let session else { return }
+        guard !isExporting, let composition, session != nil || sourceClip != nil else { return }
+        stopPreview()
 
         let selectedRange = selectedStartSeconds...selectedEndSeconds
         let timeRange = CMTimeRange(
@@ -146,20 +291,34 @@ final class TrimViewModel {
                 )
 
                 let fileSizeBytes = try fileSize(at: outputURL)
-                let touchedChunks = touchedChunks(for: selectedRange)
-                let clip = EditedClip(
-                    id: clipId,
-                    sourceSessionIds: try jsonString(from: [session.id]),
-                    sourceChunkIds: try jsonString(from: touchedChunks.map(\.id)),
-                    filePath: outputURL.path(),
-                    clipType: "trimmed",
-                    startTime: sourceDate(for: selectedRange.lowerBound),
-                    endTime: sourceDate(for: selectedRange.upperBound),
-                    durationSeconds: selectedDurationSeconds,
-                    fileSizeBytes: fileSizeBytes,
-                    codec: touchedChunks.first?.codec ?? "unknown",
-                    resolution: touchedChunks.first?.resolution ?? "unknown"
-                )
+                let clip: EditedClip
+                if let sourceClip {
+                    clip = trimmedClip(
+                        of: sourceClip,
+                        id: clipId,
+                        outputURL: outputURL,
+                        range: selectedRange,
+                        fileSizeBytes: fileSizeBytes
+                    )
+                } else if let session {
+                    let touchedChunks = touchedChunks(for: selectedRange)
+                    clip = EditedClip(
+                        id: clipId,
+                        sourceSessionIds: try jsonString(from: [session.id]),
+                        sourceChunkIds: try jsonString(from: touchedChunks.map(\.id)),
+                        filePath: outputURL.path(),
+                        clipType: "trimmed",
+                        startTime: sourceDate(for: selectedRange.lowerBound),
+                        endTime: sourceDate(for: selectedRange.upperBound),
+                        durationSeconds: selectedDurationSeconds,
+                        fileSizeBytes: fileSizeBytes,
+                        codec: touchedChunks.first?.codec ?? "unknown",
+                        resolution: touchedChunks.first?.resolution ?? "unknown"
+                    )
+                } else {
+                    isExporting = false
+                    return
+                }
 
                 try await database.saveEditedClip(clip)
                 clipsLibraryRefreshController.invalidate()
@@ -177,6 +336,33 @@ final class TrimViewModel {
 
     func dismissError() {
         errorMessage = nil
+    }
+
+    /// A shorter copy of a saved clip, always tagged "trimmed". A cut of a merged clip keeps the
+    /// merged clip's overall start and end: its footage still joins separate stretches, so
+    /// where in real time each frame was recorded isn't known, and the player can tell that
+    /// from the span not matching the length.
+    private func trimmedClip(
+        of source: EditedClip,
+        id: String,
+        outputURL: URL,
+        range: ClosedRange<Double>,
+        fileSizeBytes: Int64
+    ) -> EditedClip {
+        let isMerged = source.clipType == "merged"
+        return EditedClip(
+            id: id,
+            sourceSessionIds: source.sourceSessionIds,
+            sourceChunkIds: source.sourceChunkIds,
+            filePath: outputURL.path(),
+            clipType: "trimmed",
+            startTime: isMerged ? source.startTime : source.startTime.addingTimeInterval(range.lowerBound),
+            endTime: isMerged ? source.endTime : source.startTime.addingTimeInterval(range.upperBound),
+            durationSeconds: selectedDurationSeconds,
+            fileSizeBytes: fileSizeBytes,
+            codec: source.codec,
+            resolution: source.resolution
+        )
     }
 
     private func touchedChunks(for selectedRange: ClosedRange<Double>) -> [VideoChunk] {
@@ -235,5 +421,11 @@ final class TrimViewModel {
     deinit {
         loadTask?.cancel()
         exportTask?.cancel()
+        filmstripTask?.cancel()
     }
+}
+
+private enum TrimSource {
+    case session(String)
+    case clip(String)
 }

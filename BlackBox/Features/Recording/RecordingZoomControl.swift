@@ -1,5 +1,6 @@
 import SwiftUI
 
+/// Device-backed zoom levels as HUD pills over the footage.
 struct RecordingZoomControl: View {
     let zoomFactors: [CGFloat]
     let selectedZoomFactor: CGFloat
@@ -8,41 +9,24 @@ struct RecordingZoomControl: View {
 
     var body: some View {
         if zoomFactors.count > 1 {
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack {
-                    ForEach(zoomFactors, id: \.self) { factor in
-                        Button(labelForZoomFactor(factor)) {
-                            onSelectZoomFactor(factor)
-                        }
-                        .buttonStyle(.plain)
-                        .padding(.horizontal)
-                        .frame(minHeight: TouchTarget.recording)
-                        .background(backgroundStyle(for: factor))
-                        .foregroundStyle(foregroundStyle(for: factor))
-                        .clipShape(.capsule)
-                        .minimumTouchTarget(height: TouchTarget.recording)
-                        .accessibilityLabel("Set zoom to \(labelForZoomFactor(factor))")
+            HStack(spacing: Spacing.s4) {
+                ForEach(zoomFactors, id: \.self) { factor in
+                    let isSelected = abs(selectedZoomFactor - factor) < 0.05
+
+                    Button(labelForZoomFactor(factor)) {
+                        onSelectZoomFactor(factor)
                     }
+                    .buttonStyle(.plain)
+                    .textStyle(.numericLabel, weight: .semibold)
+                    .foregroundStyle(isSelected ? Palette.onAccent : Palette.onHud)
+                    .frame(minWidth: Metrics.touch, minHeight: Metrics.touch)
+                    .background(isSelected ? Palette.accent : .clear, in: .circle)
+                    .accessibilityLabel("Set zoom to \(labelForZoomFactor(factor))")
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
-                .padding(.horizontal)
             }
-            .padding(.bottom, 12)
+            .padding(Spacing.s4)
+            .background(Palette.hud, in: .capsule)
         }
-    }
-
-    private func backgroundStyle(for factor: CGFloat) -> AnyShapeStyle {
-        if abs(selectedZoomFactor - factor) < 0.05 {
-            return AnyShapeStyle(.white.opacity(0.9))
-        }
-
-        return AnyShapeStyle(.black.opacity(0.45))
-    }
-
-    private func foregroundStyle(for factor: CGFloat) -> AnyShapeStyle {
-        if abs(selectedZoomFactor - factor) < 0.05 {
-            return AnyShapeStyle(.black)
-        }
-
-        return AnyShapeStyle(.white)
     }
 }

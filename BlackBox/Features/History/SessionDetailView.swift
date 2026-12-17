@@ -32,25 +32,29 @@ struct SessionDetailView: View {
                 detailContent
             case .failed(let message):
                 ContentUnavailableView(
-                    "Unable to Load Session",
-                    systemImage: "exclamationmark.triangle",
+                    "Couldn't load this drive",
+                    systemImage: Icon.warning.systemName,
                     description: Text(message)
                 )
             }
         }
-        .navigationTitle("Detail")
+        .screenBackground()
+        .navigationTitle(navigationTitle)
+        .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .top) {
             if let thermalWarningState = viewModel.activeThermalWarningState {
                 ThermalWarningBanner(
                     warningState: thermalWarningState,
                     onDismiss: viewModel.dismissThermalWarning
                 )
+                .padding(.bottom, Spacing.s8)
             }
         }
         .task {
             viewModel.onAppear()
         }
-        .alert("Delete this session?", isPresented: $showDeleteConfirmation) {
+        .alert("Delete this drive?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 Task {
                     if await viewModel.deleteSession() {
@@ -60,7 +64,7 @@ struct SessionDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will permanently delete the recording and all related telemetry.")
+            Text("This permanently deletes the video and its speed and location data.")
         }
     }
 }
@@ -87,85 +91,72 @@ struct SessionDetailView: View {
 }
 
 private extension SessionDetailView {
+    /// "Today, 08:12", naming the drive by its time, never a file name.
+    var navigationTitle: String {
+        guard case .loaded(let session) = viewModel.session else { return "Drive" }
+        return DisplayFormatting.dayAndTime(session.startTime)
+    }
+
     var detailContent: some View {
         ScrollView {
-            VStack {
-                LazyVGrid(columns: [.init(.flexible()), .init(.flexible())]) {
-                    SessionSummaryMetricCard(
-                        title: "Duration",
-                        value: viewModel.formattedDuration,
-                        systemImage: "clock"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Distance",
-                        value: viewModel.formattedDistance,
-                        systemImage: "road.lanes"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Avg Speed",
-                        value: viewModel.formattedAverageSpeed,
-                        systemImage: "speedometer"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Top Speed",
-                        value: viewModel.formattedTopSpeed,
-                        systemImage: "gauge.with.needle.fill"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "GPS Points",
-                        value: viewModel.formattedLocationPointCount,
-                        systemImage: "location"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "File Size",
-                        value: viewModel.formattedFileSize,
-                        systemImage: "doc"
-                    )
+            VStack(spacing: Spacing.s14) {
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
                 }
-                .padding(.horizontal)
 
-                VStack {
-                    Button("Play Video", systemImage: "play.rectangle") {
-                        guard case .loaded(let session) = viewModel.session else { return }
-                        onPlay(session.id)
+                Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
+                        SessionSummaryMetricCard(title: "Distance", value: viewModel.formattedDistance)
                     }
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("Play session video")
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
+                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
+                    }
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
+                        SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                    }
+                }
+            }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Spacing.s10) {
+                Button("Play video", systemImage: Icon.play.systemName) {
+                    guard case .loaded(let session) = viewModel.session else { return }
+                    onPlay(session.id)
+                }
+                .buttonStyle(.blackBox(.primary))
+                .accessibilityLabel("Play drive video")
 
-                    Button("Share Session", systemImage: "square.and.arrow.up") {
+                HStack(spacing: Spacing.s10) {
+                    Button("Share", systemImage: Icon.share.systemName) {
                         guard let item = viewModel.shareConfirmationItem else { return }
                         onShare(item)
                     }
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("Share session")
+                    .buttonStyle(.blackBox(.secondary))
+                    .accessibilityLabel("Share drive")
 
-                    Button("Merge Session", systemImage: "square.stack.3d.down.right") {
+                    Button("Merge", systemImage: Icon.merge.systemName) {
                         guard case .loaded(let session) = viewModel.session else { return }
                         onMerge(session.id)
                     }
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .accessibilityLabel("Merge session media")
-
-                    Button("Delete Session", systemImage: "trash") {
-                        showDeleteConfirmation = true
-                    }
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.bordered)
-                    .tint(.red)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .disabled(viewModel.isDeleting)
-                    .accessibilityLabel("Delete session")
+                    .buttonStyle(.blackBox(.secondary))
+                    .accessibilityLabel("Merge this drive with others")
                 }
-                .padding(.horizontal)
+
+                Button("Delete drive", systemImage: Icon.trash.systemName) {
+                    showDeleteConfirmation = true
+                }
+                .buttonStyle(.blackBox(.destructive))
+                .disabled(viewModel.isDeleting)
             }
-            .padding(.vertical)
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s12)
+            .padding(.bottom, Spacing.s8)
+            .background(Palette.surface)
         }
     }
-
 }

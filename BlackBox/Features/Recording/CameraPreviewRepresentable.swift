@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import SwiftUI
 
 struct CameraPreviewRepresentable: UIViewRepresentable {

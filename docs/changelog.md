@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Landscape recording screen
+
+### Changed
+- The recording screen is now landscape only, as in the updated design: footage on the left with the HUD over it, and Mute, Stop and Pause in a rail on the right. The rest of the app still turns with the phone.
+- Segment status and distance moved onto the footage, bottom right. The zoom selector and Muted pill stay.
+- The overheating and storage-full dialogs are wider, with their two buttons side by side.
+- The back button only shows before recording starts; Stop is the way out of a drive.
+
+### Added
+- The "Phone is warm" and "Storage almost full" banners can be dismissed; they come back if the warning ends and returns.
+
+## 2026-12-17 — Launch and loading
+
+### Added
+- Launch screen with the BlackBox mark on the app background, in light and dark.
+- Loading screen: the full logo draws in over the launch mark, then lists the start-up steps (Opening your drives, Checking storage, Getting the camera ready) if starting takes longer.
+- "BlackBox couldn’t start" screen with Try again, replacing the plain error message.
+
+### Changed
+- The loading screen stays up for about 2 seconds on a normal launch so the logo can finish drawing (skipped with Reduce Motion, and when retrying).
+
+## 2026-12-17 — Merge flow
+
+### Added
+- Five-step merge flow from the design: Choose (drives and clips, in order), Review (joined preview, colour timeline, reorder, remove, trim), Trim a part, Merging (progress ring, time left, per-part ticks, Cancel) and the new clip opening with a "Made from N parts" summary.
+- Merging now joins drives and clips together, each optionally trimmed, in one export.
+
+- A merged clip keeps its "Made from N parts" summary and coloured timeline every time it opens (new `editedClip.mergeParts` column, added to existing databases on launch).
+- Clip players have Trim, Share and Delete, as in the design; Trim can now cut a saved clip into a new clip.
+
+### Fixed
+- A clip trimmed from a merged clip is now tagged "Trimmed" instead of "Merged".
+
+### Removed
+- The old merge sheet (Whole drive / Part of drive) and the Clips grid's merge-selection mode.
+
 ## Unreleased (2026-04-04)
 
 ### Added

@@ -1,28 +1,28 @@
 import SwiftUI
 
+/// A drive figure on the Summary and Session detail screens: a design-system `StatTile` that
+/// takes an already formatted measurement ("28.4 km", "41 km/h", "176 MB") and mutes its unit.
 struct SessionSummaryMetricCard: View {
     let title: String
     let value: String
-    let systemImage: String
 
     var body: some View {
-        VStack(spacing: 8) {
-            Image(systemName: systemImage)
-                .font(.title2)
-                .foregroundStyle(.secondary)
-                .accessibilityHidden(true)
+        let parts = Self.split(value)
+        StatTile(label: title, value: parts.value, unit: parts.unit)
+    }
 
-            Text(value)
-                .font(.title3.bold())
-                .multilineTextAlignment(.center)
-
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+    /// Splits a trailing unit off a formatted measurement. A value with no unit,
+    /// such as a duration or a count, is returned whole.
+    static func split(_ formatted: String) -> (value: String, unit: String?) {
+        guard let separator = formatted.lastIndex(where: { $0.isWhitespace }) else {
+            return (formatted, nil)
         }
-        .frame(maxWidth: .infinity, minHeight: 120)
-        .cardStyle()
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(title): \(value)")
+
+        let unit = String(formatted[formatted.index(after: separator)...])
+        guard !unit.isEmpty, !unit.contains(where: \.isNumber) else {
+            return (formatted, nil)
+        }
+
+        return (String(formatted[..<separator]), unit)
     }
 }

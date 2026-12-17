@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import Foundation
 
 final class VideoEditorService {
@@ -111,6 +111,65 @@ final class VideoEditorService {
 
         try applyExportProtection(to: outputURL)
         await progressHandler(1)
+    }
+
+    /// Saves a ready-made composition (the merge flow's joined parts) as a new clip file.
+    /// Joins without converting when every part has the same format; if that fails (a cut
+    /// that falls between key frames, for example) it converts at the highest quality.
+    /// Cancelling the task stops the export and removes the partial file.
+    func exportComposition(
+        _ composition: AVMutableComposition,
+        clipId: String,
+        requiresReencode: Bool,
+        progressHandler: @escaping @Sendable (Double) async -> Void
+    ) async throws -> URL {
+        let outputURL = try clipOutputURL(for: clipId)
+        try removeExistingFileIfNeeded(at: outputURL)
+        await progressHandler(0)
+
+        let fullRange = CMTimeRange(start: .zero, duration: composition.duration)
+
+        if requiresReencode {
+            try await export(
+                composition: composition,
+                timeRange: fullRange,
+                outputURL: outputURL,
+                presetName: AVAssetExportPresetHighestQuality,
+                progressRange: 0...1,
+                progressHandler: progressHandler
+            )
+        } else {
+            do {
+                try await export(
+                    composition: composition,
+                    timeRange: fullRange,
+                    outputURL: outputURL,
+                    presetName: AVAssetExportPresetPassthrough,
+                    progressRange: 0...1,
+                    progressHandler: progressHandler
+                )
+            } catch {
+                try Task.checkCancellation()
+                try removeExistingFileIfNeeded(at: outputURL)
+                await progressHandler(0)
+                try await export(
+                    composition: composition,
+                    timeRange: fullRange,
+                    outputURL: outputURL,
+                    presetName: AVAssetExportPresetHighestQuality,
+                    progressRange: 0...1,
+                    progressHandler: progressHandler
+                )
+            }
+        }
+
+        if Task.isCancelled {
+            try? removeExistingFileIfNeeded(at: outputURL)
+            throw CancellationError()
+        }
+        try applyExportProtection(to: outputURL)
+        await progressHandler(1)
+        return outputURL
     }
 
     private func clipOutputURL(for clipId: String) throws -> URL {

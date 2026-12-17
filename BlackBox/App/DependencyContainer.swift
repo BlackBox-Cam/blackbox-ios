@@ -36,6 +36,7 @@ final class DependencyContainer {
     let activeVideoCodec: VideoCodec
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let sessionLibraryRefreshController: SessionLibraryRefreshController
+    let thumbnailStore: ThumbnailStore
 
     init(
         appSettings: AppSettings,
@@ -65,11 +66,17 @@ final class DependencyContainer {
         self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
+        self.thumbnailStore = ThumbnailStore(database: database, storageService: storageService)
     }
 
     convenience init() throws {
+        self.init(database: try DatabaseManager())
+    }
+
+    /// Builds everything else around a database that's already open, so launch can open it
+    /// as its own step.
+    convenience init(database: DatabaseManager) {
         let appSettings = AppSettings()
-        let database = try DatabaseManager()
         let activeCodec = VideoCodecDetector.preferredCodecForRecording()
         UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
         let cameraService = CameraService(
@@ -107,7 +114,8 @@ final class DependencyContainer {
         HomeViewModel(
             database: database,
             storageService: storageService,
-            thermalMonitor: thermalMonitor
+            thermalMonitor: thermalMonitor,
+            locationService: locationService
         )
     }
 
@@ -139,14 +147,18 @@ final class DependencyContainer {
     func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             sessionId: sessionId,
-            database: database
+            database: database,
+            appSettings: appSettings
         )
     }
 
     func makeVideoPlayerViewModel(clipId: String) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             clipId: clipId,
-            database: database
+            database: database,
+            appSettings: appSettings,
+            storageService: storageService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
 
@@ -159,11 +171,21 @@ final class DependencyContainer {
         )
     }
 
-    func makeSessionMergeEntryViewModel(sessionId: String) -> SessionMergeEntryViewModel {
-        SessionMergeEntryViewModel(
-            sessionId: sessionId,
+    func makeTrimViewModel(clipId: String) -> TrimViewModel {
+        TrimViewModel(
+            clipId: clipId,
             database: database,
             videoEditorService: videoEditorService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
+        )
+    }
+
+    func makeMergeFlowViewModel(preselectedSessionId: String?) -> MergeFlowViewModel {
+        MergeFlowViewModel(
+            preselectedSessionId: preselectedSessionId,
+            database: database,
+            videoEditorService: videoEditorService,
+            thumbnailStore: thumbnailStore,
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
@@ -171,7 +193,6 @@ final class DependencyContainer {
     func makeSavedClipsViewModel() -> SavedClipsViewModel {
         SavedClipsViewModel(
             database: database,
-            videoEditorService: videoEditorService,
             storageService: storageService,
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
@@ -182,7 +203,8 @@ final class DependencyContainer {
             database: database,
             storageService: storageService,
             sessionLibraryRefreshController: sessionLibraryRefreshController,
-            thermalMonitor: thermalMonitor
+            thermalMonitor: thermalMonitor,
+            thumbnailStore: thumbnailStore
         )
     }
 
@@ -198,6 +220,12 @@ final class DependencyContainer {
     }
 
     func makeSettingsViewModel() -> SettingsViewModel {
-        SettingsViewModel(thermalMonitor: thermalMonitor)
+        SettingsViewModel(
+            thermalMonitor: thermalMonitor,
+            storageService: storageService,
+            database: database,
+            sessionLibraryRefreshController: sessionLibraryRefreshController,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
+        )
     }
 }

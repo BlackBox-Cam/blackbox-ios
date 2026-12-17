@@ -35,25 +35,25 @@ final class StorageService: StorageServiceProtocol {
         return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
-            guard fileManager.fileExists(atPath: root.path) else { return 0 }
+            return try Self.directorySize(at: root, fileManager: fileManager)
+        }
+    }
 
-            let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
-            guard let enumerator = fileManager.enumerator(
-                at: root,
-                includingPropertiesForKeys: Array(keys),
-                options: [.skipsHiddenFiles]
-            ) else {
-                return 0
-            }
-
-            var total: Int64 = 0
-            for case let fileURL as URL in enumerator {
-                let values = try fileURL.resourceValues(forKeys: keys)
-                guard values.isRegularFile == true else { continue }
-                total += Int64(values.fileSize ?? 0)
-            }
-
-            return total
+    func storageBreakdown() async throws -> StorageBreakdown {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            return StorageBreakdown(
+                totalBytes: try Self.directorySize(at: root, fileManager: fileManager),
+                drivesBytes: try Self.directorySize(
+                    at: root.appending(path: "sessions", directoryHint: .isDirectory),
+                    fileManager: fileManager
+                ),
+                clipsBytes: try Self.directorySize(
+                    at: root.appending(path: "clips", directoryHint: .isDirectory),
+                    fileManager: fileManager
+                )
+            )
         }
     }
 
@@ -143,6 +143,31 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
+    func freeUpSpaceNow(excludingSessionIDs: Set<String>) async throws -> StorageWarningState {
+        let usedBytes = try await totalUsedBytes()
+        let remainingBytes = try await remainingManagedBytes()
+        let bytesToFree = StorageWarningState.warningThresholdBytes - remainingBytes
+        guard bytesToFree > 0 else { return try await storageWarningState() }
+
+        // Shrinking BlackBox's own use frees the same space under a limit or on the phone.
+        let targetBytes = max(usedBytes - bytesToFree, 1)
+        let cleanupPolicy = UserDefaults.standard.string(forKey: "cleanupPolicy")
+            ?? CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
+
+        switch cleanupPolicy {
+        case CleanupPolicy.off.rawValue:
+            break
+        case CleanupPolicy.deleteOldestSessionsFirst.rawValue:
+            try await enforceStorageCap(capBytes: targetBytes, excludingSessionIDs: excludingSessionIDs)
+        case CleanupPolicy.deleteOldestEditedClipsFirst.rawValue:
+            try await enforceEditedClipCap(capBytes: targetBytes, sortOrder: .oldestFirst)
+        default:
+            try await enforceEditedClipCap(capBytes: targetBytes, sortOrder: .largestFirst)
+        }
+
+        return try await storageWarningState()
+    }
+
     func enforceStorageCap(capBytes: Int64) async throws {
         try await enforceStorageCap(capBytes: capBytes, excludingSessionIDs: [])
     }
@@ -179,6 +204,11 @@ final class StorageService: StorageServiceProtocol {
             let sessionDir = root
                 .appending(path: "sessions", directoryHint: .isDirectory)
                 .appending(path: sessionId, directoryHint: .isDirectory)
+
+            let thumbnailURL = Self.sessionThumbnailURL(root: root, sessionId: sessionId)
+            if fileManager.fileExists(atPath: thumbnailURL.path) {
+                try fileManager.removeItem(at: thumbnailURL)
+            }
 
             guard fileManager.fileExists(atPath: sessionDir.path) else { return }
             try fileManager.removeItem(at: sessionDir)
@@ -229,6 +259,33 @@ final class StorageService: StorageServiceProtocol {
             try data.write(to: thumbnailURL, options: .atomic)
         }
     }
+
+    func fetchSessionThumbnailData(sessionId: String) async throws -> Data? {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            let thumbnailURL = Self.sessionThumbnailURL(root: root, sessionId: sessionId)
+
+            guard fileManager.fileExists(atPath: thumbnailURL.path) else { return nil }
+            return try Data(contentsOf: thumbnailURL)
+        }
+    }
+
+    func saveSessionThumbnailData(_ data: Data, sessionId: String) async throws {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            try Self.ensureBaseLayoutExists(fileManager: fileManager, root: root)
+            try data.write(to: Self.sessionThumbnailURL(root: root, sessionId: sessionId), options: .atomic)
+        }
+    }
+
+    /// Drive thumbnails sit beside clip thumbnails, prefixed so the two never collide.
+    private nonisolated static func sessionThumbnailURL(root: URL, sessionId: String) -> URL {
+        root
+            .appending(path: "thumbnails", directoryHint: .isDirectory)
+            .appending(path: "session-\(sessionId).jpg")
+    }
 }
 
 private enum EditedClipSortOrder {
@@ -256,6 +313,28 @@ private extension StorageService {
             throw StorageError.failedToResolveDocumentsDirectory
         }
         return documents.appending(path: "BlackBox", directoryHint: .isDirectory)
+    }
+
+    /// Bytes in every file under `url`; 0 when the folder doesn't exist yet.
+    nonisolated static func directorySize(at url: URL, fileManager: FileManager) throws -> Int64 {
+        guard fileManager.fileExists(atPath: url.path) else { return 0 }
+
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard let enumerator = fileManager.enumerator(
+            at: url,
+            includingPropertiesForKeys: Array(keys),
+            options: [.skipsHiddenFiles]
+        ) else {
+            return 0
+        }
+
+        var total: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try fileURL.resourceValues(forKeys: keys)
+            guard values.isRegularFile == true else { continue }
+            total += Int64(values.fileSize ?? 0)
+        }
+        return total
     }
 
     nonisolated static func ensureBaseLayoutExists(fileManager: FileManager, root: URL) throws {

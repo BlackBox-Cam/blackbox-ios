@@ -27,75 +27,115 @@ enum ShareSource: Hashable {
 
 struct ShareConfirmationView: View {
     let item: ShareConfirmationItem
+    let thumbnailStore: ThumbnailStore
     let onShare: () -> Void
     let onExport: () -> Void
     let onCancel: () -> Void
 
     var body: some View {
-        NavigationStack {
-            VStack {
-                VStack {
-                    Image(systemName: "film")
-                        .font(.largeTitle)
-                        .foregroundStyle(.secondary)
-                        .accessibilityHidden(true)
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s16) {
+                HStack {
+                    Text(title)
+                        .textStyle(.headline)
+                        .foregroundStyle(Palette.ink)
+                        .accessibilityAddTraits(.isHeader)
 
-                    VStack {
-                        Text(item.fileName)
-                            .font(.headline)
-                            .multilineTextAlignment(.center)
+                    Spacer()
+
+                    Button("Close", systemImage: Icon.close.systemName, action: onCancel)
+                        .buttonStyle(.icon(.filled))
+                        .accessibilityLabel("Close")
+                }
+
+                HStack(spacing: Spacing.s14) {
+                    VideoThumbnail(image: thumbnailStore.thumbnail(for: item.source))
+                        .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
+
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(itemName)
+                            .textStyle(.bodyStrong)
+                            .foregroundStyle(Palette.ink)
 
                         Text(formattedDuration)
-                            .foregroundStyle(.secondary)
-
-                        Text(formattedFileSize)
-                            .font(.title3.bold())
+                            .textStyle(.numericLabel)
+                            .foregroundStyle(Palette.inkMuted)
                     }
                 }
-                .frame(maxWidth: .infinity)
-                .padding()
-                .cardStyle()
+                .padding(Spacing.s12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.lg))
+                .accessibilityElement(children: .combine)
 
-                if item.isLargeFileWarningRequired {
-                    HStack {
-                        Image(systemName: "exclamationmark.triangle.fill")
-                            .foregroundStyle(.yellow)
-                            .accessibilityHidden(true)
+                // The share sheet always shows the file size before the Share button.
+                HStack {
+                    Text("File size")
+                        .textStyle(.body)
+                        .foregroundStyle(Palette.inkMuted)
 
-                        Text("This file is over 50 MB. Sharing may be slower on mobile data.")
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding()
-                    .background(.yellow.opacity(0.12))
-                    .clipShape(.rect(cornerRadius: 12))
+                    Spacer()
+
+                    Text(formattedFileSize)
+                        .font(.custom(FontName.numericSemiBold, size: 22, relativeTo: .title2).monospacedDigit())
+                        .foregroundStyle(Palette.ink)
                 }
+                .padding(.horizontal, Spacing.s16)
+                .padding(.vertical, Spacing.s14)
+                .overlay {
+                    RoundedRectangle(cornerRadius: 16)
+                        .strokeBorder(Palette.line, lineWidth: 1)
+                }
+                .accessibilityElement(children: .combine)
 
-                Spacer()
+                Text(note)
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineSpacing(3)
 
-                VStack {
-                    Button("Share", systemImage: "square.and.arrow.up") {
-                        onShare()
-                    }
-                    .buttonStyle(.borderedProminent)
-                    .frame(maxWidth: .infinity)
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .accessibilityLabel("Share video")
+                VStack(spacing: Spacing.s10) {
+                    Button("Share…", systemImage: Icon.share.systemName, action: onShare)
+                        .buttonStyle(.blackBox(.primary))
+                        .accessibilityLabel("Share video")
 
-                    Button("Export to Files", systemImage: "folder") {
-                        onExport()
-                    }
-                    .buttonStyle(.bordered)
-                    .frame(maxWidth: .infinity)
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .accessibilityLabel("Export video to Files")
+                    Button("Save to Files", systemImage: Icon.folder.systemName, action: onExport)
+                        .buttonStyle(.blackBox(.secondary))
+                        .accessibilityLabel("Save video to Files")
                 }
             }
-            .padding()
-            .navigationTitle("Share Video")
-            .navigationBarTitleDisplayMode(.inline)
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s20)
+            .padding(.bottom, Spacing.s16)
         }
+        .scrollBounceBehavior(.basedOnSize)
+        .task(id: item.id) {
+            await thumbnailStore.loadThumbnail(for: item.source)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.surfaceRaised)
+        .presentationCornerRadius(30)
+    }
+
+    private var isClip: Bool {
+        if case .file = item.source { return true }
+        return false
+    }
+
+    private var title: String {
+        isClip ? "Share clip" : "Share drive"
+    }
+
+    private var itemName: String {
+        isClip ? "Clip" : "Drive"
+    }
+
+    private var note: String {
+        let original = isClip ? "Your clip stays in Clips." : "Your original recording stays on this phone."
+        if item.isLargeFileWarningRequired {
+            return "Large files may take a while to send over mobile data. \(original)"
+        }
+
+        return original
     }
 
     private var formattedDuration: String {
@@ -117,6 +157,7 @@ struct ShareConfirmationView: View {
             durationSeconds: 412,
             fileSizeBytes: 72 * 1_048_576
         ),
+        thumbnailStore: try! DependencyContainer().thumbnailStore,
         onShare: {},
         onExport: {},
         onCancel: {}

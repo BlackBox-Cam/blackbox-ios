@@ -25,30 +25,30 @@ struct SessionSummaryView: View {
             switch viewModel.session {
             case .idle, .loading:
                 ProgressView("Loading summary…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             case .loaded(let session):
                 summaryContent(session)
             case .failed(let message):
                 ContentUnavailableView(
-                    "Could not load session",
-                    systemImage: "exclamationmark.triangle",
+                    "Couldn't load this drive",
+                    systemImage: Icon.warning.systemName,
                     description: Text(message)
                 )
             }
         }
-        .navigationTitle("Summary")
+        .screenBackground()
         .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .tabBar)
         .toolbar {
             ToolbarItem(placement: .topBarTrailing) {
-                Button("", systemImage: "xmark") {
-                    onDismiss()
-                }
-                .minimumTouchTarget()
+                Button("Done", action: onDismiss)
+                    .buttonStyle(.blackBox(.pill))
             }
         }
         .task {
             viewModel.onAppear()
         }
-        .alert("Delete this session?", isPresented: $showDeleteConfirmation) {
+        .alert("Delete this drive?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 Task {
                     if await viewModel.deleteSession() {
@@ -58,79 +58,65 @@ struct SessionSummaryView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This will permanently delete the recording and all related telemetry.")
+            Text("This permanently deletes the video and its speed and location data.")
         }
     }
 
-    @ViewBuilder
     private func summaryContent(_ session: Session) -> some View {
         ScrollView {
-            VStack(spacing: 24) {
-                LazyVGrid(columns: [.init(.flexible()), .init(.flexible())], spacing: 16) {
-                    SessionSummaryMetricCard(
-                        title: "Duration",
-                        value: viewModel.formattedDuration,
-                        systemImage: "clock"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Distance",
-                        value: viewModel.formattedDistance,
-                        systemImage: "road.lanes"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Avg Speed",
-                        value: viewModel.formattedAverageSpeed,
-                        systemImage: "speedometer"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "Top Speed",
-                        value: viewModel.formattedTopSpeed,
-                        systemImage: "gauge.with.needle.fill"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "GPS Points",
-                        value: viewModel.formattedLocationPointCount,
-                        systemImage: "location"
-                    )
-                    SessionSummaryMetricCard(
-                        title: "File Size",
-                        value: viewModel.formattedFileSize,
-                        systemImage: "doc"
-                    )
+            VStack(alignment: .leading, spacing: Spacing.s14) {
+                DriveSavedHeader(
+                    timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
+                )
+
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
                 }
-                .padding(.horizontal, 16)
 
-                HStack(spacing: 12) {
-                    Button("Play", systemImage: "play.fill") {
-                        onPlay()
+                Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
+                        SessionSummaryMetricCard(title: "Distance", value: viewModel.formattedDistance)
                     }
-                    .frame(maxWidth: .infinity)
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.borderedProminent)
-                    .accessibilityLabel("Play session video")
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
+                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
+                    }
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
+                        SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                    }
+                }
+            }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+        }
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(spacing: Spacing.s10) {
+                Button("Play video", systemImage: Icon.play.systemName, action: onPlay)
+                    .buttonStyle(.blackBox(.primary))
+                    .accessibilityLabel("Play drive video")
 
-                    Button("Share", systemImage: "square.and.arrow.up") {
+                HStack(spacing: Spacing.s10) {
+                    Button("Share", systemImage: Icon.share.systemName) {
                         guard let item = viewModel.shareConfirmationItem else { return }
                         onShare(item)
                     }
-                    .frame(maxWidth: .infinity)
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.bordered)
-                    .accessibilityLabel("Share session")
+                    .buttonStyle(.blackBox(.secondary))
+                    .accessibilityLabel("Share drive")
 
-                    Button("Delete", systemImage: "trash") {
+                    Button("Delete", systemImage: Icon.trash.systemName) {
                         showDeleteConfirmation = true
                     }
-                    .frame(maxWidth: .infinity)
-                    .minimumTouchTarget(height: TouchTarget.minimum)
-                    .buttonStyle(.bordered)
-                    .tint(.red)
+                    .buttonStyle(.blackBox(.destructive))
                     .disabled(viewModel.isDeleting)
-                    .accessibilityLabel("Delete session")
+                    .accessibilityLabel("Delete drive")
                 }
-                .padding(.horizontal, 16)
             }
-            .padding(.vertical, 16)
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s12)
+            .padding(.bottom, Spacing.s8)
+            .background(Palette.surface)
         }
     }
 }

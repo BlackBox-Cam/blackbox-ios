@@ -16,23 +16,49 @@ struct ClipsTabView: View {
                 },
                 onShareClip: { item in
                     shareConfirmationItem = item
+                },
+                onMerge: {
+                    coordinator.showMerge()
                 }
             )
             .navigationDestination(for: ClipsDestination.self) { destination in
                 switch destination {
-                case .videoPlayer(let clipId):
+                case .videoPlayer(let clipId, let mergeSummary):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                        onTrim: {
+                            coordinator.showTrim(clipId: clipId)
+                        },
                         onShare: { item in
                             shareConfirmationItem = item
+                        },
+                        mergeSummary: mergeSummary,
+                        onDeleted: {
+                            coordinator.closeDeletedClip()
                         }
                     )
                 }
             }
         }
+        .sheet(item: $coordinator.sheet) { sheet in
+            switch sheet {
+            case .trim(let clipId):
+                TrimView(viewModel: container.makeTrimViewModel(clipId: clipId))
+            }
+        }
+        .fullScreenCover(item: $coordinator.mergeFlow) { request in
+            MergeFlowView(
+                viewModel: container.makeMergeFlowViewModel(preselectedSessionId: request.preselectedSessionId),
+                onClose: { coordinator.mergeFlow = nil },
+                onOpenClip: { clipId, summary in
+                    coordinator.showMergedClip(clipId: clipId, summary: summary)
+                }
+            )
+        }
         .sheet(item: $shareConfirmationItem) { item in
             ShareConfirmationView(
                 item: item,
+                thumbnailStore: container.thumbnailStore,
                 onShare: {
                     shareConfirmationItem = nil
                     Task {

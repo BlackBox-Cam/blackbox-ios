@@ -6,6 +6,8 @@ import Observation
 final class SessionDetailViewModel: ThermalWarningPresenting {
     private(set) var session: Loadable<Session> = .idle
     private(set) var locationPointCount: Int = 0
+    /// Speed over time; `nil` when the drive has too few location points to draw.
+    private(set) var speedChartData: SpeedChartData?
     private(set) var chunkCount: Int = 0
     private(set) var isDeleting = false
 
@@ -59,6 +61,12 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
                 try Task.checkCancellation()
 
                 locationPointCount = resolvedLocationPoints.count
+                speedChartData = SpeedChartData.make(
+                    from: resolvedLocationPoints,
+                    averageSpeedKmh: loadedSession.averageSpeedKmh,
+                    usesMph: appSettings.usesMph,
+                    unitLabel: appSettings.speedUnitLabel
+                )
                 chunkCount = resolvedVideoChunks.count
                 session = .loaded(loadedSession)
             } catch is CancellationError {

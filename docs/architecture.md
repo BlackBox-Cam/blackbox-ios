@@ -61,14 +61,15 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 
 | Screen | View | ViewModel | Feature Folder |
 |--------|------|-----------|----------------|
+| Launch (loading, couldn't start) | `LaunchView` (+ `LaunchLogoView`, `LaunchStepRow`) | `AppLauncher` | `UI/Launch/`, `App/` |
 | Home / Dashboard | `HomeView` | `HomeViewModel` | `Features/Home/` |
-| Active Session | `ActiveSessionView` | `ActiveSessionViewModel` | `Features/Recording/` |
+| Active Session (landscape only, via `OrientationLock`) | `ActiveSessionView` (+ `RecordingControlRail`, `SegmentStatusPill`) | `ActiveSessionViewModel` | `Features/Recording/` |
 | Session Summary | `SessionSummaryView` | `SessionSummaryViewModel` | `Features/SessionSummary/` |
 | Session History | `SessionHistoryView` | `SessionHistoryViewModel` | `Features/History/` |
 | Session Detail | `SessionDetailView` | `SessionDetailViewModel` | `Features/History/` |
 | Video Player | `VideoPlayerView` | `VideoPlayerViewModel` | `Features/Player/` |
 | Trim | `TrimView` | `TrimViewModel` | `Features/Player/` |
-| Merge Entry | `SessionMergeEntryView` | `SessionMergeEntryViewModel` | `Features/Player/` |
+| Merge flow (Choose → Review → Trim a part → Merging) | `MergeFlowView`, `MergeSelectView`, `MergeReviewView`, `MergeTrimPartView`, `MergeProgressView` | `MergeFlowViewModel` (+ `MergeReviewPreview`, `MergePartTrimViewModel`) | `Features/Merge/` |
 | Saved Clips | `SavedClipsView` | `SavedClipsViewModel` | `Features/Clips/` |
 | Settings | `SettingsView` | `SettingsViewModel` + local `@AppStorage` form state | `Features/Settings/` |
 
@@ -303,7 +304,7 @@ final class DependencyContainer {
 - Not `@Observable` because it holds services — it does not publish state changes.
 - `@MainActor` because it is created and accessed from the UI layer.
 - Factory methods inject protocols, not concrete types, for testability.
-- Created once in `BlackBoxApp` via `.task` with error handling (never `try!`).
+- Created once at launch by `AppLauncher` (driven from `BlackBoxApp`'s `.task`), which opens the database, runs crash recovery and checks storage first, then builds the container with `DependencyContainer(database:)`. Errors show the "BlackBox couldn't start" screen with Try again (never `try!`).
 - The container also owns cross-flow reactive helpers such as `AppSettings`, `SessionLibraryRefreshController`, and the shared `ShareService`.
 
 ---
@@ -504,18 +505,22 @@ TrimViewModel
     │       └── Save EditedClip record to DB
     └── Navigate back
 
-User taps Merge (from SavedClips)
+User taps Merge (Clips header, drive detail or player; full-screen cover)
     │
     ▼
-SavedClipsViewModel
-    ├── Multi-select clips
-    ├── mergeSelectedClips()
-    │       ├── Build AVMutableComposition from clip URLs
-    │       ├── Same codec/resolution → .passthrough
-    │       ├── Mismatched formats → .presetHighestQuality
-    │       ├── Progress polling via Task loop
-    │       └── Save merged EditedClip to DB
-    └── Refresh clips list
+MergeFlowViewModel
+    ├── Choose: drives + clips (All / Drives / Clips), tapped in order; a drive opened from
+    │   its detail or player starts as part 1
+    ├── goToReview(): MergeMediaResolver measures each source's files → [MergePart]
+    ├── Review: MergeReviewPreview plays the joined parts; reorder (drag handle / VoiceOver
+    │   actions), remove, or trim a part (MergePartTrimViewModel sheet; source unchanged)
+    ├── startMerge()
+    │       ├── MergeCompositionBuilder joins every part's kept segments into one composition
+    │       ├── VideoEditorService.exportComposition: .passthrough when all parts share a
+    │       │   format (fallback to .presetHighestQuality), else .presetHighestQuality
+    │       ├── Cancel → back to Review, partial file removed
+    │       └── Save merged EditedClip to DB, invalidate the clips library
+    └── Host closes the cover and pushes the new clip's player with MergedClipSummary
 ```
 
 ---
@@ -583,6 +588,7 @@ EditedClip ──── references Session IDs and Chunk IDs via JSON arrays
 | `sourceChunkIds` | `String` (JSON) | Chunk IDs used |
 | `filePath` | `String` | Absolute path to clip file |
 | `clipType` | `String` | `"trimmed"` or `"merged"` |
+| `mergeParts` | `String?` | Merged clips: JSON `MergedClipSummary` (part titles, lengths, trimmed flags); `nil` otherwise |
 | `startTime` | `Date` | Absolute source-media timestamp where the edited output begins |
 | `endTime` | `Date` | Absolute source-media timestamp where the edited output ends |
 | `durationSeconds` | `Double` | Actual playable duration of the edited output |
@@ -757,7 +763,10 @@ BlackBox continues recording when the app is backgrounded or the screen is locke
 ```
 BlackBox/
   App/
-    BlackBoxApp.swift                  ← Entry point, .task-based init
+    BlackBoxApp.swift                  ← Entry point: LaunchView until AppLauncher is ready
+    AppLauncher.swift                  ← Startup steps, minimum logo time, failure state
+    AppDelegate.swift                  ← Supported orientations, from OrientationLock
+    OrientationLock.swift              ← Locks the recording screen to landscape
     DependencyContainer.swift          ← Service creation, ViewModel factories
   Models/
     Session.swift                      ← GRDB record
@@ -873,3 +882,4 @@ BlackBox/
 | 10 | `DependencyContainer` as `@MainActor` (not `@Observable`) | It is a factory, not a view model. It holds services but publishes no state. `@Observable` would add unnecessary overhead. |
 | 11 | GRDB.swift over SwiftData | SQLite gives full control over schema, queries, and migration. SwiftData's CloudKit constraints (no unique attributes, all optionals) are too restrictive. |
 | 12 | Dark mode default | Dashcam use in vehicles benefits from reduced glare. Light mode available as a toggle. |
+| 13 | Recording screen locked to landscape (`OrientationLock` + app delegate), rest of the app free | The phone sits sideways in a mount and BlackBox records landscape video; one layout to maintain. SwiftUI has no per-screen orientation API, so the app delegate reports a mask the screen sets on appear and resets on disappear. |

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -11,6 +12,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let thermalMonitor: ThermalMonitorProtocol
+    private let thumbnailStore: ThumbnailStore
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -18,8 +20,10 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
-        thermalMonitor: ThermalMonitorProtocol
+        thermalMonitor: ThermalMonitorProtocol,
+        thumbnailStore: ThumbnailStore
     ) {
+        self.thumbnailStore = thumbnailStore
         self.database = database
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
@@ -30,9 +34,40 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         thermalMonitor
     }
 
-    func onAppear() {
-        guard case .idle = sessions else { return }
-        loadSessions(showLoadingState: true)
+    /// Loaded drives grouped under day labels, newest day first as fetched.
+    var sessionDays: [SessionDayGroup] {
+        guard case .loaded(let sessions) = sessions else { return [] }
+        return SessionDayGroup.grouping(sessions)
+    }
+
+    /// "14 drives · 6.2 GB" under the History title.
+    var librarySummary: String? {
+        guard case .loaded(let sessions) = sessions, !sessions.isEmpty else { return nil }
+        let count = sessions.count
+        let totalBytes = sessions.reduce(Int64(0)) { $0 + $1.totalFileSizeBytes }
+        return "\(count.formatted(.number)) \(count == 1 ? "drive" : "drives") · \(DisplayFormatting.fileSize(totalBytes))"
+    }
+
+    /// Bumps whenever a drive is saved or deleted anywhere in the app.
+    var libraryRevision: Int {
+        sessionLibraryRefreshController.revision
+    }
+
+    /// First load shows the spinner; later loads keep the current list on screen.
+    func thumbnail(for sessionId: String) -> UIImage? {
+        thumbnailStore.thumbnail(forSession: sessionId)
+    }
+
+    func loadThumbnail(for sessionId: String) async {
+        await thumbnailStore.loadThumbnail(forSession: sessionId)
+    }
+
+    func loadOrRefresh() {
+        if case .idle = sessions {
+            loadSessions(showLoadingState: true)
+        } else {
+            refresh()
+        }
     }
 
     func refresh() {
@@ -49,6 +84,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
             try await storageService.deleteSessionData(sessionId: id)
             try await database.deleteSession(id: id)
             sessionLibraryRefreshController.invalidate()
+            thumbnailStore.forget(sessionId: id)
             removeSessionFromState(id: id)
         } catch {
             sessions = .failed(error.localizedDescription)

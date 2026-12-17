@@ -14,6 +14,9 @@ struct EditedClip: Codable, Identifiable, Sendable {
     var codec: String
     var resolution: String
     var createdAt: Date = Date()
+    /// A merged clip's parts as JSON (`MergedClipSummary`); `nil` for other clips and for
+    /// clips merged before this was recorded.
+    var mergeParts: String? = nil
 }
 
 nonisolated extension EditedClip: FetchableRecord, PersistableRecord {

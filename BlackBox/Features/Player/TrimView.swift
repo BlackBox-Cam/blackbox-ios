@@ -1,4 +1,6 @@
+internal import AVFoundation
 import SwiftUI
+import UIKit
 
 struct TrimView: View {
     @State private var viewModel: TrimViewModel
@@ -12,38 +14,83 @@ struct TrimView: View {
 
     var body: some View {
         NavigationStack {
-            VStack {
+            VStack(spacing: Spacing.s20) {
+                TrimPreview(
+                    player: viewModel.previewPlayer,
+                    isPlaying: viewModel.isPreviewPlaying,
+                    onTogglePlayback: viewModel.togglePreviewPlayback
+                )
+
                 TrimTimelineView(
                     startFraction: $viewModel.startFraction,
                     endFraction: $viewModel.endFraction,
+                    frames: viewModel.filmstripFrames,
                     minimumSelectionFraction: minimumSelectionFraction,
                     formattedStartTime: viewModel.formattedStartTime,
                     formattedEndTime: viewModel.formattedEndTime
                 )
+                .onChange(of: viewModel.startFraction) { _, fraction in
+                    viewModel.showPreviewFrame(atFraction: fraction)
+                }
+                .onChange(of: viewModel.endFraction) { _, fraction in
+                    viewModel.showPreviewFrame(atFraction: fraction)
+                }
 
-                TrimSelectionDetailsView(
-                    formattedDuration: viewModel.formattedSelectedDuration,
-                    formattedEstimatedSize: viewModel.formattedEstimatedSize
-                )
-
-                Spacer()
-
-                TrimActionBar(
-                    onCancel: { dismiss() },
-                    onConfirm: {
-                        viewModel.exportTrimmedClip()
+                Grid(horizontalSpacing: Spacing.s10) {
+                    GridRow {
+                        StatTile(label: "Start", value: viewModel.formattedStartTime, size: .regular)
+                        StatTile(label: "End", value: viewModel.formattedEndTime, size: .regular)
+                        StatTile(label: "Length", value: viewModel.formattedSelectedDuration, size: .regular, isAccented: true)
                     }
-                )
+                }
+
+                Label {
+                    Text("Saves as a new clip in Clips. Your full recording is never changed.")
+                } icon: {
+                    Image(systemName: Icon.info.systemName)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .textStyle(.caption)
+                .foregroundStyle(Palette.inkMuted)
+                .lineSpacing(2)
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Spacer(minLength: 0)
+
+                Button {
+                    viewModel.exportTrimmedClip()
+                } label: {
+                    HStack(spacing: Spacing.s8) {
+                        Text("Save clip")
+                        Text("· about \(viewModel.formattedEstimatedSize)")
+                            .textStyle(.numericLabel)
+                            .opacity(0.8)
+                    }
+                }
+                .buttonStyle(.blackBox(.primary))
+                .disabled(viewModel.isExporting)
             }
-            .padding()
-            .navigationTitle("Trim Clip")
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
+            .screenBackground()
+            .navigationTitle("Trim clip")
             .navigationBarTitleDisplayMode(.inline)
-            .overlay {
-                if viewModel.isExporting {
-                    exportingOverlay
+            .toolbar {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel") { dismiss() }
+                        .buttonStyle(.blackBox(.ghost, fullWidth: false))
                 }
             }
-            .alert("Trim Export Failed", isPresented: errorIsPresented) {
+            .overlay {
+                if viewModel.isExporting {
+                    TrimExportOverlay(
+                        progress: viewModel.exportProgress,
+                        formattedProgress: viewModel.formattedExportProgress
+                    )
+                }
+            }
+            .alert("Couldn't save the clip", isPresented: errorIsPresented) {
                 Button("OK") {
                     viewModel.dismissError()
                 }
@@ -53,28 +100,14 @@ struct TrimView: View {
             .task {
                 viewModel.onAppear()
             }
+            .onDisappear {
+                viewModel.stopPreview()
+            }
             .onChange(of: viewModel.exportedClipId) { _, newValue in
                 if newValue != nil {
                     dismiss()
                 }
             }
-        }
-    }
-
-    private var exportingOverlay: some View {
-        ZStack {
-            Color.black.opacity(0.35)
-                .ignoresSafeArea()
-
-            VStack {
-                ProgressView(value: viewModel.exportProgress)
-                    .progressViewStyle(.linear)
-                Text("Exporting clip… \(viewModel.formattedExportProgress)")
-                    .foregroundStyle(.secondary)
-            }
-            .padding()
-            .background(.regularMaterial)
-            .clipShape(.rect(cornerRadius: 16))
         }
     }
 
@@ -90,159 +123,34 @@ struct TrimView: View {
     }
 }
 
-private struct TrimTimelineView: View {
-    @Binding var startFraction: Double
-    @Binding var endFraction: Double
-
-    let minimumSelectionFraction: Double
-    let formattedStartTime: String
-    let formattedEndTime: String
+/// Shown while the clip is being written.
+private struct TrimExportOverlay: View {
+    let progress: Double
+    let formattedProgress: String
 
     var body: some View {
-        VStack(alignment: .leading) {
-            Text("Drag the markers to select a range")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+        ZStack {
+            Palette.scrim
+                .ignoresSafeArea()
 
-            GeometryReader { geometry in
-                let width = max(geometry.size.width, 1)
+            VStack(alignment: .leading, spacing: Spacing.s10) {
+                HStack {
+                    Text("Saving clip")
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(Palette.ink)
 
-                ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(.quaternary)
-                        .frame(height: 12)
+                    Spacer()
 
-                    Capsule()
-                        .fill(.tint)
-                        .frame(
-                            width: max(CGFloat(endFraction - startFraction) * width, 0),
-                            height: 12
-                        )
-                        .offset(x: CGFloat(startFraction) * width)
-
-                    TrimMarkerView(title: "Start")
-                        .offset(x: markerOffset(for: startFraction, width: width))
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    let fraction = clampedFraction(
-                                        from: value.location.x,
-                                        width: width
-                                    )
-                                    startFraction = min(fraction, endFraction - minimumSelectionFraction)
-                                }
-                        )
-                        .accessibilityValue(formattedStartTime)
-
-                    TrimMarkerView(title: "End")
-                        .offset(x: markerOffset(for: endFraction, width: width))
-                        .gesture(
-                            DragGesture()
-                                .onChanged { value in
-                                    let fraction = clampedFraction(
-                                        from: value.location.x,
-                                        width: width
-                                    )
-                                    endFraction = max(fraction, startFraction + minimumSelectionFraction)
-                                }
-                        )
-                        .accessibilityValue(formattedEndTime)
+                    Text(formattedProgress)
+                        .textStyle(.numericLabel, weight: .semibold)
+                        .foregroundStyle(Palette.ink)
                 }
+
+                MeterBar(fraction: progress, accessibilityLabel: "Saving clip")
             }
-            .frame(height: 56)
-
-            HStack {
-                Text(formattedStartTime)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-
-                Spacer()
-
-                Text(formattedEndTime)
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
-        }
-    }
-
-    private func clampedFraction(from locationX: CGFloat, width: CGFloat) -> Double {
-        let rawValue = Double(locationX / width)
-        return min(max(rawValue, 0), 1)
-    }
-
-    private func markerOffset(for fraction: Double, width: CGFloat) -> CGFloat {
-        CGFloat(fraction) * width - 18
-    }
-}
-
-private struct TrimMarkerView: View {
-    let title: String
-
-    var body: some View {
-        VStack(spacing: 6) {
-            RoundedRectangle(cornerRadius: 4)
-                .fill(.background)
-                .frame(width: 36, height: 36)
-                .overlay {
-                    Image(systemName: "line.3.horizontal.decrease")
-                        .foregroundStyle(.primary)
-                        .accessibilityHidden(true)
-                }
-                .shadow(radius: 2)
-
-            Capsule()
-                .fill(.tint)
-                .frame(width: 4, height: 18)
-        }
-        .frame(width: 36)
-        .accessibilityLabel(title)
-        .accessibilityHint("Drag to adjust the trim range")
-    }
-}
-
-private struct TrimSelectionDetailsView: View {
-    let formattedDuration: String
-    let formattedEstimatedSize: String
-
-    var body: some View {
-        HStack {
-            VStack(alignment: .leading) {
-                Text("Duration")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(formattedDuration)
-                    .font(.title3.bold())
-            }
-
-            Spacer()
-
-            VStack(alignment: .trailing) {
-                Text("Estimated Size")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                Text(formattedEstimatedSize)
-                    .font(.title3.bold())
-            }
-        }
-        .padding(.top)
-    }
-}
-
-private struct TrimActionBar: View {
-    let onCancel: () -> Void
-    let onConfirm: () -> Void
-
-    var body: some View {
-        HStack {
-            Button("Cancel", action: onCancel)
-                .minimumTouchTarget()
-                .buttonStyle(.bordered)
-
-            Spacer()
-
-            Button("Save Clip", systemImage: "checkmark", action: onConfirm)
-                .minimumTouchTarget()
-                .buttonStyle(.borderedProminent)
+            .padding(Spacing.s20)
+            .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xxl))
+            .padding(.horizontal, Spacing.s20)
         }
     }
 }
