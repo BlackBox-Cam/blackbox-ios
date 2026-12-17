@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Launch and loading
+
+### Added
+- Launch screen with the BlackBox mark on the app background, in light and dark.
+- Loading screen: the full logo draws in over the launch mark, then lists the start-up steps (Opening your drives, Checking storage, Getting the camera ready) if starting takes longer.
+- "BlackBox couldn’t start" screen with Try again, replacing the plain error message.
+
+### Changed
+- The loading screen stays up for about 2 seconds on a normal launch so the logo can finish drawing (skipped with Reduce Motion, and when retrying).
+
 ## 2026-12-17 — Merge flow
 
 ### Added

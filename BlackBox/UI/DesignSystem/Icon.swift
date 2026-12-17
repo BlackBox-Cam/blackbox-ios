@@ -40,6 +40,7 @@ enum Icon: String {
     case info = "info.circle"
     case dragHandle = "line.3.horizontal"
     case warning = "exclamationmark.triangle"
+    case alert = "exclamationmark.circle"
 
     var systemName: String { rawValue }
 }

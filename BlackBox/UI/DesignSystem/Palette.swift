@@ -44,6 +44,10 @@ enum Palette {
     static let cameraSky = Color("CameraSky")
     static let scrim = Color("Scrim")
 
+    /// The BlackBox logo: near-black on light, white on dark. Matches the launch screen's
+    /// `LaunchMark` image so the hand-off from it is seamless.
+    static let logoInk = Color("LogoInk")
+
     /// Badges over footage and thumbnails (`bb-badge`): fixed dark glass, independent of theme.
     static let footageBadge = Color("Camera").opacity(0.7)
     /// Text on `footageBadge`; matches the dark theme's `onHud`.

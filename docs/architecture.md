@@ -61,6 +61,7 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 
 | Screen | View | ViewModel | Feature Folder |
 |--------|------|-----------|----------------|
+| Launch (loading, couldn't start) | `LaunchView` (+ `LaunchLogoView`, `LaunchStepRow`) | `AppLauncher` | `UI/Launch/`, `App/` |
 | Home / Dashboard | `HomeView` | `HomeViewModel` | `Features/Home/` |
 | Active Session | `ActiveSessionView` | `ActiveSessionViewModel` | `Features/Recording/` |
 | Session Summary | `SessionSummaryView` | `SessionSummaryViewModel` | `Features/SessionSummary/` |
@@ -303,7 +304,7 @@ final class DependencyContainer {
 - Not `@Observable` because it holds services — it does not publish state changes.
 - `@MainActor` because it is created and accessed from the UI layer.
 - Factory methods inject protocols, not concrete types, for testability.
-- Created once in `BlackBoxApp` via `.task` with error handling (never `try!`).
+- Created once at launch by `AppLauncher` (driven from `BlackBoxApp`'s `.task`), which opens the database, runs crash recovery and checks storage first, then builds the container with `DependencyContainer(database:)`. Errors show the "BlackBox couldn't start" screen with Try again (never `try!`).
 - The container also owns cross-flow reactive helpers such as `AppSettings`, `SessionLibraryRefreshController`, and the shared `ShareService`.
 
 ---
@@ -762,7 +763,8 @@ BlackBox continues recording when the app is backgrounded or the screen is locke
 ```
 BlackBox/
   App/
-    BlackBoxApp.swift                  ← Entry point, .task-based init
+    BlackBoxApp.swift                  ← Entry point: LaunchView until AppLauncher is ready
+    AppLauncher.swift                  ← Startup steps, minimum logo time, failure state
     DependencyContainer.swift          ← Service creation, ViewModel factories
   Models/
     Session.swift                      ← GRDB record
