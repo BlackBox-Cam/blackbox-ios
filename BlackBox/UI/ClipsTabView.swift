@@ -16,19 +16,32 @@ struct ClipsTabView: View {
                 },
                 onShareClip: { item in
                     shareConfirmationItem = item
+                },
+                onMerge: {
+                    coordinator.showMerge()
                 }
             )
             .navigationDestination(for: ClipsDestination.self) { destination in
                 switch destination {
-                case .videoPlayer(let clipId):
+                case .videoPlayer(let clipId, let mergeSummary):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
                         onShare: { item in
                             shareConfirmationItem = item
-                        }
+                        },
+                        mergeSummary: mergeSummary
                     )
                 }
             }
+        }
+        .fullScreenCover(item: $coordinator.mergeFlow) { request in
+            MergeFlowView(
+                viewModel: container.makeMergeFlowViewModel(preselectedSessionId: request.preselectedSessionId),
+                onClose: { coordinator.mergeFlow = nil },
+                onOpenClip: { clipId, summary in
+                    coordinator.showMergedClip(clipId: clipId, summary: summary)
+                }
+            )
         }
         .sheet(item: $shareConfirmationItem) { item in
             ShareConfirmationView(

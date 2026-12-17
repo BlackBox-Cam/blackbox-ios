@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Merge flow
+
+### Added
+- Five-step merge flow from the design: Choose (drives and clips, in order), Review (joined preview, colour timeline, reorder, remove, trim), Trim a part, Merging (progress ring, time left, per-part ticks, Cancel) and the new clip opening with a "Made from N parts" summary.
+- Merging now joins drives and clips together, each optionally trimmed, in one export.
+
+### Removed
+- The old merge sheet (Whole drive / Part of drive) and the Clips grid's merge-selection mode.
+
 ## Unreleased (2026-04-04)
 
 ### Added

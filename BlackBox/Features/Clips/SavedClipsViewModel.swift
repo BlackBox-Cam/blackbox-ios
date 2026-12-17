@@ -7,33 +7,25 @@ import UIKit
 @Observable
 final class SavedClipsViewModel {
     private(set) var clips: Loadable<[EditedClip]> = .idle
-    private(set) var isSelectingForMerge = false
-    private(set) var selectedClipIds: Set<String> = []
-    private(set) var isMerging = false
     private(set) var isDeleting = false
-    private(set) var mergeProgress: Double = 0
     private(set) var errorTitle = "Clips Error"
     private(set) var errorMessage: String?
     private(set) var thumbnailsByClipID: [String: UIImage] = [:]
 
     private let database: DatabaseManagerProtocol
-    private let videoEditorService: VideoEditorService
     private let storageService: StorageServiceProtocol
     private let clipsLibraryRefreshController: ClipsLibraryRefreshController
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
-    @ObservationIgnored private var mergeTask: Task<Void, Never>?
     @ObservationIgnored private var thumbnailTask: Task<Void, Never>?
     @ObservationIgnored private var deleteTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
-        videoEditorService: VideoEditorService,
         storageService: StorageServiceProtocol,
         clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         self.database = database
-        self.videoEditorService = videoEditorService
         self.storageService = storageService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
     }
@@ -53,27 +45,6 @@ final class SavedClipsViewModel {
         let count = allClips.count
         let totalBytes = allClips.reduce(Int64(0)) { $0 + Int64($1.fileSizeBytes) }
         return "\(count.formatted(.number)) \(count == 1 ? "clip" : "clips") · \(totalBytes.formatted(.byteCount(style: .file)))"
-    }
-
-    var selectedClips: [EditedClip] {
-        guard case .loaded(let allClips) = clips else { return [] }
-        return allClips.filter { selectedClipIds.contains($0.id) }
-    }
-
-    var selectedMergeCandidates: [MergeCandidate] {
-        selectedClips.map { .editedClip($0) }
-    }
-
-    var canMerge: Bool {
-        selectedClipIds.count >= 2
-    }
-
-    var mergeButtonTitle: String {
-        canMerge ? "Merge \(selectedClipIds.count.formatted(.number)) clips" : "Merge"
-    }
-
-    var formattedMergeProgress: String {
-        mergeProgress.formatted(.percent.precision(.fractionLength(0)))
     }
 
     func onAppear() {
@@ -106,89 +77,6 @@ final class SavedClipsViewModel {
         }
     }
 
-    func beginMergeSelection() {
-        isSelectingForMerge = true
-        selectedClipIds.removeAll()
-    }
-
-    func cancelMergeSelection() {
-        isSelectingForMerge = false
-        selectedClipIds.removeAll()
-    }
-
-    func toggleSelection(clipId: String) {
-        if selectedClipIds.contains(clipId) {
-            selectedClipIds.remove(clipId)
-        } else {
-            selectedClipIds.insert(clipId)
-        }
-    }
-
-    func mergeSelectedClips() {
-        guard canMerge, !isMerging else { return }
-
-        let clipsToMerge = selectedClips.sorted { $0.createdAt < $1.createdAt }
-        let codecs = Set(clipsToMerge.map(\.codec))
-        let resolutions = Set(clipsToMerge.map(\.resolution))
-        let requiresReencode = codecs.count > 1 || resolutions.count > 1
-
-        isMerging = true
-        mergeProgress = 0
-        clearError()
-
-        mergeTask?.cancel()
-        mergeTask = Task { [weak self] in
-            guard let self else { return }
-
-            let clipId = UUID().uuidString
-
-            do {
-                let inputURLs = MediaPathResolver.resolveClipURLs(for: clipsToMerge)
-                guard inputURLs.count == clipsToMerge.count else {
-                    throw ClipFileError.missingClipFile
-                }
-
-                let outputURL = try await videoEditorService.exportMergedClip(
-                    inputURLs: inputURLs,
-                    clipId: clipId,
-                    requiresReencode: requiresReencode,
-                    progressHandler: { [weak self] progress in
-                        await MainActor.run {
-                            self?.mergeProgress = progress
-                        }
-                    }
-                )
-                let outputMetadata = try await videoEditorService.exportedVideoMetadata(at: outputURL)
-
-                let mergedClip = EditedClip(
-                    id: clipId,
-                    sourceSessionIds: try flattenedSourceSessionIds(from: clipsToMerge),
-                    sourceChunkIds: try flattenedSourceChunkIds(from: clipsToMerge),
-                    filePath: outputURL.path(),
-                    clipType: "merged",
-                    startTime: clipsToMerge.first?.startTime ?? .now,
-                    endTime: clipsToMerge.last?.endTime ?? .now,
-                    durationSeconds: clipsToMerge.reduce(0) { $0 + $1.durationSeconds },
-                    fileSizeBytes: try fileSize(at: outputURL),
-                    codec: outputMetadata.codec,
-                    resolution: outputMetadata.resolution
-                )
-
-                try await database.saveEditedClip(mergedClip)
-                cancelMergeSelection()
-                mergeProgress = 1
-                refresh()
-                clipsLibraryRefreshController.invalidate()
-            } catch is CancellationError {
-                return
-            } catch {
-                presentError(title: "Merge Failed", message: error.localizedDescription)
-            }
-
-            isMerging = false
-        }
-    }
-
     func dismissError() {
         errorTitle = "Clips Error"
         errorMessage = nil
@@ -211,11 +99,6 @@ final class SavedClipsViewModel {
 
                 removeClipFromState(id: clip.id)
                 thumbnailsByClipID.removeValue(forKey: clip.id)
-                selectedClipIds.remove(clip.id)
-
-                if isSelectingForMerge, selectedClipIds.isEmpty {
-                    isSelectingForMerge = false
-                }
 
                 clipsLibraryRefreshController.invalidate()
             } catch is CancellationError {
@@ -335,34 +218,8 @@ final class SavedClipsViewModel {
         errorMessage = message
     }
 
-    private func flattenedSourceSessionIds(from clips: [EditedClip]) throws -> String {
-        let values = try clips.flatMap { try decodedJSONArray($0.sourceSessionIds) }
-        return try jsonString(from: values)
-    }
-
-    private func flattenedSourceChunkIds(from clips: [EditedClip]) throws -> String {
-        let values = try clips.flatMap { try decodedJSONArray($0.sourceChunkIds) }
-        return try jsonString(from: values)
-    }
-
-    private func decodedJSONArray(_ json: String) throws -> [String] {
-        let data = Data(json.utf8)
-        return try JSONDecoder().decode([String].self, from: data)
-    }
-
-    private func jsonString(from values: [String]) throws -> String {
-        let data = try JSONEncoder().encode(Array(Set(values)).sorted())
-        return String(decoding: data, as: UTF8.self)
-    }
-
-    private func fileSize(at url: URL) throws -> Int64 {
-        let values = try url.resourceValues(forKeys: [.fileSizeKey])
-        return Int64(values.fileSize ?? 0)
-    }
-
     deinit {
         loadTask?.cancel()
-        mergeTask?.cancel()
         thumbnailTask?.cancel()
         deleteTask?.cancel()
     }

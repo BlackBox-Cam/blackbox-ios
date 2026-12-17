@@ -7,26 +7,43 @@ struct VideoPlayerView: View {
     let onTrim: (() -> Void)?
     let onMerge: (() -> Void)?
     let onShare: ((ShareConfirmationItem) -> Void)?
+    /// Set when the clip was just merged: confirms it was saved and lists its parts.
+    let mergeSummary: MergedClipSummary?
 
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
         onMerge: (() -> Void)? = nil,
-        onShare: ((ShareConfirmationItem) -> Void)? = nil
+        onShare: ((ShareConfirmationItem) -> Void)? = nil,
+        mergeSummary: MergedClipSummary? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onTrim = onTrim
         self.onMerge = onMerge
         self.onShare = onShare
+        self.mergeSummary = mergeSummary
     }
 
     var body: some View {
         VStack(spacing: 18) {
             PlayerHeader(
-                title: viewModel.formattedSessionDate,
-                subtitle: viewModel.formattedSubtitle
+                title: mergeSummary == nil ? viewModel.formattedSessionDate : "Merged clip",
+                subtitle: mergeSummary == nil
+                    ? viewModel.formattedSubtitle
+                    : "\(viewModel.formattedSessionDate) · \(viewModel.formattedSubtitle)"
             )
             .padding(.horizontal, Spacing.s20)
+
+            if mergeSummary != nil {
+                Label("Merged and saved to Clips", systemImage: Icon.check.systemName)
+                    .textStyle(.body, weight: .semibold)
+                    .foregroundStyle(Palette.accent)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.s14)
+                    .padding(.vertical, Spacing.s10)
+                    .background(Palette.accentSoft, in: .rect(cornerRadius: Radius.md))
+                    .padding(.horizontal, Spacing.s20)
+            }
 
             PlayerFootage(
                 playerState: viewModel.playerState,
@@ -40,7 +57,8 @@ struct VideoPlayerView: View {
                 VStack(spacing: 18) {
                     PlayerScrubber(
                         progress: viewModel.progressFraction,
-                        segmentBoundaries: viewModel.segmentBoundaryFractions,
+                        segmentBoundaries: mergeSummary == nil ? viewModel.segmentBoundaryFractions : [],
+                        partFractions: partFractions,
                         elapsed: viewModel.formattedElapsed,
                         remaining: viewModel.formattedRemaining,
                         accessibilityPosition: "\(viewModel.formattedElapsed) of \(viewModel.formattedSessionDuration)",
@@ -63,6 +81,10 @@ struct VideoPlayerView: View {
                             unitLabel: viewModel.speedUnitLabel,
                             formatSpeed: viewModel.formattedSpeedValue
                         )
+                    }
+
+                    if let mergeSummary {
+                        MergedClipPartsCard(summary: mergeSummary)
                     }
                 }
                 .padding(.horizontal, Spacing.s20)
@@ -113,6 +135,12 @@ struct VideoPlayerView: View {
                 viewModel.pause()
             }
         }
+    }
+
+    /// Each merged part's share of the clip, for the coloured scrubber.
+    private var partFractions: [Double] {
+        guard let mergeSummary, mergeSummary.totalDurationSeconds > 0 else { return [] }
+        return mergeSummary.parts.map { $0.durationSeconds / mergeSummary.totalDurationSeconds }
     }
 
     private var hasTools: Bool {

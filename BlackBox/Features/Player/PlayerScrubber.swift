@@ -6,6 +6,9 @@ import SwiftUI
 struct PlayerScrubber: View {
     let progress: Double
     let segmentBoundaries: [Double]
+    /// A merged clip's parts, as shares of its length: the track is drawn in each part's
+    /// colour in place of the progress fill.
+    var partFractions: [Double] = []
     let elapsed: String
     let remaining: String
     let accessibilityPosition: String
@@ -25,13 +28,17 @@ struct PlayerScrubber: View {
                 let width = proxy.size.width
 
                 ZStack(alignment: .leading) {
-                    Capsule()
-                        .fill(Palette.surfaceControl)
-                        .frame(height: trackHeight)
+                    if partFractions.isEmpty {
+                        Capsule()
+                            .fill(Palette.surfaceControl)
+                            .frame(height: trackHeight)
 
-                    Capsule()
-                        .fill(Palette.accent)
-                        .frame(width: max(width * progress, 0), height: trackHeight)
+                        Capsule()
+                            .fill(Palette.accent)
+                            .frame(width: max(width * progress, 0), height: trackHeight)
+                    } else {
+                        partTrack(width: width)
+                    }
 
                     ForEach(segmentBoundaries, id: \.self) { boundary in
                         Rectangle()
@@ -82,6 +89,26 @@ struct PlayerScrubber: View {
             case .increment: onSkip(VideoPlayerViewModel.skipInterval)
             case .decrement: onSkip(-VideoPlayerViewModel.skipInterval)
             @unknown default: break
+            }
+        }
+    }
+
+    /// One coloured piece per part, 3pt apart, rounded only at the ends.
+    private func partTrack(width: CGFloat) -> some View {
+        let gap: CGFloat = 3
+        let available = max(width - gap * CGFloat(max(partFractions.count - 1, 0)), 0)
+        let lastIndex = partFractions.count - 1
+
+        return HStack(spacing: gap) {
+            ForEach(Array(partFractions.enumerated()), id: \.offset) { index, fraction in
+                UnevenRoundedRectangle(
+                    topLeadingRadius: index == 0 ? trackHeight / 2 : 2,
+                    bottomLeadingRadius: index == 0 ? trackHeight / 2 : 2,
+                    bottomTrailingRadius: index == lastIndex ? trackHeight / 2 : 2,
+                    topTrailingRadius: index == lastIndex ? trackHeight / 2 : 2
+                )
+                .fill(MergePartColor.fill(forPartAt: index))
+                .frame(width: available * fraction, height: trackHeight)
             }
         }
     }

@@ -69,18 +69,31 @@ struct HomeTabView: View {
                                 coordinator.sheet = .shareConfirmation(item)
                             }
                         )
+                    case .clipPlayer(let clipId, let mergeSummary):
+                        VideoPlayerView(
+                            viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                            onShare: { item in
+                                coordinator.sheet = .shareConfirmation(item)
+                            },
+                            mergeSummary: mergeSummary
+                        )
                     }
                 }
+        }
+        .fullScreenCover(item: $coordinator.mergeFlow) { request in
+            MergeFlowView(
+                viewModel: container.makeMergeFlowViewModel(preselectedSessionId: request.preselectedSessionId),
+                onClose: { coordinator.mergeFlow = nil },
+                onOpenClip: { clipId, summary in
+                    coordinator.showMergedClip(clipId: clipId, summary: summary)
+                }
+            )
         }
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
             case .trim(let sessionId):
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
-                )
-            case .merge(let sessionId):
-                SessionMergeEntryView(
-                    viewModel: container.makeSessionMergeEntryViewModel(sessionId: sessionId)
                 )
             case .shareConfirmation(let item):
                 ShareConfirmationView(

@@ -6,34 +6,31 @@ struct SavedClipsView: View {
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let onOpenClip: (EditedClip) -> Void
     let onShareClip: (ShareConfirmationItem) -> Void
+    /// Opens the merge flow, which picks from drives as well as clips.
+    let onMerge: () -> Void
 
     init(
         viewModel: SavedClipsViewModel,
         clipsLibraryRefreshController: ClipsLibraryRefreshController,
         onOpenClip: @escaping (EditedClip) -> Void = { _ in },
-        onShareClip: @escaping (ShareConfirmationItem) -> Void = { _ in }
+        onShareClip: @escaping (ShareConfirmationItem) -> Void = { _ in },
+        onMerge: @escaping () -> Void = {}
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.onOpenClip = onOpenClip
         self.onShareClip = onShareClip
+        self.onMerge = onMerge
     }
 
     var body: some View {
         ScrollView {
             VStack(spacing: Spacing.s12) {
                 ScreenHeader(title: "Clips", subtitle: viewModel.librarySummary) {
-                    if viewModel.isSelectingForMerge {
-                        Button("Cancel") {
-                            viewModel.cancelMergeSelection()
-                        }
-                        .buttonStyle(.blackBox(.pill))
-                    } else if hasClips {
-                        Button("Merge", systemImage: Icon.merge.systemName) {
-                            viewModel.beginMergeSelection()
-                        }
-                        .buttonStyle(.blackBox(.pillPrimary))
-                        .accessibilityLabel("Choose clips to merge")
+                    if isLoaded {
+                        Button("Merge", systemImage: Icon.merge.systemName, action: onMerge)
+                            .buttonStyle(.blackBox(.pillPrimary))
+                            .accessibilityLabel("Merge drives and clips")
                     }
                 }
 
@@ -72,29 +69,6 @@ struct SavedClipsView: View {
         }
         .screenBackground()
         .toolbar(.hidden, for: .navigationBar)
-        .safeAreaInset(edge: .bottom) {
-            if viewModel.isSelectingForMerge {
-                MergeSelectionBar(
-                    title: viewModel.mergeButtonTitle,
-                    canMerge: viewModel.canMerge,
-                    onMerge: { viewModel.mergeSelectedClips() }
-                )
-            }
-        }
-        .overlay {
-            if viewModel.isMerging {
-                ZStack {
-                    Palette.surface
-                        .ignoresSafeArea()
-
-                    ProgressRing(
-                        progress: viewModel.mergeProgress,
-                        title: "Merging \(viewModel.selectedClipIds.count.formatted(.number)) clips",
-                        detail: "Your clips stay as they are"
-                    )
-                }
-            }
-        }
         .alert(viewModel.errorTitle, isPresented: errorIsPresented) {
             Button("OK") {
                 viewModel.dismissError()
@@ -134,7 +108,6 @@ struct SavedClipsView: View {
         SavedClipsView(
             viewModel: SavedClipsViewModel(
                 database: database,
-                videoEditorService: VideoEditorService(),
                 storageService: StorageService(database: database),
                 clipsLibraryRefreshController: clipsLibraryRefreshController
             ),
@@ -146,9 +119,9 @@ struct SavedClipsView: View {
 }
 
 private extension SavedClipsView {
-    var hasClips: Bool {
-        guard case .loaded(let clips) = viewModel.clips else { return false }
-        return !clips.isEmpty
+    var isLoaded: Bool {
+        if case .loaded = viewModel.clips { return true }
+        return false
     }
 
     var clipsGrid: some View {
@@ -163,28 +136,20 @@ private extension SavedClipsView {
                     formattedDuration: viewModel.formattedDuration(for: clip),
                     formattedFileSize: viewModel.formattedFileSize(for: clip),
                     badgeTitle: viewModel.badgeTitle(for: clip),
-                    isSelectingForMerge: viewModel.isSelectingForMerge,
-                    isSelected: viewModel.selectedClipIds.contains(clip.id),
                     onOpen: {
-                        if viewModel.isSelectingForMerge {
-                            viewModel.toggleSelection(clipId: clip.id)
-                        } else {
-                            onOpenClip(clip)
-                        }
+                        onOpenClip(clip)
                     },
                     onShare: {
                         onShareClip(viewModel.shareConfirmationItem(for: clip))
                     }
                 )
                 .contextMenu {
-                    if !viewModel.isSelectingForMerge {
-                        Button("Share", systemImage: Icon.share.systemName) {
-                            onShareClip(viewModel.shareConfirmationItem(for: clip))
-                        }
+                    Button("Share", systemImage: Icon.share.systemName) {
+                        onShareClip(viewModel.shareConfirmationItem(for: clip))
+                    }
 
-                        Button("Delete", systemImage: Icon.trash.systemName, role: .destructive) {
-                            clipPendingDeletion = clip
-                        }
+                    Button("Delete", systemImage: Icon.trash.systemName, role: .destructive) {
+                        clipPendingDeletion = clip
                     }
                 }
             }
@@ -214,40 +179,14 @@ private extension SavedClipsView {
     }
 }
 
-/// Bottom bar while choosing clips to merge. A disabled Merge keeps its place and says why.
-private struct MergeSelectionBar: View {
-    let title: String
-    let canMerge: Bool
-    let onMerge: () -> Void
-
-    var body: some View {
-        VStack(spacing: Spacing.s8) {
-            if !canMerge {
-                Text("Pick at least 2 to merge")
-                    .textStyle(.label, weight: .medium)
-                    .foregroundStyle(Palette.inkMuted)
-            }
-
-            Button(title, systemImage: Icon.merge.systemName, action: onMerge)
-                .buttonStyle(.blackBox(.primary))
-                .disabled(!canMerge)
-        }
-        .padding(.horizontal, Spacing.s20)
-        .padding(.vertical, Spacing.s12)
-        .background(Palette.surface)
-    }
-}
-
 /// One clip in the grid: its frame with the type and length over it, then its name, size and a
-/// Share button. While choosing clips to merge, a tap selects it instead of opening it.
+/// Share button.
 private struct SavedClipCard: View {
     let title: String
     let thumbnail: UIImage?
     let formattedDuration: String
     let formattedFileSize: String
     let badgeTitle: String
-    let isSelectingForMerge: Bool
-    let isSelected: Bool
     let onOpen: () -> Void
     let onShare: () -> Void
 
@@ -264,20 +203,10 @@ private struct SavedClipCard: View {
                         FootageBadge(text: formattedDuration, isNumeric: true)
                             .padding(Spacing.s8)
                     }
-                    .overlay(alignment: .topTrailing) {
-                        if isSelectingForMerge {
-                            Image(systemName: isSelected ? "checkmark.circle.fill" : "circle")
-                                .font(.system(size: 22, weight: .semibold))
-                                .foregroundStyle(isSelected ? Palette.accent : Palette.onFootage)
-                                .padding(Spacing.s6)
-                                .accessibilityHidden(true)
-                        }
-                    }
             }
             .buttonStyle(.plain)
             .accessibilityLabel("\(badgeTitle) clip, \(title), \(formattedDuration)")
-            .accessibilityHint(isSelectingForMerge ? "Selects this clip to merge" : "Plays the clip")
-            .accessibilityAddTraits(isSelected ? .isSelected : [])
+            .accessibilityHint("Plays the clip")
 
             HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 1) {
@@ -295,7 +224,6 @@ private struct SavedClipCard: View {
                 Button("Share clip", systemImage: Icon.share.systemName, action: onShare)
                     .buttonStyle(.icon)
                     .accessibilityLabel("Share clip")
-                    .disabled(isSelectingForMerge)
             }
             .padding(.leading, Spacing.s12)
             .padding(.trailing, Spacing.s4)
@@ -303,11 +231,5 @@ private struct SavedClipCard: View {
         }
         .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
         .clipShape(.rect(cornerRadius: Radius.lg))
-        .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: Radius.lg)
-                    .strokeBorder(Palette.accent, lineWidth: 2)
-            }
-        }
     }
 }
