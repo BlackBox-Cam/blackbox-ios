@@ -25,3 +25,7 @@ Keep wall-clock start and end timestamps separate from active recorded duration.
 ## 2026-12-17 — Media setup belongs to video recording
 
 Cold launch and settings synchronization leave the capture graph idle. The video flow owns the permission checks and configures the graph on the capture engine’s serial queue. Camera access is required for video. A disabled or unavailable microphone leaves the video flow usable with audio off.
+
+## 2026-12-17 — GPS trace batching
+
+Retain filtered Core Location fixes with source timestamps and explicit pause and GPS-gap markers. Persist bounded, ordered batches in SQLite with the authenticated location-payload envelope. Use a unique session and sequence pair and accept an exact retry of an existing batch. Keep incomplete trace coverage on the session so readers can distinguish a capture or persistence interruption.

@@ -15,6 +15,7 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var stopReason: TripStopReason?
     var activeDurationSeconds: TimeInterval?
     var lastRecordedAt: Date?
+    var traceIncomplete: Bool?
 
     func duration(asOf now: Date = .now) -> TimeInterval {
         max(0, activeDurationSeconds ?? (endTime ?? now).timeIntervalSince(startTime))

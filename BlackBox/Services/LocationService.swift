@@ -5,6 +5,8 @@ import Observation
 @Observable
 final class LocationService: NSObject, CLLocationManagerDelegate, LocationServiceProtocol {
     private let manager = CLLocationManager()
+    @ObservationIgnored private var traceSequence = 0
+    @ObservationIgnored private var traceContinuation: AsyncStream<LocationTraceUpdate>.Continuation?
 
     private(set) var currentLocation: CLLocation?
     private(set) var authorizationStatus: CLAuthorizationStatus
@@ -20,6 +22,14 @@ final class LocationService: NSObject, CLLocationManagerDelegate, LocationServic
         manager.pausesLocationUpdatesAutomatically = false
     }
 
+    func traceLocations() -> AsyncStream<LocationTraceUpdate> {
+        traceContinuation?.finish()
+        let updates = AsyncStream<LocationTraceUpdate>.makeStream(bufferingPolicy: .bufferingNewest(8))
+        traceSequence = 0
+        traceContinuation = updates.continuation
+        return updates.stream
+    }
+
     func requestPermission() {
         manager.requestAlwaysAuthorization()
     }
@@ -30,16 +40,27 @@ final class LocationService: NSObject, CLLocationManagerDelegate, LocationServic
 
     func stopUpdating() {
         manager.stopUpdatingLocation()
+        traceContinuation?.finish()
+        traceContinuation = nil
     }
 
     nonisolated func locationManager(
         _ manager: CLLocationManager,
         didUpdateLocations locations: [CLLocation]
     ) {
-        guard let location = locations.last else { return }
+        guard !locations.isEmpty else { return }
 
         Task { @MainActor [weak self] in
-            self?.currentLocation = location
+            guard let self else { return }
+            let ordered = locations.sorted { $0.timestamp < $1.timestamp }
+            if let latest = ordered.last,
+               self.currentLocation.map({ $0.timestamp <= latest.timestamp }) ?? true {
+                self.currentLocation = latest
+            }
+            if let continuation = self.traceContinuation {
+                continuation.yield(LocationTraceUpdate(sequence: self.traceSequence, locations: ordered))
+                self.traceSequence += 1
+            }
         }
     }
 

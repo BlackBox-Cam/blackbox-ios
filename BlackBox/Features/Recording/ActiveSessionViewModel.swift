@@ -56,6 +56,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var recordingSpanStart: ContinuousClock.Instant?
     @ObservationIgnored private var recordedDuration: Duration = .zero
     @ObservationIgnored private var currentSessionID: String?
+    @ObservationIgnored private var traceRecorder: TripTraceRecorder?
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
@@ -392,6 +393,7 @@ final class ActiveSessionViewModel {
             lastKnownValidLocation = nil
             setIdleTimerDisabled(false, reason: "pause recording")
             closeRecordingSpan()
+            traceRecorder?.pause()
             taskBag.cancelChunkRotationTask()
             let captureEngine = cameraService.engine
             let finalizedChunk = AsyncStream<URL?>.makeStream()
@@ -455,6 +457,7 @@ final class ActiveSessionViewModel {
         sessionState = .recording
         isPausedForStorage = false
         guard !isStopping else { return }
+        traceRecorder?.resume(at: now)
         setIdleTimerDisabled(true, reason: "resume recording")
         startTimerIfNeeded()
         startChunkRotationIfNeeded()
@@ -484,6 +487,7 @@ final class ActiveSessionViewModel {
         isStopping = true
         defer { isStopping = false }
         closeRecordingSpan()
+        traceRecorder?.pause()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
@@ -505,6 +509,8 @@ final class ActiveSessionViewModel {
 
         cameraService.stop()
         locationService.stopUpdating()
+        let traceIncomplete = await traceRecorder?.finish()
+        traceRecorder = nil
 
         if recordsAudio {
             await audioSessionService.deactivate()
@@ -526,6 +532,7 @@ final class ActiveSessionViewModel {
         completed.endTime = max(session.startTime, stoppedAt)
         completed.status = "completed"
         completed.stopReason = reason
+        completed.traceIncomplete = traceIncomplete
         completed.activeDurationSeconds = activeDurationSeconds
         completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
         completed.topSpeedKmh = speedService.topSpeedKmh
@@ -612,6 +619,9 @@ final class ActiveSessionViewModel {
         recordingEngine = engine
 
         tripController.activate(id: session.id)
+        let traceRecorder = TripTraceRecorder(sessionID: session.id, startedAt: .now, database: database)
+        self.traceRecorder = traceRecorder
+        traceRecorder.start(updates: locationService.traceLocations())
         sessionState = .recording
         setIdleTimerDisabled(true, reason: "start recording")
         completedSessionID = nil

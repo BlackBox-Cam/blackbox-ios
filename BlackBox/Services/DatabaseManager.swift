@@ -4,6 +4,7 @@ import GRDB
 nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     let dbQueue: DatabaseQueue
     private let locationCheckpoints: EncryptedLocationCheckpoints
+    private let tripTraces: EncryptedTripTraces
 
     @concurrent
     static func openForLaunch() async throws -> DatabaseManager {
@@ -32,6 +33,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         )
         try Self.createTables(in: queue)
         locationCheckpoints = try EncryptedLocationCheckpoints(queue: queue, keyStore: locationKeyStore)
+        tripTraces = try EncryptedTripTraces(key: locationKeyStore.loadExistingKey())
         dbQueue = queue
         try addMissingColumns()
     }
@@ -56,6 +58,9 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 if !sessionColumns.contains("lastRecordedAt") {
                     table.add(column: "lastRecordedAt", .datetime)
                 }
+                if !sessionColumns.contains("traceIncomplete") {
+                    table.add(column: "traceIncomplete", .boolean)
+                }
             }
 
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
@@ -78,6 +83,13 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 t.column("averageSpeedKmh", .double).notNull().defaults(to: 0)
                 t.column("topSpeedKmh", .double).notNull().defaults(to: 0)
                 t.column("totalFileSizeBytes", .integer).notNull().defaults(to: 0)
+            }
+
+            try db.create(table: "tripTraceBatch", options: .ifNotExists) { t in
+                t.column("sessionId", .text).notNull().references(Session.databaseTableName, onDelete: .cascade)
+                t.column("sequence", .integer).notNull()
+                t.column("payload", .blob).notNull()
+                t.primaryKey(["sessionId", "sequence"])
             }
 
             try db.create(table: VideoChunk.databaseTableName, options: .ifNotExists) { t in
@@ -170,6 +182,32 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         try await Task.detached { [dbQueue, locationCheckpoints] in
             try dbQueue.read { db in
                 try locationCheckpoints.fetch(sessionId: sessionId, in: db)
+            }
+        }.value
+    }
+
+    // MARK: - Trip trace
+
+    func saveTraceBatch(_ batch: TripTraceBatch) async throws {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.write { db in
+                try tripTraces.save(batch, in: db)
+            }
+        }.value
+    }
+
+    func fetchTraceBatches(sessionID: String) async throws -> [TripTraceBatch] {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.read { db in
+                try tripTraces.fetch(sessionID: sessionID, in: db)
+            }
+        }.value
+    }
+
+    func fetchLastTraceFix(sessionID: String) async throws -> TripTraceFix? {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.read { db in
+                try tripTraces.lastFix(sessionID: sessionID, in: db)
             }
         }.value
     }

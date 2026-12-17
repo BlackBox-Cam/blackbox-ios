@@ -252,3 +252,13 @@ App launch loads settings and leaves the camera, microphone, and encoder probe i
 If Record Audio is enabled, startup checks microphone authorization and attaches audio input and output only when the microphone is available. The recording continues without audio if access is denied or the microphone is unavailable. A later video drive with Record Audio disabled removes any audio inputs and outputs left configured by an earlier drive. The codec is resolved and cached when the first video screen is constructed.
 
 An Xcode snippet verified that applying camera settings at launch leaves the capture engine uninitialized and that preview access creates a session with no inputs or outputs. Physical-device camera and microphone permission transitions remain to be verified.
+
+## Phase 2 M2 — Encrypted GPS trace capture
+
+The video flow consumes ordered Core Location fixes while recording. The trace sampler targets two-second spacing at higher speeds and five seconds at lower speeds, retaining course changes, movement transitions, and meaningful endpoints. Stale, duplicate, inaccurate, and implausible fixes are rejected. Pause and unresolved GPS gaps create route boundaries. The existing speed display and 60-second checkpoint stream continue to run independently.
+
+The recorder holds up to 128 accepted fixes in memory. It attempts to flush after 15 seconds, after 32 fixes, at Pause, and at Stop. Failed writes retain their batch and sequence for retry. Buffer loss or fixes still pending after Stop mark the session trace incomplete. Recovery uses the latest saved trace fix as durable evidence and marks interrupted traces incomplete.
+
+SQLite stores ordered batches with a cascading session reference. The shared AES-GCM envelope binds each batch to its record kind, session, and sequence. The existing checkpoint envelope remains compatible. The trace is available to subsequent distance and map work. Drive metrics still use the existing paths.
+
+A local GRDB replay harness checked the synthetic GPS fixtures, legacy checkpoint decoding, ordered writes, exact retries, recovery, and session deletion. The recorder probe verified a Pause flush, retry of an injected write failure on Stop, and incomplete coverage after a dropped update. On-device capture rates, long-drive storage, and battery impact remain unverified.

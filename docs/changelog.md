@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M2 GPS trace capture
+
+- Video drives persist filtered GPS traces in encrypted batches with pause and GPS-gap boundaries.
+- Crash recovery uses the latest saved trace fix and labels interrupted traces incomplete.
+
 ## 2026-12-17 — Phase 2 M1 deferred media setup
 
 - Camera and microphone setup begins in the video recording flow. Launch leaves the capture session and codec probe idle.

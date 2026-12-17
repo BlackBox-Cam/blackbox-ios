@@ -10,6 +10,10 @@ protocol DatabaseManagerProtocol: Sendable {
     func saveLocationPoint(_ point: LocationPoint) async throws
     func fetchLocationPoints(sessionId: String) async throws -> [LocationPoint]
 
+    func saveTraceBatch(_ batch: TripTraceBatch) async throws
+    func fetchTraceBatches(sessionID: String) async throws -> [TripTraceBatch]
+    func fetchLastTraceFix(sessionID: String) async throws -> TripTraceFix?
+
     func saveVideoChunk(_ chunk: VideoChunk) async throws
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]
 

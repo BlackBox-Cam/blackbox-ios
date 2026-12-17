@@ -34,17 +34,22 @@ struct CrashRecoveryService: Sendable {
             }
             let lastCheckpoint = try await database.fetchLocationPoints(sessionId: session.id)
                 .last?.timestamp
+            let lastTraceFix = try await database.fetchLastTraceFix(sessionID: session.id)
             let latestEvidence = [
                 session.startTime,
                 session.lastRecordedAt,
                 session.endTime,
                 lastCheckpoint,
+                lastTraceFix?.timestamp,
                 chunks.map(\.endTime).max()
             ].compactMap { $0 }.max() ?? session.startTime
 
             var updated = session
             updated.status = "completed"
             updated.stopReason = .interrupted
+            if lastTraceFix != nil {
+                updated.traceIncomplete = true
+            }
             updated.endTime = latestEvidence
             updated.totalFileSizeBytes = chunks.reduce(into: Int64(0)) { total, chunk in
                 total += chunk.fileSizeBytes

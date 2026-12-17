@@ -3,42 +3,20 @@ import Foundation
 
 /// The encrypted checkpoint format is independent of the GRDB representation of LocationPoint.
 nonisolated struct LocationCheckpointCipher: Sendable {
-    enum FormatError: Error {
-        case invalidEnvelope
-        case unsupportedVersion(UInt8)
-    }
-
-    private static let version: UInt8 = 1
-    private let key: SymmetricKey
+    private static let recordKind = "BlackBox.locationCheckpoint"
+    private let cipher: LocationPayloadCipher
 
     init(key: SymmetricKey) {
-        self.key = key
+        self.cipher = LocationPayloadCipher(key: key)
     }
 
     func seal(_ point: LocationPoint) throws -> Data {
         let payload = try JSONEncoder().encode(Payload(point))
-        let box = try AES.GCM.seal(
-            payload,
-            using: key,
-            authenticating: Self.context(id: point.id, sessionId: point.sessionId)
-        )
-        guard let combined = box.combined else { throw FormatError.invalidEnvelope }
-
-        var envelope = Data([Self.version])
-        envelope.append(combined)
-        return envelope
+        return try cipher.seal(payload, recordKind: Self.recordKind, identity: [point.sessionId, point.id])
     }
 
     func open(_ envelope: Data, id: String, sessionId: String) throws -> LocationPoint {
-        guard let version = envelope.first else { throw FormatError.invalidEnvelope }
-        guard version == Self.version else { throw FormatError.unsupportedVersion(version) }
-
-        let box = try AES.GCM.SealedBox(combined: envelope.dropFirst())
-        let plaintext = try AES.GCM.open(
-            box,
-            using: key,
-            authenticating: Self.context(id: id, sessionId: sessionId)
-        )
+        let plaintext = try cipher.open(envelope, recordKind: Self.recordKind, identity: [sessionId, id])
         let payload = try JSONDecoder().decode(Payload.self, from: plaintext)
         return LocationPoint(
             id: id,
@@ -51,19 +29,6 @@ nonisolated struct LocationCheckpointCipher: Sendable {
             timestamp: payload.timestamp,
             isEstimated: payload.isEstimated
         )
-    }
-
-    private static func context(id: String, sessionId: String) -> Data {
-        var context = Data("BlackBox.locationCheckpoint".utf8)
-        context.append(version)
-        // Length prefixes keep record identities unambiguous even when an ID contains a delimiter.
-        for identifier in [sessionId, id] {
-            let bytes = identifier.utf8
-            var count = UInt64(bytes.count).bigEndian
-            withUnsafeBytes(of: &count) { context.append(contentsOf: $0) }
-            context.append(contentsOf: bytes)
-        }
-        return context
     }
 
     private struct Payload: Codable {
