@@ -218,7 +218,7 @@ final class ActiveSessionViewModel {
         locationService.requestPermission()
         locationService.startUpdating()
         if recordsAudio {
-            audioSessionService.activateForRecording()
+            await audioSessionService.activateForRecording()
         }
         thermalMonitor.startMonitoring()
         await syncThermalThrottleState(rotateChunkIfRecording: false)
@@ -297,7 +297,7 @@ final class ActiveSessionViewModel {
         case .ended(let shouldResume):
             updateMuteState()
             if shouldResume {
-                audioSessionService.activateForRecording()
+                Task { await audioSessionService.activateForRecording() }
             }
             syncIdleTimerForSessionState(reason: "audio interruption ended")
         }
@@ -365,7 +365,7 @@ final class ActiveSessionViewModel {
         locationService.stopUpdating()
 
         if recordsAudio {
-            audioSessionService.deactivate()
+            await audioSessionService.deactivate()
         }
 
         setIdleTimerDisabled(false, reason: reason)
