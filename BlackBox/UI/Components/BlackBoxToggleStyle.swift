@@ -4,13 +4,18 @@ import SwiftUI
 /// Off: `surfaceControl` track with a `line` outline and an `inkMuted` knob on the left,
 /// so the states differ in shape and lightness, not hue alone.
 struct BlackBoxToggleStyle: ToggleStyle {
+    /// Honours `.labelsHidden()`; a custom style otherwise always draws its label.
+    @Environment(\.labelsVisibility) private var labelsVisibility
+
     func makeBody(configuration: Configuration) -> some View {
         Button {
             configuration.isOn.toggle()
         } label: {
             HStack(spacing: Spacing.s12) {
-                configuration.label
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                if labelsVisibility != .hidden {
+                    configuration.label
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
 
                 Capsule()
                     .fill(configuration.isOn ? Palette.accent : Palette.surfaceControl)
