@@ -207,6 +207,7 @@ final class DependencyContainer {
         SettingsViewModel(
             thermalMonitor: thermalMonitor,
             storageService: storageService,
+            database: database,
             sessionLibraryRefreshController: sessionLibraryRefreshController,
             clipsLibraryRefreshController: clipsLibraryRefreshController
         )
