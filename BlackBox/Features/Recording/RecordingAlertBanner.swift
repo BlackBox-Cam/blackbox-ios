@@ -5,6 +5,8 @@ import SwiftUI
 struct RecordingAlertBanner: View {
     let storageWarningState: StorageWarningState
     let isThermallyThrottled: Bool
+    /// The quality being recorded now, for the time-left estimate.
+    let recordingPreset: RecordingQualityPreset
 
     var body: some View {
         switch storageWarningState {
@@ -12,7 +14,9 @@ struct RecordingAlertBanner: View {
             NoticeBanner(
                 icon: .storage,
                 title: "Storage almost full",
-                message: "\(DisplayFormatting.fileSize(remainingBytes)) left",
+                // "420 MB left · about 1 h 40 min"
+                message: "\(DisplayFormatting.fileSize(remainingBytes)) left · about "
+                    + DisplayFormatting.recordingDuration(bytes: remainingBytes, preset: recordingPreset),
                 surface: .overFootage
             )
         case .critical(let remainingBytes):

@@ -40,7 +40,8 @@ struct ActiveSessionView: View {
 
                 RecordingAlertBanner(
                     storageWarningState: viewModel.storageWarningState,
-                    isThermallyThrottled: viewModel.isThermallyThrottled
+                    isThermallyThrottled: viewModel.isThermallyThrottled,
+                    recordingPreset: viewModel.effectiveRecordingPreset
                 )
 
                 SpeedDisplay(

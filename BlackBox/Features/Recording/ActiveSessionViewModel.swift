@@ -1253,7 +1253,8 @@ final class ActiveSessionViewModel {
         isSystemPressureWarningActive = false
     }
 
-    private var effectiveRecordingPreset: RecordingQualityPreset {
+    /// The quality recording uses now: Compact while the phone is warm.
+    var effectiveRecordingPreset: RecordingQualityPreset {
         isThermallyThrottled ? .compact : cameraService.recordingPreset
     }
 
