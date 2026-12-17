@@ -163,8 +163,10 @@ final class VideoPlayerViewModel {
                         return
                     }
 
-                    // A trimmed clip is one stretch of one drive, so its speed and time are known.
+                    // A trimmed clip of one unbroken stretch of one drive has known speed and time.
+                    // A cut of a merged clip doesn't: its recorded span is longer than its length.
                     if loadedClip.clipType == "trimmed",
+                       Self.isContinuousRecording(loadedClip),
                        let sourceSessionId = Self.singleSourceSessionId(of: loadedClip) {
                         let points = try await database.fetchLocationPoints(sessionId: sourceSessionId)
                         timeline = PlaybackTimeline(
@@ -363,6 +365,12 @@ final class VideoPlayerViewModel {
             currentSeconds = min(max(time.seconds, 0), durationSeconds)
         }
         isPlaying = player.timeControlStatus != .paused
+    }
+
+    /// The clip's recorded start-to-end span matches its length, so playback maps straight
+    /// onto real time.
+    private static func isContinuousRecording(_ clip: EditedClip) -> Bool {
+        abs(clip.endTime.timeIntervalSince(clip.startTime) - clip.durationSeconds) < 1
     }
 
     private static func singleSourceSessionId(of clip: EditedClip) -> String? {

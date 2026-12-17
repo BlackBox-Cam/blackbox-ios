@@ -338,8 +338,10 @@ final class TrimViewModel {
         errorMessage = nil
     }
 
-    /// A shorter copy of a saved clip. A cut of a merged clip stays "merged": it still joins
-    /// separate recordings, so its real-world time isn't known.
+    /// A shorter copy of a saved clip, always tagged "trimmed". A cut of a merged clip keeps the
+    /// merged clip's overall start and end: its footage still joins separate stretches, so
+    /// where in real time each frame was recorded isn't known, and the player can tell that
+    /// from the span not matching the length.
     private func trimmedClip(
         of source: EditedClip,
         id: String,
@@ -353,7 +355,7 @@ final class TrimViewModel {
             sourceSessionIds: source.sourceSessionIds,
             sourceChunkIds: source.sourceChunkIds,
             filePath: outputURL.path(),
-            clipType: isMerged ? "merged" : "trimmed",
+            clipType: "trimmed",
             startTime: isMerged ? source.startTime : source.startTime.addingTimeInterval(range.lowerBound),
             endTime: isMerged ? source.endTime : source.startTime.addingTimeInterval(range.upperBound),
             durationSeconds: selectedDurationSeconds,
