@@ -70,8 +70,13 @@ final class DependencyContainer {
     }
 
     convenience init() throws {
+        self.init(database: try DatabaseManager())
+    }
+
+    /// Builds everything else around a database that's already open, so launch can open it
+    /// as its own step.
+    convenience init(database: DatabaseManager) {
         let appSettings = AppSettings()
-        let database = try DatabaseManager()
         let activeCodec = VideoCodecDetector.preferredCodecForRecording()
         UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
         let cameraService = CameraService(
