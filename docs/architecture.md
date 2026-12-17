@@ -224,6 +224,8 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 
 ### 2.6 Data Layer
 
+Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. This foundation is ready for use by the upcoming database migration.
+
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|
 | `DatabaseManager` | GRDB.swift (SQLite) | Structured data: sessions, location points, video chunks, edited clips |

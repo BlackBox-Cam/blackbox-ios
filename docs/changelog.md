@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M1 encryption foundation
+
+- Added a versioned checkpoint cipher that authenticates the checkpoint and trip identity, plus a Keychain store for the encryption key.
+
 ## 2026-12-17 — Recording Pause
 
 - Manual and critical-storage Pause close the active video and audio chunk. Resume opens a new chunk, so playback omits the paused interval.

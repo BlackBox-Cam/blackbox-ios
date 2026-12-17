@@ -224,3 +224,7 @@ The [M0 baseline](phase2-m0-baseline.md) records the Phase 1 build, upgrade and 
 ### Recording Pause
 
 `ActiveSessionViewModel` detaches and finalizes the writer through `CaptureEngine`'s data-output queue on manual or critical-storage Pause. Resume waits for finalization and opens a new chunk using the current recording configuration. Stop waits for any Pause or rotation finalization before calculating session totals. Active elapsed time uses a monotonic clock and retains partial seconds across pauses. The view model skips paused checkpoints and excludes cross-pause checkpoint pairs from the saved distance. A writer stopped before its first frame produces no media entry.
+
+## Phase 2 M1 — Checkpoint encryption foundation
+
+`LocationCheckpointCipher` seals and opens the legacy checkpoint fields with AES-GCM and verifies the trip and checkpoint identity on read. `LocationEncryptionKeyStore` uses separate operations for opening an existing encrypted store and provisioning a key for an unencrypted store. Startup, database checkpoint calls, and crash recovery still use the Phase 1 storage path until the encrypted table and migration can switch them together. The shared trip lifecycle remains part of M1.
