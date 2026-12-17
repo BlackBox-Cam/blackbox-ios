@@ -33,3 +33,7 @@ Retain filtered Core Location fixes with source timestamps and explicit pause an
 ## 2026-12-17 — Recorded distance and coverage
 
 Use the accepted trace for on-device distance. Exclude straight-line links across pauses and GPS outages. Present zero when stationary coverage is sufficient, partial distance when measured sections coexist with unresolved coverage, and unavailable distance when there is no measurable section. Store this state alongside the session value and preserve Phase 1 metrics on rows without it.
+
+## 2026-12-17 — Map presentation preserves original fixes
+
+Use one local route loader for Summary and History. Break the geometry at recorded section boundaries and simplify the render copy with an eight-metre tolerance. The point inspector always uses the original fixes. Older sessions use trusted legacy checkpoints where available, with a lower-detail label. Route loading has a separate state from trip metrics.

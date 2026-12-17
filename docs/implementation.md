@@ -268,3 +268,11 @@ A local GRDB replay harness checked the synthetic GPS fixtures, legacy checkpoin
 `TripDistanceAccumulator` adds geodesic legs between retained fixes in each section. Pause and GPS-gap boundaries split the route, and the sampler retains the point before a significant turn to preserve the driven corner. Two consistent stationary fixes can establish a measured zero. Sparse traces present distance as unavailable, and unresolved GPS gaps or lost fixes mark useful distance as partial.
 
 The recording HUD uses accepted fixes as they arrive. Stop saves distance from the batches that reached storage, and recovery replays the same reducer over those batches. Home, Summary, and History use saved coverage and preserve the historical distance on rows without the new field. A local GRDB replay checked straight drives, bends, detours, loops, stationary drift, pauses, GPS outages, invalid jumps, and live versus stored distance after a failed write and retry. Road measurements and the route map remain separate verification and implementation work.
+
+## Phase 2 M2 — Recorded route maps
+
+Session Summary and History detail share the recorded route card. GPS fixes split into separate lines at recorded pauses and gaps. The map fits the route on first display, supports pan and zoom, and offers a recenter control. Separate start and end markers select the original fixes, and a one-fix drive has one marker. Nearby map taps and point navigation show the fix timestamp, coordinates, and speed in the selected unit.
+
+The route loader decrypts through GRDB and simplifies only the rendered geometry. Legacy drives use trusted saved checkpoints, split at estimated fixes and long gaps, and keep their original distance. Route loading and failure do not block drive metrics. Geometry comes from local drive data and MapKit supplies the basemap. Planned-route overlays and on-device offline basemap checks remain pending.
+
+The route replay checked legacy fallback, empty and single-fix routes, gap boundaries, original point lookup, cancellation, and a 640-fix route. An interactive iPhone simulator preview rendered both route sections and their endpoint markers.

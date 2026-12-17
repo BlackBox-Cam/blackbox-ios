@@ -87,6 +87,8 @@ struct SessionSummaryView: View {
                         SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
                     }
                 }
+
+                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)

@@ -11,6 +11,8 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     private(set) var chunkCount: Int = 0
     private(set) var isDeleting = false
 
+    let recordedRoute: RecordedRouteViewModel
+
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
@@ -33,6 +35,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.appSettings = appSettings
+        self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
         self.thermalMonitor = thermalMonitor
     }
 
@@ -131,6 +134,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         do {
             try await storageService.deleteSessionData(sessionId: sessionId)
             try await database.deleteSession(id: sessionId)
+            recordedRoute.invalidate()
             sessionLibraryRefreshController.invalidate()
             return true
         } catch {

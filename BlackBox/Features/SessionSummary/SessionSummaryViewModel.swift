@@ -11,6 +11,8 @@ final class SessionSummaryViewModel {
     private(set) var chunkCount: Int = 0
     private(set) var isDeleting = false
 
+    let recordedRoute: RecordedRouteViewModel
+
     private let sessionId: String
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
@@ -28,6 +30,7 @@ final class SessionSummaryViewModel {
         self.database = database
         self.storageService = storageService
         self.appSettings = appSettings
+        self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
     }
 
     func onAppear() {
@@ -118,6 +121,7 @@ final class SessionSummaryViewModel {
         do {
             try await storageService.deleteSessionData(sessionId: sessionId)
             try await database.deleteSession(id: sessionId)
+            recordedRoute.invalidate()
             return true
         } catch {
             session = .failed(error.localizedDescription)

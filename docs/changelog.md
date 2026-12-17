@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M2 recorded route maps
+
+- Session Summary and History detail show route sections, start and end markers, and an inspector for original GPS fixes.
+- Older drives display a lower-detail route from available GPS checkpoints.
+
 ## 2026-12-17 — Phase 2 M2 recorded distance
 
 - Live, saved, and recovered drive distance use the accepted GPS trace, preserving turns and excluding route gaps.

@@ -28,8 +28,8 @@ struct SessionDetailView: View {
             case .idle, .loading:
                 ProgressView("Loading session…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .loaded:
-                detailContent
+            case .loaded(let session):
+                detailContent(session)
             case .failed(let message):
                 ContentUnavailableView(
                     "Couldn't load this drive",
@@ -97,7 +97,7 @@ private extension SessionDetailView {
         return DisplayFormatting.dayAndTime(session.startTime)
     }
 
-    var detailContent: some View {
+    func detailContent(_ session: Session) -> some View {
         ScrollView {
             VStack(spacing: Spacing.s14) {
                 if let speedChartData = viewModel.speedChartData {
@@ -118,6 +118,8 @@ private extension SessionDetailView {
                         SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
                     }
                 }
+
+                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
