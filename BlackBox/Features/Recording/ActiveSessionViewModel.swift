@@ -45,6 +45,14 @@ final class ActiveSessionViewModel {
     private let appSettings: AppSettings
 
     @ObservationIgnored private let taskBag = TaskBag()
+    @ObservationIgnored private var pauseTask: Task<Void, Never>?
+    @ObservationIgnored private var resumeTask: Task<Void, Never>?
+    @ObservationIgnored private var pendingRotation: Task<Void, Never>?
+    @ObservationIgnored private var isStopping = false
+    @ObservationIgnored private var pauseBoundaries: [Date] = []
+    @ObservationIgnored private var resumedAt: Date?
+    @ObservationIgnored private var recordingSpanStart: ContinuousClock.Instant?
+    @ObservationIgnored private var recordedDuration: Duration = .zero
     @ObservationIgnored private var currentSession: Session?
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
@@ -229,6 +237,9 @@ final class ActiveSessionViewModel {
     }
 
     isolated deinit {
+        pauseTask?.cancel()
+        resumeTask?.cancel()
+        pendingRotation?.cancel()
         releaseIdleTimerIfOwned(reason: "view model deinit")
         if let didBecomeActiveObserver {
             NotificationCenter.default.removeObserver(didBecomeActiveObserver)
@@ -256,7 +267,7 @@ final class ActiveSessionViewModel {
                 captureRuntimeErrorObserver
             )
         }
-        taskBag.cancelTimerTask()
+        closeRecordingSpan()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
@@ -304,36 +315,94 @@ final class ActiveSessionViewModel {
     }
 
     func togglePause() {
+        guard !isStopping else { return }
         switch sessionState {
         case .recording:
+            let pausedAt = Date.now
             sessionState = .paused
+            pauseBoundaries.append(pausedAt)
+            chunkEndTimes[chunkIndex] = pausedAt
             lastDistanceLocation = nil
+            lastKnownValidLocation = nil
             setIdleTimerDisabled(false, reason: "pause recording")
-            taskBag.cancelTimerTask()
-            Task { @MainActor [weak self] in
-                guard let self, var session = self.currentSession else {
-                    return
+            closeRecordingSpan()
+            taskBag.cancelChunkRotationTask()
+            let captureEngine = cameraService.engine
+            let finalizedChunk = AsyncStream<URL?>.makeStream()
+            captureEngine.stopRecording { url in
+                finalizedChunk.continuation.yield(url)
+                finalizedChunk.continuation.finish()
+            }
+            let precedingResume = resumeTask
+            pauseTask = Task { [weak self] in
+                guard let self else { return }
+                self.recordingEngine = nil
+                await precedingResume?.value
+                guard !Task.isCancelled else { return }
+                await self.saveRecordingStatus("paused")
+                await self.pendingRotation?.value
+                for await url in finalizedChunk.stream {
+                    guard !Task.isCancelled, let url else { break }
+                    self.finalizedChunkURLs.append(url)
+                    await self.persistFinalizedChunkIfNeeded(url: url)
                 }
-                session.status = "paused"
-                self.currentSession = session
-                try? await self.database.saveSession(session)
             }
         case .paused:
-            sessionState = .recording
-            isPausedForStorage = false
-            setIdleTimerDisabled(true, reason: "resume recording")
-            startTimerIfNeeded()
-            Task { @MainActor [weak self] in
-                guard let self, var session = self.currentSession else {
-                    return
-                }
-                session.status = "active"
-                self.currentSession = session
-                try? await self.database.saveSession(session)
+            guard resumeTask == nil else { return }
+            resumeTask = Task { [weak self] in
+                await self?.resumeRecording()
             }
         default:
-            // No-op; recording is started via `onAppear()` for now.
             break
+        }
+    }
+
+    private func resumeRecording() async {
+        defer { resumeTask = nil }
+        await pauseTask?.value
+        await pendingRotation?.value
+        pauseTask = nil
+        guard !Task.isCancelled, !isStopping else { return }
+        if case .critical = storageWarningState {
+            isPausedForStorage = true
+            return
+        }
+
+        let dimensions = await captureVideoDimensions()
+        guard !Task.isCancelled, !isStopping else { return }
+        let nextChunkIndex = chunkIndex + 1
+        let outputURL = makeChunkOutputURL(index: nextChunkIndex)
+        guard let engine = await startRecordingEngine(
+            outputURL: outputURL, width: dimensions.width, height: dimensions.height
+        ) else {
+            logger.error("Failed to resume writing.")
+            return
+        }
+
+        chunkIndex = nextChunkIndex
+        let now = Date.now
+        resumedAt = now
+        chunkStartTimes[nextChunkIndex] = now
+        lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
+        recordingEngine = engine
+        updateMuteState()
+        sessionState = .recording
+        isPausedForStorage = false
+        guard !isStopping else { return }
+        setIdleTimerDisabled(true, reason: "resume recording")
+        startTimerIfNeeded()
+        startChunkRotationIfNeeded()
+        await saveRecordingStatus("active")
+    }
+
+    private func saveRecordingStatus(_ status: String) async {
+        guard var session = currentSession else { return }
+        session.status = status
+        currentSession = session
+        do {
+            try await database.saveSession(session)
+        } catch {
+            logger.error("Failed to save recording status: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -342,6 +411,7 @@ final class ActiveSessionViewModel {
     }
 
     private func stopSession(reason: String) async -> String? {
+        guard !isStopping else { return nil }
         switch sessionState {
         case .idle, .completed:
             return nil
@@ -349,6 +419,8 @@ final class ActiveSessionViewModel {
             break
         }
 
+        isStopping = true
+        defer { isStopping = false }
         taskBag.cancelTimerTask()
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
@@ -357,6 +429,15 @@ final class ActiveSessionViewModel {
         taskBag.cancelThermalMonitoringTask()
         clearSystemPressureWarningIfNeeded()
         thermalMonitor.stopMonitoring()
+
+        await resumeTask?.value
+        if sessionState == .recording {
+            chunkEndTimes[chunkIndex] = .now
+        }
+        let outputURL = await stopRecording()
+        await pauseTask?.value
+        await pendingRotation?.value
+        pauseTask = nil
 
         await logCurrentLocation()
         await persistTopSpeed()
@@ -370,15 +451,12 @@ final class ActiveSessionViewModel {
 
         setIdleTimerDisabled(false, reason: reason)
 
-        chunkEndTimes[chunkIndex] = .now
-
         if var session = currentSession {
             session.status = "completed"
             session.endTime = .now
             currentSession = session
         }
 
-        let outputURL = await stopRecording()
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
             await persistFinalizedChunkIfNeeded(url: outputURL)
@@ -386,10 +464,8 @@ final class ActiveSessionViewModel {
                 url: outputURL,
                 durationSeconds: max(elapsedSeconds, 1)
             )
-            await validateFinalizedChunksIfNeeded(
-                elapsedSeconds: elapsedSeconds
-            )
         }
+        await validateFinalizedChunksIfNeeded(elapsedSeconds: elapsedSeconds)
 
         let session = currentSession
         if var session {
@@ -428,6 +504,9 @@ final class ActiveSessionViewModel {
         chunkIndex = 0
         chunkStartTimes.removeAll(keepingCapacity: false)
         chunkEndTimes.removeAll(keepingCapacity: false)
+        pauseBoundaries.removeAll(keepingCapacity: false)
+        resumedAt = nil
+        recordedDuration = .zero
         lastConfiguredResolution = ""
         finalizedChunkURLs.removeAll(keepingCapacity: false)
         lastKnownValidLocation = nil
@@ -697,54 +776,62 @@ final class ActiveSessionViewModel {
     }
 
     private func rotateChunk(width: Int, height: Int) async {
-        guard sessionState == .recording else { return }
+        guard sessionState == .recording, !isStopping, pendingRotation == nil else { return }
         guard let recordingBaseTimestamp else { return }
 
-        chunkIndex += 1
-        let nextURL = makeChunkOutputURL(
-            baseTimestamp: recordingBaseTimestamp,
-            index: chunkIndex
+        let previousChunkIndex = chunkIndex
+        let previousResolution = lastConfiguredResolution
+        let nextChunkIndex = chunkIndex + 1
+        let nextURL = makeChunkOutputURL(baseTimestamp: recordingBaseTimestamp, index: nextChunkIndex)
+        let started = AsyncStream<RecordingEngine?>.makeStream()
+        let finalized = AsyncStream<URL?>.makeStream()
+        cameraService.engine.rotateChunk(
+            to: nextURL,
+            width: width,
+            height: height,
+            useHEVC: activeVideoCodec == .hevc,
+            recordingPreset: effectiveRecordingPreset,
+            isMuted: isMuted,
+            didStartNewChunk: { engine in
+                started.continuation.yield(engine)
+                started.continuation.finish()
+            },
+            didFinalizePreviousChunk: { url in
+                finalized.continuation.yield(url)
+                finalized.continuation.finish()
+            }
         )
-
-        let nextChunkIndex = chunkIndex
-        let previousChunkIndex = chunkIndex - 1
-
-        await withCheckedContinuation { continuation in
-            cameraService.engine.rotateChunk(
-                to: nextURL,
-                width: width,
-                height: height,
-                useHEVC: activeVideoCodec == .hevc,
-                recordingPreset: effectiveRecordingPreset,
-                isMuted: isMuted,
-                didStartNewChunk: { [weak self] newEngine in
-                    Task { @MainActor in
-                        if let self, let newEngine {
-                            let now = Date.now
-                            self.chunkIndex = nextChunkIndex
-                            self.recordingEngine = newEngine
-                            self.chunkStartTimes[nextChunkIndex] = now
-                            self.chunkEndTimes[previousChunkIndex] = now
-                            self.lastConfiguredResolution = "\(width)x\(height)"
-                        }
-                        continuation.resume()
+        // The pause request may arrive before the new writer's callback reaches the main actor.
+        // Reserve the index up front so Pause closes the writer queued immediately before it.
+        let rotatedAt = Date.now
+        chunkIndex = nextChunkIndex
+        let rotation = Task { [weak self] in
+            guard let self else { return }
+            defer { self.pendingRotation = nil }
+            for await engine in started.stream {
+                guard !Task.isCancelled else { return }
+                if let engine {
+                    if self.sessionState == .recording {
+                        self.recordingEngine = engine
+                        self.updateMuteState()
                     }
-                },
-                didFinalizePreviousChunk: { [weak self] previousURL in
-                    guard let previousURL else { return }
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.finalizedChunkURLs.append(previousURL)
-                        await self.persistFinalizedChunkIfNeeded(
-                            url: previousURL
-                        )
-                        await self.validateChunkDurationIfNeeded(
-                            url: previousURL
-                        )
-                    }
+                    self.chunkStartTimes[nextChunkIndex] = rotatedAt
+                    self.chunkEndTimes[previousChunkIndex] = rotatedAt
+                    self.lastConfiguredResolution = "\(width)x\(height)"
+                } else {
+                    self.chunkIndex = previousChunkIndex
+                    self.chunkEndTimes[previousChunkIndex] = self.chunkEndTimes.removeValue(forKey: nextChunkIndex)
                 }
-            )
+            }
+            for await url in finalized.stream {
+                guard !Task.isCancelled, let url else { break }
+                self.finalizedChunkURLs.append(url)
+                await self.persistFinalizedChunkIfNeeded(url: url, resolution: previousResolution)
+                await self.validateChunkDurationIfNeeded(url: url)
+            }
         }
+        pendingRotation = rotation
+        await rotation.value
     }
 
     private func validateChunkDurationIfNeeded(url: URL) async {
@@ -887,7 +974,7 @@ final class ActiveSessionViewModel {
         )
     }
 
-    private func persistFinalizedChunkIfNeeded(url: URL) async {
+    private func persistFinalizedChunkIfNeeded(url: URL, resolution: String? = nil) async {
         guard let sessionId = currentSession?.id else { return }
         guard let index = chunkIndexFromURL(url) else { return }
 
@@ -906,7 +993,7 @@ final class ActiveSessionViewModel {
             endTime: endTime,
             fileSizeBytes: fileSizeBytes,
             codec: activeVideoCodec.rawValue,
-            resolution: lastConfiguredResolution
+            resolution: resolution ?? lastConfiguredResolution
         )
 
         do {
@@ -940,7 +1027,7 @@ final class ActiveSessionViewModel {
     }
 
     private func pauseRecordingForCriticalStorage() {
-        guard sessionState == .recording else { return }
+        guard sessionState == .recording, !isStopping else { return }
         togglePause()
         isPausedForStorage = true
         couldNotFreeSpace = false
@@ -964,10 +1051,11 @@ final class ActiveSessionViewModel {
                 return
             }
 
-            isPausedForStorage = false
             couldNotFreeSpace = false
             if sessionState == .paused {
                 togglePause()
+                await resumeTask?.value
+                couldNotFreeSpace = sessionState == .paused && !isStopping
             }
         } catch {
             couldNotFreeSpace = true
@@ -1013,15 +1101,25 @@ final class ActiveSessionViewModel {
     }
 
     private func startTimerIfNeeded() {
+        recordingSpanStart = .now
         taskBag.setTimerTask(
             Task { [weak self] in
-                while let self, !Task.isCancelled {
+                while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(1))
-                    guard !Task.isCancelled else { break }
-                    self.elapsedSeconds += 1
+                    guard !Task.isCancelled, let self, let start = self.recordingSpanStart else { break }
+                    let duration = self.recordedDuration + start.duration(to: .now)
+                    self.elapsedSeconds = Int(duration.components.seconds)
                 }
             }
         )
+    }
+
+    private func closeRecordingSpan() {
+        taskBag.cancelTimerTask()
+        guard let start = recordingSpanStart else { return }
+        recordedDuration += start.duration(to: .now)
+        recordingSpanStart = nil
+        elapsedSeconds = Int(recordedDuration.components.seconds)
     }
 
     private func startLocationLoggingIfNeeded() {
@@ -1061,6 +1159,9 @@ final class ActiveSessionViewModel {
         }
 
         lastProcessedLocationTimestamp = location.timestamp
+        guard sessionState == .recording,
+              resumedAt.map({ location.timestamp >= $0 }) ?? true
+        else { return }
         accumulateDistance(to: location)
         speedService.update(from: location)
         currentSpeed = speedService.currentSpeedFormatted
@@ -1082,10 +1183,11 @@ final class ActiveSessionViewModel {
     }
 
     private func logCurrentLocation() async {
+        guard sessionState == .recording else { return }
         guard let sessionId = currentSession?.id else { return }
-        guard let currentLocation = locationService.currentLocation else {
-            return
-        }
+        guard let currentLocation = locationService.currentLocation,
+              resumedAt.map({ currentLocation.timestamp >= $0 }) ?? true
+        else { return }
 
         let persistedLocation: CLLocation
         let isEstimated: Bool
@@ -1165,14 +1267,17 @@ final class ActiveSessionViewModel {
             guard validPoints.count >= 2 else { return 0 }
 
             var totalMetres: Double = 0
-            for index in 1..<validPoints.count {
+            for (previousPoint, currentPoint) in zip(validPoints, validPoints.dropFirst()) {
+                guard !pauseBoundaries.contains(where: {
+                    previousPoint.timestamp <= $0 && $0 < currentPoint.timestamp
+                }) else { continue }
                 let previous = CLLocation(
-                    latitude: validPoints[index - 1].latitude,
-                    longitude: validPoints[index - 1].longitude
+                    latitude: previousPoint.latitude,
+                    longitude: previousPoint.longitude
                 )
                 let current = CLLocation(
-                    latitude: validPoints[index].latitude,
-                    longitude: validPoints[index].longitude
+                    latitude: currentPoint.latitude,
+                    longitude: currentPoint.longitude
                 )
                 totalMetres += current.distance(from: previous)
             }

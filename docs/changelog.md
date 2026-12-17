@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Recording Pause
+
+- Manual and critical-storage Pause close the active video and audio chunk. Resume opens a new chunk, so playback omits the paused interval.
+- Paused location checkpoints are skipped, and the saved distance excludes jumps across a pause.
+
+## 2026-12-17 — Phase 2 M0 baseline
+
+- Added a synthetic Phase 1 SQLite upgrade fixture and nine GPS replay scenarios for persistence and telemetry work.
+- Recorded the Phase 1 build, Pause investigation, and OSRM Route smoke checks on three Ghanaian corridors.
+
 ## 2026-12-17 — Landscape recording screen
 
 ### Changed

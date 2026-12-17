@@ -1,0 +1,54 @@
+{
+  "version": 1,
+  "origin": {"latitude": 5.6, "longitude": -0.2},
+  "fixFields": ["seconds", "latitudeOffsetDegrees", "longitudeOffsetDegrees", "accuracyMetres"],
+  "cases": [
+    {
+      "id": "straight",
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [8, 0.0008, 0, 4]],
+      "expectation": "One northbound section, roughly 89 metres."
+    },
+    {
+      "id": "sharp-turn",
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [8, 0.0004, 0.0004, 4]],
+      "expectation": "Keep the corner. Distance follows both legs, roughly 89 metres."
+    },
+    {
+      "id": "loop",
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [8, 0.0004, 0.0004, 4], [12, 0, 0.0004, 4], [16, 0, 0, 4]],
+      "expectation": "Keep the ordered loop and its nonzero distance even though endpoints coincide."
+    },
+    {
+      "id": "parallel-roads",
+      "fixes": [[0, 0, 0, 12], [4, 0.0004, 0.00008, 12], [8, 0.0008, 0, 12], [12, 0.0012, 0.00008, 12]],
+      "expectation": "This trace cannot distinguish parallel roads about 9 metres apart. Keep the GPS fallback when matching is ambiguous."
+    },
+    {
+      "id": "detour",
+      "plannedEndpoints": [[0, 0], [0.0008, 0]],
+      "fixes": [[0, 0, 0, 4], [4, 0, 0.0004, 4], [8, 0.0004, 0.0004, 4], [12, 0.0008, 0.0004, 4], [16, 0.0008, 0, 4]],
+      "expectation": "Preserve the recorded detour and keep recorded distance independent of the endpoint preview."
+    },
+    {
+      "id": "stationary-drift",
+      "fixes": [[0, 0, 0, 8], [4, 0.00002, 0.00002, 8], [8, -0.00002, 0, 8], [12, 0, -0.00002, 8]],
+      "expectation": "Accuracy-scale jitter does not establish movement."
+    },
+    {
+      "id": "pause",
+      "events": [{"seconds": 6, "kind": "pause"}, {"seconds": 18, "kind": "resume"}],
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [10, 0.001, 0, 4], [20, 0.002, 0, 4], [24, 0.0024, 0, 4]],
+      "expectation": "Ignore the fix at 10 seconds and break the route between the two recording spans."
+    },
+    {
+      "id": "gps-outage",
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [124, 0.0104, 0, 5], [128, 0.0108, 0, 5]],
+      "expectation": "Two sections with partial coverage and no distance across the gap."
+    },
+    {
+      "id": "invalid-jump",
+      "fixes": [[0, 0, 0, 4], [4, 0.0004, 0, 4], [8, 0.3, 0.3, 100], [12, 0.0012, 0, 4]],
+      "expectation": "Reject the jump. The route and distance never include it."
+    }
+  ]
+}
