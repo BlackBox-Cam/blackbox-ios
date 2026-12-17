@@ -26,6 +26,19 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         if try !tablesExist() {
             try createTables()
         }
+        try addMissingColumns()
+    }
+
+    /// Columns added after the first release, for databases created before them.
+    private func addMissingColumns() throws {
+        try dbQueue.write { db in
+            let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
+            if !clipColumns.contains("mergeParts") {
+                try db.alter(table: EditedClip.databaseTableName) { t in
+                    t.add(column: "mergeParts", .text)
+                }
+            }
+        }
     }
 
     private func tablesExist() throws -> Bool {
@@ -93,6 +106,7 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 t.column("codec", .text).notNull()
                 t.column("resolution", .text).notNull()
                 t.column("createdAt", .datetime).notNull()
+                t.column("mergeParts", .text)
             }
         }
     }

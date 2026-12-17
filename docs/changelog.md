@@ -8,6 +8,9 @@ All notable changes to this project will be documented in this file.
 - Five-step merge flow from the design: Choose (drives and clips, in order), Review (joined preview, colour timeline, reorder, remove, trim), Trim a part, Merging (progress ring, time left, per-part ticks, Cancel) and the new clip opening with a "Made from N parts" summary.
 - Merging now joins drives and clips together, each optionally trimmed, in one export.
 
+- A merged clip keeps its "Made from N parts" summary and coloured timeline every time it opens (new `editedClip.mergeParts` column, added to existing databases on launch).
+- Clip players have Trim, Share and Delete, as in the design; Trim can now cut a saved clip into a new clip.
+
 ### Removed
 - The old merge sheet (Whole drive / Part of drive) and the Clips grid's merge-selection mode.
 

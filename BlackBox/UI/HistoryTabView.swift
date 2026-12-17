@@ -52,10 +52,16 @@ struct HistoryTabView: View {
                 case .clipPlayer(let clipId, let mergeSummary):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
+                        onTrim: {
+                            coordinator.showTrim(clipId: clipId)
+                        },
                         onShare: { item in
                             shareConfirmationItem = item
                         },
-                        mergeSummary: mergeSummary
+                        mergeSummary: mergeSummary,
+                        onDeleted: {
+                            coordinator.closeDeletedClip()
+                        }
                     )
                 }
             }
@@ -74,6 +80,10 @@ struct HistoryTabView: View {
             case .trim(let sessionId):
                 TrimView(
                     viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                )
+            case .trimClip(let clipId):
+                TrimView(
+                    viewModel: container.makeTrimViewModel(clipId: clipId)
                 )
             }
         }

@@ -3,32 +3,38 @@ import SwiftUI
 struct VideoPlayerView: View {
     @State private var viewModel: VideoPlayerViewModel
     @State private var isFullScreen = false
+    @State private var isConfirmingDelete = false
 
     let onTrim: (() -> Void)?
     let onMerge: (() -> Void)?
     let onShare: ((ShareConfirmationItem) -> Void)?
-    /// Set when the clip was just merged: confirms it was saved and lists its parts.
+    /// Set when the clip was just merged: confirms it was saved. Its parts are also read
+    /// from the clip itself, so they show whenever a merged clip opens.
     let mergeSummary: MergedClipSummary?
+    /// Called once the clip has been deleted, to leave the screen. Clips only.
+    let onDeleted: (() -> Void)?
 
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
         onMerge: (() -> Void)? = nil,
         onShare: ((ShareConfirmationItem) -> Void)? = nil,
-        mergeSummary: MergedClipSummary? = nil
+        mergeSummary: MergedClipSummary? = nil,
+        onDeleted: (() -> Void)? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onTrim = onTrim
         self.onMerge = onMerge
         self.onShare = onShare
         self.mergeSummary = mergeSummary
+        self.onDeleted = onDeleted
     }
 
     var body: some View {
         VStack(spacing: 18) {
             PlayerHeader(
-                title: mergeSummary == nil ? viewModel.formattedSessionDate : "Merged clip",
-                subtitle: mergeSummary == nil
+                title: partsSummary == nil ? viewModel.formattedSessionDate : "Merged clip",
+                subtitle: partsSummary == nil
                     ? viewModel.formattedSubtitle
                     : "\(viewModel.formattedSessionDate) · \(viewModel.formattedSubtitle)"
             )
@@ -57,7 +63,7 @@ struct VideoPlayerView: View {
                 VStack(spacing: 18) {
                     PlayerScrubber(
                         progress: viewModel.progressFraction,
-                        segmentBoundaries: mergeSummary == nil ? viewModel.segmentBoundaryFractions : [],
+                        segmentBoundaries: partsSummary == nil ? viewModel.segmentBoundaryFractions : [],
                         partFractions: partFractions,
                         elapsed: viewModel.formattedElapsed,
                         remaining: viewModel.formattedRemaining,
@@ -83,8 +89,8 @@ struct VideoPlayerView: View {
                         )
                     }
 
-                    if let mergeSummary {
-                        MergedClipPartsCard(summary: mergeSummary)
+                    if let partsSummary {
+                        MergedClipPartsCard(summary: partsSummary)
                     }
                 }
                 .padding(.horizontal, Spacing.s20)
@@ -96,7 +102,7 @@ struct VideoPlayerView: View {
                 HStack {
                     if let onTrim {
                         PlayerToolButton(title: "Trim", icon: .scissors, action: onTrim)
-                            .accessibilityLabel("Trim this video")
+                            .accessibilityLabel(viewModel.canDeleteClip ? "Trim this clip" : "Trim this video")
                     }
 
                     if let onMerge {
@@ -105,11 +111,19 @@ struct VideoPlayerView: View {
                     }
 
                     if let onShare {
-                        PlayerToolButton(title: "Share", icon: .share) {
+                        PlayerToolButton(title: "Share", icon: .share, tone: canDelete ? .accent : .standard) {
                             guard let item = viewModel.shareConfirmationItem else { return }
                             onShare(item)
                         }
                         .accessibilityLabel("Share this video")
+                    }
+
+                    if canDelete {
+                        PlayerToolButton(title: "Delete", icon: .trash, tone: .destructive) {
+                            isConfirmingDelete = true
+                        }
+                        .accessibilityLabel("Delete this clip")
+                        .disabled(viewModel.isDeleting)
                     }
                 }
                 .padding(.horizontal, Spacing.s20)
@@ -126,6 +140,25 @@ struct VideoPlayerView: View {
                 isFullScreen = false
             }
         }
+        .alert("Delete this clip?", isPresented: $isConfirmingDelete) {
+            Button("Delete", role: .destructive) {
+                Task {
+                    if await viewModel.deleteClip() {
+                        onDeleted?()
+                    }
+                }
+            }
+            Button("Cancel", role: .cancel) {}
+        } message: {
+            Text("This deletes the clip. The drives it was made from are not affected.")
+        }
+        .alert("Couldn't delete the clip", isPresented: deleteErrorIsPresented) {
+            Button("OK") {
+                viewModel.dismissDeleteError()
+            }
+        } message: {
+            Text(viewModel.deleteErrorMessage ?? "")
+        }
         .task {
             viewModel.onAppear()
         }
@@ -137,14 +170,34 @@ struct VideoPlayerView: View {
         }
     }
 
+    /// The merged clip's parts: from the merge just made, or as saved with the clip.
+    private var partsSummary: MergedClipSummary? {
+        mergeSummary ?? viewModel.mergeSummary
+    }
+
     /// Each merged part's share of the clip, for the coloured scrubber.
     private var partFractions: [Double] {
-        guard let mergeSummary, mergeSummary.totalDurationSeconds > 0 else { return [] }
-        return mergeSummary.parts.map { $0.durationSeconds / mergeSummary.totalDurationSeconds }
+        guard let partsSummary, partsSummary.totalDurationSeconds > 0 else { return [] }
+        return partsSummary.parts.map { $0.durationSeconds / partsSummary.totalDurationSeconds }
+    }
+
+    private var canDelete: Bool {
+        onDeleted != nil && viewModel.canDeleteClip
     }
 
     private var hasTools: Bool {
-        onTrim != nil || onMerge != nil || onShare != nil
+        onTrim != nil || onMerge != nil || onShare != nil || canDelete
+    }
+
+    private var deleteErrorIsPresented: Binding<Bool> {
+        Binding(
+            get: { viewModel.deleteErrorMessage != nil },
+            set: { isPresented in
+                if !isPresented {
+                    viewModel.dismissDeleteError()
+                }
+            }
+        )
     }
 }
 

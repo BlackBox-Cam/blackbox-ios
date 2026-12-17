@@ -151,13 +151,24 @@ final class DependencyContainer {
         VideoPlayerViewModel(
             clipId: clipId,
             database: database,
-            appSettings: appSettings
+            appSettings: appSettings,
+            storageService: storageService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
         )
     }
 
     func makeTrimViewModel(sessionId: String) -> TrimViewModel {
         TrimViewModel(
             sessionId: sessionId,
+            database: database,
+            videoEditorService: videoEditorService,
+            clipsLibraryRefreshController: clipsLibraryRefreshController
+        )
+    }
+
+    func makeTrimViewModel(clipId: String) -> TrimViewModel {
+        TrimViewModel(
+            clipId: clipId,
             database: database,
             videoEditorService: videoEditorService,
             clipsLibraryRefreshController: clipsLibraryRefreshController

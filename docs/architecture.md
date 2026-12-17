@@ -587,6 +587,7 @@ EditedClip ──── references Session IDs and Chunk IDs via JSON arrays
 | `sourceChunkIds` | `String` (JSON) | Chunk IDs used |
 | `filePath` | `String` | Absolute path to clip file |
 | `clipType` | `String` | `"trimmed"` or `"merged"` |
+| `mergeParts` | `String?` | Merged clips: JSON `MergedClipSummary` (part titles, lengths, trimmed flags); `nil` otherwise |
 | `startTime` | `Date` | Absolute source-media timestamp where the edited output begins |
 | `endTime` | `Date` | Absolute source-media timestamp where the edited output ends |
 | `durationSeconds` | `Double` | Actual playable duration of the edited output |

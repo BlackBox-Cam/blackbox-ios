@@ -17,9 +17,15 @@ final class VideoPlayerViewModel {
     private(set) var timeline: PlaybackTimeline?
     private(set) var segmentCount = 0
 
+    private(set) var isDeleting = false
+    private(set) var deleteErrorMessage: String?
+
     private let source: PlaybackSource
     private let database: DatabaseManagerProtocol
     private let appSettings: AppSettings
+    /// Only clips can be deleted from the player.
+    private let storageService: StorageServiceProtocol?
+    private let clipsLibraryRefreshController: ClipsLibraryRefreshController?
 
     @ObservationIgnored private var telemetry: DriveTelemetry?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
@@ -33,12 +39,58 @@ final class VideoPlayerViewModel {
         source = .session(sessionId)
         self.database = database
         self.appSettings = appSettings
+        storageService = nil
+        clipsLibraryRefreshController = nil
     }
 
-    init(clipId: String, database: DatabaseManagerProtocol, appSettings: AppSettings) {
+    init(
+        clipId: String,
+        database: DatabaseManagerProtocol,
+        appSettings: AppSettings,
+        storageService: StorageServiceProtocol? = nil,
+        clipsLibraryRefreshController: ClipsLibraryRefreshController? = nil
+    ) {
         source = .clip(clipId)
         self.database = database
         self.appSettings = appSettings
+        self.storageService = storageService
+        self.clipsLibraryRefreshController = clipsLibraryRefreshController
+    }
+
+    var canDeleteClip: Bool {
+        guard case .clip = source, storageService != nil else { return false }
+        return true
+    }
+
+    /// Deletes the clip's file, thumbnail and record. Returns `true` once it's gone.
+    func deleteClip() async -> Bool {
+        guard case .clip(let clipId) = source, let storageService, !isDeleting else { return false }
+        isDeleting = true
+        defer { isDeleting = false }
+        pause()
+
+        do {
+            let filePath: String
+            if case .loaded(let loadedClip) = clip {
+                filePath = loadedClip.filePath
+            } else if let fetched = try await database.fetchEditedClip(id: clipId) {
+                filePath = fetched.filePath
+            } else {
+                return true
+            }
+
+            try await storageService.deleteClipData(clipId: clipId, filePath: filePath)
+            try await database.deleteClip(id: clipId)
+            clipsLibraryRefreshController?.invalidate()
+            return true
+        } catch {
+            deleteErrorMessage = error.localizedDescription
+            return false
+        }
+    }
+
+    func dismissDeleteError() {
+        deleteErrorMessage = nil
     }
 
     func onAppear() {
@@ -260,6 +312,12 @@ final class VideoPlayerViewModel {
         let length = formattedSessionDuration
         guard case .session = source, segmentCount > 1 else { return length }
         return "\(length) · \(segmentCount.formatted(.number)) segments joined"
+    }
+
+    /// What a merged clip was made from, as saved with it.
+    var mergeSummary: MergedClipSummary? {
+        guard case .clip = source, case .loaded(let loadedClip) = clip else { return nil }
+        return MergedClipSummary(json: loadedClip.mergeParts)
     }
 
     var formattedSessionDuration: String {

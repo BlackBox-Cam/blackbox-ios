@@ -383,6 +383,7 @@ final class MergeFlowViewModel {
                 try Task.checkCancellation()
 
                 let metadata = try await videoEditorService.exportedVideoMetadata(at: outputURL)
+                let summary = Self.summary(of: partsToMerge)
                 let clip = EditedClip(
                     id: clipId,
                     sourceSessionIds: try Self.jsonString(from: partsToMerge.flatMap(\.source.sourceSessionIds)),
@@ -394,7 +395,8 @@ final class MergeFlowViewModel {
                     durationSeconds: partsToMerge.reduce(0) { $0 + $1.keptDurationSeconds },
                     fileSizeBytes: Self.fileSize(at: outputURL),
                     codec: metadata.codec,
-                    resolution: metadata.resolution
+                    resolution: metadata.resolution,
+                    mergeParts: summary.json
                 )
 
                 try await database.saveEditedClip(clip)
@@ -402,7 +404,7 @@ final class MergeFlowViewModel {
 
                 mergeProgress = 1
                 secondsLeft = nil
-                phase = .finished(clipId: clipId, summary: Self.summary(of: partsToMerge))
+                phase = .finished(clipId: clipId, summary: summary)
                 preview.stop()
             } catch {
                 if let writtenURL {
