@@ -1,4 +1,4 @@
-@preconcurrency import AVFoundation
+@preconcurrency internal import AVFoundation
 
 enum VideoCompositionBuilder {
     enum CompositionError: Error, LocalizedError {

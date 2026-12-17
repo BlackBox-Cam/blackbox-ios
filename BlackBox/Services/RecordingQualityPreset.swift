@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 
 enum RecordingQualityPreset: String, CaseIterable, Sendable {
     case high

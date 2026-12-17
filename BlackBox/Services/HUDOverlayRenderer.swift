@@ -1,4 +1,4 @@
-import AVFoundation
+internal import AVFoundation
 import CoreImage
 import CoreImage.CIFilterBuiltins
 import CoreGraphics
