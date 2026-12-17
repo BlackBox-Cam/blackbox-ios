@@ -53,7 +53,7 @@ final class AppLauncher {
         state = .loading(.openingDrives)
 
         do {
-            let database = try DatabaseManager()
+            let database = try await DatabaseManager.openForLaunch()
             // Best effort: a failed recovery never blocks launch.
             await CrashRecoveryService(database: database).recoverIfNeeded()
 

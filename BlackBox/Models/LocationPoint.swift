@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-struct LocationPoint: Codable, Identifiable, Sendable {
+struct LocationPoint: Codable, Equatable, Identifiable, Sendable {
     var id: String = UUID().uuidString
     var sessionId: String
     var latitude: Double

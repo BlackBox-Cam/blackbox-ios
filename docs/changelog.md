@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M1 checkpoint migration
+
+- Database startup migrates Phase 1 checkpoints to encrypted storage and retries unfinished cleanup before opening the drive library.
+- Checkpoint reads, writes, and session deletion use the encrypted table through the existing database API.
+
 ## 2026-12-17 — Phase 2 M1 encryption foundation
 
 - Added a versioned checkpoint cipher that authenticates the checkpoint and trip identity, plus a Keychain store for the encryption key.

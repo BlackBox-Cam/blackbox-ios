@@ -6,4 +6,10 @@ Use CryptoKit AES-256-GCM for the first encrypted checkpoint format. A one-byte 
 
 Use a Keychain item scoped to the app service and provision it only for a store confirmed to have no encrypted data. An existing encrypted store requires a successful key lookup. A missing, malformed, or inaccessible key prevents opening the encrypted data.
 
-The implementation starts with `AfterFirstUnlockThisDeviceOnly` to support the planned locked tracking path after first unlock. The key is device-bound, so an encrypted location database copied to another device cannot be decrypted there with this key. Confirm locked-device access, file protection, and the product's restore policy before activating migration.
+The implementation starts with `AfterFirstUnlockThisDeviceOnly` to support the planned locked tracking path after first unlock. The key is device-bound, so an encrypted location database copied to another device cannot be decrypted there with this key. The database file uses Complete Until First User Authentication. Confirm locked-device access, file protection, and the product’s restore policy before distribution.
+
+## 2026-12-17 — Checkpoint migration transaction and cleanup
+
+Use SQLite's rollback journal and one schema transaction to add encrypted checkpoints, verify each decrypted value and the final row count, and drop the legacy checkpoint table with secure deletion enabled. Switching from WAL to the rollback journal lets SQLite checkpoint and remove any existing WAL before conversion. Non-location tables stay in the same database.
+
+Reserve database user version 0 for Phase 1, 1 for committed encryption with cleanup pending, and 2 for the readable encrypted store. A failure during conversion rolls back to the Phase 1 schema. A retry after the schema commit opens with the existing key and reruns VACUUM before allowing normal database use. This removes reusable pages that could contain old coordinates. Physical storage remnants and earlier backups are outside this cleanup.

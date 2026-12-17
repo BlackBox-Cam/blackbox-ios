@@ -224,7 +224,7 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 
 ### 2.6 Data Layer
 
-Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. This foundation is ready for use by the upcoming database migration.
+Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. Database startup converts legacy checkpoint rows before crash recovery. Existing checkpoint callers continue to use `LocationPoint`; GRDB stores the authenticated ciphertext and the IDs needed for lookup and deletion.
 
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|
