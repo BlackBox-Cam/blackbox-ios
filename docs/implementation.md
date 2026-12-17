@@ -244,3 +244,11 @@ Session schema upgrades retain existing metrics and interpret legacy sessions as
 Recovery records an interrupted stop and uses the latest durable boundary available from session progress, encrypted checkpoints, and finalized video chunks. No-media recovery reads session progress and checkpoints. For video with known active timing, finalized nonoverlapping chunk spans can extend the saved duration. Recovery preserves stored distance and speed values and runs once per unfinished session. The no-media entry point and planned-trip start and arrival handling remain to be wired.
 
 The Xcode build and a local GRDB fixture check passed. The check covered legacy defaults, fractional active duration, Pause checkpoint durability, mode-specific recovery evidence, and an identical result after repeated recovery. Real-device interruption and file-protection checks remain pending.
+
+## Phase 2 M1 — Deferred media setup
+
+App launch loads settings and leaves the camera, microphone, and encoder probe idle. Settings applied before the first video drive update the camera preference without constructing an AVFoundation capture session. Video preview can create the empty session, and video startup requests camera authorization before configuring its inputs and outputs. Camera denial or a missing camera shows a recording error and releases the unstarted trip.
+
+If Record Audio is enabled, startup checks microphone authorization and attaches audio input and output only when the microphone is available. The recording continues without audio if access is denied or the microphone is unavailable. A later video drive with Record Audio disabled removes any audio inputs and outputs left configured by an earlier drive. The codec is resolved and cached when the first video screen is constructed.
+
+An Xcode snippet verified that applying camera settings at launch leaves the capture engine uninitialized and that preview access creates a session with no inputs or outputs. Physical-device camera and microphone permission transitions remain to be verified.

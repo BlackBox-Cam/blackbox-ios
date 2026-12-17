@@ -133,7 +133,7 @@ struct LaunchView: View {
 }
 
 #Preview("Loading") {
-    LaunchView(step: .preparingCamera, isFailed: false, onRetry: {})
+    LaunchView(step: .loadingSettings, isFailed: false, onRetry: {})
 }
 
 #Preview("Couldn't start") {

@@ -55,7 +55,7 @@ struct LaunchStepRow: View {
     VStack(alignment: .leading, spacing: Spacing.s12) {
         LaunchStepRow(title: "Opening your drives", status: .done)
         LaunchStepRow(title: "Checking storage", status: .active)
-        LaunchStepRow(title: "Getting the camera ready", status: .waiting)
+        LaunchStepRow(title: "Loading your settings", status: .waiting)
     }
     .padding()
     .background(Palette.surface)

@@ -6,6 +6,8 @@ internal import AVFoundation
 struct ActiveSessionView: View {
     @State private var viewModel: ActiveSessionViewModel
     @State private var showThermalAlert = false
+    @State private var startupError: String?
+    @State private var showStartupError = false
     @State private var hasAcknowledgedThermalEpisode = false
     @State private var dismissedBanner: RecordingAlertBanner.Kind?
     @State private var interfaceOrientation: UIInterfaceOrientation = .unknown
@@ -36,6 +38,7 @@ struct ActiveSessionView: View {
 
                     RecordingControlRail(
                         isMuted: viewModel.isMuted,
+                        recordsAudio: viewModel.recordsAudio,
                         sessionState: viewModel.sessionState,
                         onToggleMute: { viewModel.toggleMute() },
                         onTogglePause: { viewModel.togglePause() },
@@ -90,7 +93,15 @@ struct ActiveSessionView: View {
         .onAppear { OrientationLock.set(.landscape) }
         .onDisappear { OrientationLock.reset() }
         .task {
-            await viewModel.onAppear()
+            if let error = await viewModel.onAppear() {
+                startupError = error
+                showStartupError = true
+            }
+        }
+        .alert("Recording unavailable", isPresented: $showStartupError, presenting: startupError) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { error in
+            Text(error)
         }
         .onChange(of: viewModel.completedSessionID) { _, sessionId in
             guard let sessionId else { return }

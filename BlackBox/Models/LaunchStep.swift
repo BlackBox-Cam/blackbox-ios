@@ -6,8 +6,8 @@ enum LaunchStep: Int, CaseIterable, Identifiable, Sendable {
     case openingDrives
     /// Measures free space.
     case checkingStorage
-    /// Picks the video format and sets up the camera.
-    case preparingCamera
+    /// Loads settings and assembles the app services.
+    case loadingSettings
 
     var id: Int { rawValue }
 
@@ -15,7 +15,7 @@ enum LaunchStep: Int, CaseIterable, Identifiable, Sendable {
         switch self {
         case .openingDrives: "Opening your drives"
         case .checkingStorage: "Checking storage"
-        case .preparingCamera: "Getting the camera ready"
+        case .loadingSettings: "Loading your settings"
         }
     }
 }

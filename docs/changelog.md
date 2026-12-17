@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M1 deferred media setup
+
+- Camera and microphone setup begins in the video recording flow. Launch leaves the capture session and codec probe idle.
+- Unavailable camera access shows a recording error. Video still records with audio off when the microphone is disabled or unavailable.
+
 ## 2026-12-17 — Phase 2 M1 trip timing and recovery
 
 - Trips store recording mode, start and stop reasons, and active duration. Drive duration displays use the saved active duration when available.

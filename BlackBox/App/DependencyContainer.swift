@@ -34,7 +34,11 @@ final class DependencyContainer {
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
     let shareService: ShareService
-    let activeVideoCodec: VideoCodec
+    private lazy var activeVideoCodec: VideoCodec = {
+        let codec = VideoCodecDetector.preferredCodecForRecording()
+        UserDefaults.standard.set(codec.rawValue, forKey: "blackbox.activeVideoCodec")
+        return codec
+    }()
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let sessionLibraryRefreshController: SessionLibraryRefreshController
     let thumbnailStore: ThumbnailStore
@@ -50,7 +54,6 @@ final class DependencyContainer {
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
         shareService: ShareService,
-        activeVideoCodec: VideoCodec,
         clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController(),
         sessionLibraryRefreshController: SessionLibraryRefreshController = SessionLibraryRefreshController()
     ) {
@@ -65,7 +68,6 @@ final class DependencyContainer {
         self.storageService = storageService
         self.videoEditorService = videoEditorService
         self.shareService = shareService
-        self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.thumbnailStore = ThumbnailStore(database: database, storageService: storageService)
@@ -79,8 +81,6 @@ final class DependencyContainer {
     /// as its own step.
     convenience init(database: DatabaseManager) {
         let appSettings = AppSettings()
-        let activeCodec = VideoCodecDetector.preferredCodecForRecording()
-        UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
         let cameraService = CameraService(
             defaultPosition: appSettings.defaultCameraPosition,
             recordingPreset: appSettings.recordingPreset
@@ -97,7 +97,6 @@ final class DependencyContainer {
             storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),
             shareService: ShareService(),
-            activeVideoCodec: activeCodec,
             clipsLibraryRefreshController: ClipsLibraryRefreshController(),
             sessionLibraryRefreshController: SessionLibraryRefreshController()
         )

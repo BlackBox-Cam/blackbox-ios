@@ -61,7 +61,7 @@ final class AppLauncher {
             let storageService = StorageService(database: database)
             _ = try? await storageService.storageWarningState()
 
-            state = .loading(.preparingCamera)
+            state = .loading(.loadingSettings)
             let container = DependencyContainer(database: database)
 
             if !hasShownLogo, !UIAccessibility.isReduceMotionEnabled {

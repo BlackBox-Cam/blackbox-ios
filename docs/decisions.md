@@ -21,3 +21,7 @@ Reserve database user version 0 for Phase 1, 1 for committed encryption with cle
 ## 2026-12-17 — Active duration and interrupted trips
 
 Keep wall-clock start and end timestamps separate from active recorded duration. Persist fractional active duration at recorder progress boundaries and use wall-clock duration for legacy rows without an active duration. Recovery uses the latest evidence available for the selected mode and records the interruption explicitly. It does not infer active duration from elapsed wall time across a pause.
+
+## 2026-12-17 — Media setup belongs to video recording
+
+Cold launch and settings synchronization leave the capture graph idle. The video flow owns the permission checks and configures the graph on the capture engine’s serial queue. Camera access is required for video. A disabled or unavailable microphone leaves the video flow usable with audio off.

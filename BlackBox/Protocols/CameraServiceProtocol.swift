@@ -14,6 +14,8 @@ protocol CameraServiceProtocol {
     /// Current recording preset (resolution/fps/bitrate behavior).
     var recordingPreset: RecordingQualityPreset { get }
 
+    /// Prepares video capture and returns whether a microphone input was attached.
+    func prepareForRecording(withAudio: Bool) async throws -> Bool
     func start()
     func stop()
     func toggleCamera()

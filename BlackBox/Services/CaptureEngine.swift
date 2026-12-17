@@ -23,6 +23,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
     nonisolated(unsafe) private var audioInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var audioOutput: AVCaptureAudioDataOutput?
     nonisolated(unsafe) private var videoOutput: AVCaptureVideoDataOutput?
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
     nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
@@ -248,89 +249,101 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    nonisolated func configure(defaultPosition: AVCaptureDevice.Position, preset: RecordingQualityPreset) {
-        sessionQueue.async { [self] in
-            captureSession.beginConfiguration()
-
-            // We manage the shared AVAudioSession explicitly via AudioSessionService.
-            // Letting AVCaptureSession auto-configure it can override `.mixWithOthers`
-            // and cause recording to be interrupted when other apps start playback.
-            captureSession.usesApplicationAudioSession = true
-            captureSession.automaticallyConfiguresApplicationAudioSession = false
-
-            // Default capture: preset-driven; fall back gracefully.
-            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
-                captureSession.sessionPreset = preset.captureSessionPreset
-            } else if captureSession.canSetSessionPreset(.high) {
-                captureSession.sessionPreset = .high
-            }
-
-            currentPosition = defaultPosition
-            configuredRecordingPreset = preset
-
-            // Video input
-            guard let camera = Self.preferredVideoDevice(for: defaultPosition),
-                  let input = try? AVCaptureDeviceInput(device: camera),
-                  captureSession.canAddInput(input)
-            else {
+    nonisolated func configure(
+        defaultPosition: AVCaptureDevice.Position,
+        preset: RecordingQualityPreset,
+        withAudio: Bool
+    ) async -> (hasVideo: Bool, hasAudio: Bool) {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async { [self] in
+                captureSession.beginConfiguration()
+                let hasVideo = videoInput != nil || configureVideo(defaultPosition: defaultPosition, preset: preset)
+                let hasAudio = hasVideo && configureAudio(enabled: withAudio)
                 captureSession.commitConfiguration()
-                return
+                continuation.resume(returning: (hasVideo, hasAudio))
             }
-
-            captureSession.addInput(input)
-            videoInput = input
-
-            do {
-                try camera.lockForConfiguration()
-                defer { camera.unlockForConfiguration() }
-                applyRecordingConfiguration(
-                    preset: preset,
-                    to: camera
-                )
-            } catch {
-                logger.error(
-                    "Failed to configure initial recording preset: \(String(describing: error), privacy: .public)"
-                )
-            }
-
-            // Audio input (microphone)
-            if let microphone = AVCaptureDevice.default(for: .audio),
-               let micInput = try? AVCaptureDeviceInput(device: microphone),
-               captureSession.canAddInput(micInput)
-            {
-                captureSession.addInput(micInput)
-                audioInput = micInput
-            }
-
-            // Video output
-            let videoOutput = AVCaptureVideoDataOutput()
-            videoOutput.alwaysDiscardsLateVideoFrames = true
-            videoOutput.videoSettings = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-            ]
-
-            if captureSession.canAddOutput(videoOutput) {
-                captureSession.addOutput(videoOutput)
-                videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
-                self.videoOutput = videoOutput
-                videoConnection = videoOutput.connection(with: .video)
-                hudOverlayRenderer = HUDOverlayRenderer()
-                if let connection = videoConnection,
-                   connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
-                {
-                    connection.videoRotationAngle = desiredVideoRotationAngle
-                }
-            }
-
-            // Audio output
-            let audioOutput = AVCaptureAudioDataOutput()
-            if captureSession.canAddOutput(audioOutput) {
-                captureSession.addOutput(audioOutput)
-                audioOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
-            }
-
-            captureSession.commitConfiguration()
         }
+    }
+
+    nonisolated private func configureVideo(
+        defaultPosition: AVCaptureDevice.Position,
+        preset: RecordingQualityPreset
+    ) -> Bool {
+        // AudioSessionService manages the shared AVAudioSession and its mixing policy.
+        captureSession.usesApplicationAudioSession = true
+        captureSession.automaticallyConfiguresApplicationAudioSession = false
+
+        if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+            captureSession.sessionPreset = preset.captureSessionPreset
+        } else if captureSession.canSetSessionPreset(.high) {
+            captureSession.sessionPreset = .high
+        }
+
+        guard let camera = Self.preferredVideoDevice(for: defaultPosition),
+              let input = try? AVCaptureDeviceInput(device: camera),
+              captureSession.canAddInput(input) else { return false }
+
+        captureSession.addInput(input)
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]
+        guard captureSession.canAddOutput(output) else {
+            captureSession.removeInput(input)
+            return false
+        }
+
+        captureSession.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: dataOutputQueue)
+        videoInput = input
+        videoOutput = output
+        videoConnection = output.connection(with: .video)
+        hudOverlayRenderer = HUDOverlayRenderer()
+        currentPosition = defaultPosition
+        configuredRecordingPreset = preset
+
+        if let connection = videoConnection,
+           connection.isVideoRotationAngleSupported(desiredVideoRotationAngle) {
+            connection.videoRotationAngle = desiredVideoRotationAngle
+        }
+
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            applyRecordingConfiguration(preset: preset, to: camera)
+        } catch {
+            logger.error("Failed to configure initial recording preset: \(String(describing: error), privacy: .public)")
+        }
+        return true
+    }
+
+    nonisolated private func configureAudio(enabled: Bool) -> Bool {
+        guard enabled else {
+            if let audioOutput { captureSession.removeOutput(audioOutput) }
+            if let audioInput { captureSession.removeInput(audioInput) }
+            audioOutput = nil
+            audioInput = nil
+            return false
+        }
+
+        if audioInput != nil { return true }
+        guard let microphone = AVCaptureDevice.default(for: .audio),
+              let input = try? AVCaptureDeviceInput(device: microphone),
+              captureSession.canAddInput(input) else { return false }
+
+        captureSession.addInput(input)
+        let output = AVCaptureAudioDataOutput()
+        guard captureSession.canAddOutput(output) else {
+            captureSession.removeInput(input)
+            return false
+        }
+
+        captureSession.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: dataOutputQueue)
+        audioInput = input
+        audioOutput = output
+        return true
     }
 
     nonisolated func start(completion: @escaping @Sendable () -> Void) {

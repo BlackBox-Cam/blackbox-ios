@@ -42,7 +42,8 @@ final class ActiveSessionViewModel {
     private let database: DatabaseManagerProtocol
     private let tripController: TripController
     private let activeVideoCodec: VideoCodec
-    private let recordsAudio: Bool
+    private let requestsAudio: Bool
+    private(set) var recordsAudio = false
     private let appSettings: AppSettings
 
     @ObservationIgnored private let taskBag = TaskBag()
@@ -109,7 +110,7 @@ final class ActiveSessionViewModel {
         self.database = database
         self.tripController = tripController
         self.activeVideoCodec = activeVideoCodec
-        self.recordsAudio = recordsAudio
+        self.requestsAudio = recordsAudio
         self.appSettings = appSettings
         self.userMuted = !recordsAudio
         self.isMuted = !recordsAudio
@@ -225,48 +226,77 @@ final class ActiveSessionViewModel {
         return "\(formattedFactor)×"
     }
 
-    func onAppear() async {
-        guard sessionState == .idle, !Task.isCancelled else { return }
+    func onAppear() async -> String? {
+        guard sessionState == .idle, !Task.isCancelled else { return nil }
+        let session: Session
         do {
-            guard let session = try await tripController.begin() else { return }
+            guard let claimed = try await tripController.begin() else { return nil }
+            session = claimed
             currentSessionID = session.id
-
-            if !Task.isCancelled {
-                locationService.requestPermission()
-                locationService.startUpdating()
-                if recordsAudio {
-                    await audioSessionService.activateForRecording()
-                }
-                thermalMonitor.startMonitoring()
-                await syncThermalThrottleState(rotateChunkIfRecording: false)
-            }
-
-            if !Task.isCancelled, await startRecording(session: session) {
-                guard !Task.isCancelled else {
-                    _ = await stopSession(reason: .interrupted)
-                    return
-                }
-                cameraService.start()
-                startThermalMonitoringIfNeeded()
-                await refreshStorageWarningState()
-                return
-            }
-
-            locationService.stopUpdating()
-            thermalMonitor.stopMonitoring()
-            if recordsAudio {
-                await audioSessionService.deactivate()
-            }
-            currentSessionID = nil
-            sessionDirectories = nil
-            do {
-                try await storageService.deleteSessionData(sessionId: session.id)
-            } catch {
-                logger.error("Failed to remove unstarted session media: \(String(describing: error), privacy: .public)")
-            }
-            try await tripController.discardUnstartedTrip(id: session.id)
         } catch {
-            logger.error("Could not prepare recording: \(String(describing: error), privacy: .public)")
+            logger.error("Could not claim recording: \(String(describing: error), privacy: .public)")
+            return "The drive could not be saved. Try starting it again."
+        }
+
+        do {
+            try checkRecordingStartup()
+            recordsAudio = try await cameraService.prepareForRecording(withAudio: requestsAudio)
+            try checkRecordingStartup()
+            userMuted = !recordsAudio
+            updateMuteState()
+        } catch {
+            await discardUnstartedTrip(session.id)
+            if error is CancellationError { return nil }
+            return error.localizedDescription
+        }
+
+        locationService.requestPermission()
+        locationService.startUpdating()
+        if recordsAudio {
+            await audioSessionService.activateForRecording()
+        }
+        thermalMonitor.startMonitoring()
+        await syncThermalThrottleState(rotateChunkIfRecording: false)
+
+        if await startRecording(session: session) {
+            guard !Task.isCancelled, UIApplication.shared.applicationState != .background else {
+                _ = await stopSession(reason: .interrupted)
+                return nil
+            }
+            cameraService.start()
+            startThermalMonitoringIfNeeded()
+            await refreshStorageWarningState()
+            return nil
+        }
+
+        locationService.stopUpdating()
+        thermalMonitor.stopMonitoring()
+        if recordsAudio {
+            await audioSessionService.deactivate()
+        }
+        await discardUnstartedTrip(session.id)
+        return Task.isCancelled ? nil : "The video recorder could not start. Try starting the drive again."
+    }
+
+    private func checkRecordingStartup() throws {
+        try Task.checkCancellation()
+        if UIApplication.shared.applicationState == .background {
+            throw CancellationError()
+        }
+    }
+
+    private func discardUnstartedTrip(_ id: String) async {
+        currentSessionID = nil
+        sessionDirectories = nil
+        do {
+            try await storageService.deleteSessionData(sessionId: id)
+        } catch {
+            logger.error("Failed to remove unstarted session media: \(String(describing: error), privacy: .public)")
+        }
+        do {
+            try await tripController.discardUnstartedTrip(id: id)
+        } catch {
+            logger.error("Failed to remove unstarted session: \(String(describing: error), privacy: .public)")
         }
     }
 
@@ -320,6 +350,7 @@ final class ActiveSessionViewModel {
     }
 
     func toggleMute() {
+        guard recordsAudio else { return }
         userMuted.toggle()
         updateMuteState()
     }
@@ -333,6 +364,7 @@ final class ActiveSessionViewModel {
     private func handleAudioInterruption(
         _ event: AudioSessionService.InterruptionEvent
     ) {
+        guard recordsAudio, !isStopping, sessionState == .recording || sessionState == .paused else { return }
         switch event {
         case .began(let reason):
             if reason == .builtInMicMuted {
@@ -531,6 +563,7 @@ final class ActiveSessionViewModel {
     }
 
     private func startRecording(session: Session) async -> Bool {
+        guard !Task.isCancelled, UIApplication.shared.applicationState != .background else { return false }
         do {
             sessionDirectories =
                 try await storageService.createSessionDirectories(
@@ -561,7 +594,7 @@ final class ActiveSessionViewModel {
             currentCaptureVideoRotationAngle()
         )
         let dimensions = await captureVideoDimensions()
-        guard !Task.isCancelled else { return false }
+        guard !Task.isCancelled, UIApplication.shared.applicationState != .background else { return false }
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
 
