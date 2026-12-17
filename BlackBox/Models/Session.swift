@@ -16,6 +16,7 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var activeDurationSeconds: TimeInterval?
     var lastRecordedAt: Date?
     var traceIncomplete: Bool?
+    var distanceCoverage: TripDistance.Coverage?
 
     func duration(asOf now: Date = .now) -> TimeInterval {
         max(0, activeDurationSeconds ?? (endTime ?? now).timeIntervalSince(startTime))

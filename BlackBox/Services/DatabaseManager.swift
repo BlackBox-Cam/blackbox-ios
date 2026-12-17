@@ -61,6 +61,9 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 if !sessionColumns.contains("traceIncomplete") {
                     table.add(column: "traceIncomplete", .boolean)
                 }
+                if !sessionColumns.contains("distanceCoverage") {
+                    table.add(column: "distanceCoverage", .text)
+                }
             }
 
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
@@ -204,10 +207,10 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         }.value
     }
 
-    func fetchLastTraceFix(sessionID: String) async throws -> TripTraceFix? {
+    func fetchTraceDistance(sessionID: String) async throws -> TripDistanceAccumulator {
         try await Task.detached { [dbQueue, tripTraces] in
             try dbQueue.read { db in
-                try tripTraces.lastFix(sessionID: sessionID, in: db)
+                try tripTraces.distance(sessionID: sessionID, in: db)
             }
         }.value
     }

@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M2 recorded distance
+
+- Live, saved, and recovered drive distance use the accepted GPS trace, preserving turns and excluding route gaps.
+- Distance shows partial or unavailable coverage where appropriate and keeps historical metrics for older drives.
+
 ## 2026-12-17 — Phase 2 M2 GPS trace capture
 
 - Video drives persist filtered GPS traces in encrypted batches with pause and GPS-gap boundaries.

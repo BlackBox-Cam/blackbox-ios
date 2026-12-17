@@ -12,7 +12,7 @@ protocol DatabaseManagerProtocol: Sendable {
 
     func saveTraceBatch(_ batch: TripTraceBatch) async throws
     func fetchTraceBatches(sessionID: String) async throws -> [TripTraceBatch]
-    func fetchLastTraceFix(sessionID: String) async throws -> TripTraceFix?
+    func fetchTraceDistance(sessionID: String) async throws -> TripDistanceAccumulator
 
     func saveVideoChunk(_ chunk: VideoChunk) async throws
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]

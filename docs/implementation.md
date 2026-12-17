@@ -259,6 +259,12 @@ The video flow consumes ordered Core Location fixes while recording. The trace s
 
 The recorder holds up to 128 accepted fixes in memory. It attempts to flush after 15 seconds, after 32 fixes, at Pause, and at Stop. Failed writes retain their batch and sequence for retry. Buffer loss or fixes still pending after Stop mark the session trace incomplete. Recovery uses the latest saved trace fix as durable evidence and marks interrupted traces incomplete.
 
-SQLite stores ordered batches with a cascading session reference. The shared AES-GCM envelope binds each batch to its record kind, session, and sequence. The existing checkpoint envelope remains compatible. The trace is available to subsequent distance and map work. Drive metrics still use the existing paths.
+SQLite stores ordered batches with a cascading session reference. The shared AES-GCM envelope binds each batch to its record kind, session, and sequence. The existing checkpoint envelope remains compatible. The trace is available for route map work. Speed metrics still use the existing paths.
 
 A local GRDB replay harness checked the synthetic GPS fixtures, legacy checkpoint decoding, ordered writes, exact retries, recovery, and session deletion. The recorder probe verified a Pause flush, retry of an injected write failure on Stop, and incomplete coverage after a dropped update. On-device capture rates, long-drive storage, and battery impact remain unverified.
+
+## Phase 2 M2 — Distance from the recorded trace
+
+`TripDistanceAccumulator` adds geodesic legs between retained fixes in each section. Pause and GPS-gap boundaries split the route, and the sampler retains the point before a significant turn to preserve the driven corner. Two consistent stationary fixes can establish a measured zero. Sparse traces present distance as unavailable, and unresolved GPS gaps or lost fixes mark useful distance as partial.
+
+The recording HUD uses accepted fixes as they arrive. Stop saves distance from the batches that reached storage, and recovery replays the same reducer over those batches. Home, Summary, and History use saved coverage and preserve the historical distance on rows without the new field. A local GRDB replay checked straight drives, bends, detours, loops, stationary drift, pauses, GPS outages, invalid jumps, and live versus stored distance after a failed write and retry. Road measurements and the route map remain separate verification and implementation work.

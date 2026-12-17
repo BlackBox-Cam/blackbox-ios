@@ -23,6 +23,19 @@ enum DisplayFormatting {
         return "\(metres.formatted(.number.precision(.fractionLength(0)))) m"
     }
 
+    static func distance(_ result: TripDistance) -> String {
+        switch result.coverage {
+        case .available: distance(result.metres)
+        case .partial: "\(distance(result.metres)) (partial)"
+        case .unavailable: "Unavailable"
+        }
+    }
+
+    static func distance(for session: Session) -> String {
+        guard let coverage = session.distanceCoverage else { return distance(session.totalDistanceMetres) }
+        return distance(TripDistance(metres: session.totalDistanceMetres, coverage: coverage))
+    }
+
     static func sessionDuration(
         seconds duration: TimeInterval,
         style: SessionDurationStyle

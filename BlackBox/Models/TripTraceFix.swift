@@ -12,4 +12,5 @@ nonisolated struct TripTraceFix: Codable, Equatable, Sendable {
     let accuracyMetres: Double
     let speedMetresPerSecond: Double?
     let precedingBoundary: Boundary?
+    var isStationary: Bool?
 }

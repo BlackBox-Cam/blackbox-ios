@@ -33,7 +33,8 @@ final class TripController {
             startTime: startTime,
             recordingMode: mode,
             startReason: reason,
-            activeDurationSeconds: 0
+            activeDurationSeconds: 0,
+            distanceCoverage: .unavailable
         )
         state = .starting(session)
         do {

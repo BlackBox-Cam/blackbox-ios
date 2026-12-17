@@ -60,8 +60,20 @@ nonisolated struct EncryptedTripTraces: Sendable {
         ).map { try decode($0, sessionID: sessionID) }
     }
 
-    func lastFix(sessionID: String, in db: Database) throws -> TripTraceFix? {
-        try lastBatch(sessionID: sessionID, in: db)?.fixes.last
+    func distance(sessionID: String, in db: Database) throws -> TripDistanceAccumulator {
+        let cursor = try Row.fetchCursor(
+            db,
+            sql: "SELECT sequence, payload FROM tripTraceBatch WHERE sessionId = ? ORDER BY sequence",
+            arguments: [sessionID]
+        )
+        var accumulator = TripDistanceAccumulator()
+        while let row = try cursor.next() {
+            try Task.checkCancellation()
+            for fix in try decode(row, sessionID: sessionID).fixes {
+                accumulator.append(fix)
+            }
+        }
+        return accumulator
     }
 
     private func lastBatch(sessionID: String, in db: Database) throws -> TripTraceBatch? {

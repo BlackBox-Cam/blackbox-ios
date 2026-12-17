@@ -29,3 +29,7 @@ Cold launch and settings synchronization leave the capture graph idle. The video
 ## 2026-12-17 — GPS trace batching
 
 Retain filtered Core Location fixes with source timestamps and explicit pause and GPS-gap markers. Persist bounded, ordered batches in SQLite with the authenticated location-payload envelope. Use a unique session and sequence pair and accept an exact retry of an existing batch. Keep incomplete trace coverage on the session so readers can distinguish a capture or persistence interruption.
+
+## 2026-12-17 — Recorded distance and coverage
+
+Use the accepted trace for on-device distance. Exclude straight-line links across pauses and GPS outages. Present zero when stationary coverage is sufficient, partial distance when measured sections coexist with unresolved coverage, and unavailable distance when there is no measurable section. Store this state alongside the session value and preserve Phase 1 metrics on rows without it.

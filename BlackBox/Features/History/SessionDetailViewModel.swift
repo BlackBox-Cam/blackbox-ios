@@ -89,7 +89,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     var formattedDistance: String {
         guard case .loaded(let loadedSession) = session else { return "0 m" }
 
-        return DisplayFormatting.distance(loadedSession.totalDistanceMetres)
+        return DisplayFormatting.distance(for: loadedSession)
     }
 
     var formattedAverageSpeed: String {

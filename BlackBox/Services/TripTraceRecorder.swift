@@ -1,9 +1,11 @@
 import CoreLocation
 import Foundation
 import OSLog
+import Observation
 
 /// Bounded capture buffer. SQLite and encryption work run through the database service.
 @MainActor
+@Observable
 final class TripTraceRecorder {
     private static let flushInterval: Duration = .seconds(15)
     private static let bufferLimit = TripTraceBatch.maximumFixCount * 4
@@ -16,12 +18,16 @@ final class TripTraceRecorder {
     private var pendingBatch: TripTraceBatch?
     private var sequence = 0
     private var isFinishing = false
-    private var lostFixes = false
+    private var incompleteCoverage = false
+    private var liveDistance = TripDistanceAccumulator()
+    @ObservationIgnored private var committedDistance = TripDistanceAccumulator()
+
+    var distance: TripDistance { liveDistance.result(isIncomplete: incompleteCoverage) }
     private var nextUpdateSequence = 0
     private var retryAfter: ContinuousClock.Instant?
-    private var updateTask: Task<Void, Never>?
-    private var timerTask: Task<Void, Never>?
-    private var flushTask: Task<Void, Never>?
+    @ObservationIgnored private var updateTask: Task<Void, Never>?
+    @ObservationIgnored private var timerTask: Task<Void, Never>?
+    @ObservationIgnored private var flushTask: Task<Void, Never>?
 
     init(sessionID: String, startedAt: Date, database: DatabaseManagerProtocol) {
         self.sessionID = sessionID
@@ -47,18 +53,20 @@ final class TripTraceRecorder {
             while !Task.isCancelled {
                 try? await Task.sleep(for: Self.flushInterval)
                 guard !Task.isCancelled, let self else { return }
+                if self.sampler.hasUnresolvedCoverage(at: .now) {
+                    self.incompleteCoverage = true
+                }
                 self.scheduleFlush()
             }
         }
     }
 
-    func pause() {
+    func pause(at time: Date = .now) {
+        if sampler.hasUnresolvedCoverage(at: time) {
+            incompleteCoverage = true
+        }
         if let endpoint = sampler.retainEndpoint() {
-            if buffer.count < Self.bufferLimit {
-                buffer.append(endpoint)
-            } else {
-                lostFixes = true
-            }
+            append(endpoint)
         }
         sampler.pause()
         scheduleFlush()
@@ -68,8 +76,8 @@ final class TripTraceRecorder {
         sampler.resume(at: time)
     }
 
-    /// Returns whether buffering or the final write left the persisted trace incomplete.
-    func finish() async -> Bool {
+    /// Returns the result for fixes that reached durable storage.
+    func finish() async -> (distance: TripDistance, incomplete: Bool) {
         isFinishing = true
         updateTask?.cancel()
         timerTask?.cancel()
@@ -80,30 +88,38 @@ final class TripTraceRecorder {
             scheduleFlush()
             await flushTask?.value
         }
-        return lostFixes || !buffer.isEmpty
+        let incomplete = incompleteCoverage || !buffer.isEmpty
+        return (committedDistance.result(isIncomplete: incomplete), incomplete)
     }
 
     private func receive(_ update: LocationTraceUpdate, at receivedAt: Date) {
         guard !isFinishing else { return }
         if !sampler.isPaused, update.sequence != nextUpdateSequence {
-            lostFixes = true
+            incompleteCoverage = true
             sampler.noteGap()
         }
         nextUpdateSequence = update.sequence + 1
 
-        for location in update.locations {
-            if let sample = sampler.accept(location, receivedAt: receivedAt) {
-                guard buffer.count < Self.bufferLimit else {
-                    lostFixes = true
-                    sampler.noteGap()
-                    break
-                }
-                buffer.append(sample)
+        updates: for location in update.locations {
+            for sample in sampler.accept(location, receivedAt: receivedAt) {
+                guard append(sample) else { break updates }
             }
         }
         if buffer.count >= TripTraceBatch.maximumFixCount {
             scheduleFlush()
         }
+    }
+
+    @discardableResult
+    private func append(_ sample: TripTraceFix) -> Bool {
+        guard buffer.count < Self.bufferLimit else {
+            incompleteCoverage = true
+            sampler.noteGap()
+            return false
+        }
+        buffer.append(sample)
+        liveDistance.append(sample)
+        return true
     }
 
     private func scheduleFlush() {
@@ -125,6 +141,9 @@ final class TripTraceRecorder {
             pendingBatch = batch
             do {
                 try await database.saveTraceBatch(batch)
+                for fix in batch.fixes {
+                    committedDistance.append(fix)
+                }
                 buffer.removeFirst(batch.fixes.count)
                 pendingBatch = nil
                 sequence += 1

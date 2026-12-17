@@ -23,8 +23,6 @@ final class ActiveSessionViewModel {
     private(set) var completedSessionID: String?
     private(set) var storageWarningState: StorageWarningState = .ok
     private(set) var isThermallyThrottled: Bool = false
-    /// Distance driven so far, added up from GPS fixes as they arrive.
-    private(set) var distanceMetres: Double = 0
     /// When the latest segment was saved; `nil` until the first one is.
     private(set) var lastSegmentSavedAt: Date?
     /// Recording was paused because storage ran out; the dialog offers to free up space.
@@ -56,15 +54,13 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var recordingSpanStart: ContinuousClock.Instant?
     @ObservationIgnored private var recordedDuration: Duration = .zero
     @ObservationIgnored private var currentSessionID: String?
-    @ObservationIgnored private var traceRecorder: TripTraceRecorder?
+    private var traceRecorder: TripTraceRecorder?
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
     @ObservationIgnored private var recordingBaseTimestamp: String?
     @ObservationIgnored private let idleTimerOwnerID = UUID()
     /// Observed: the bottom panel shows it as the segment number.
     private var chunkIndex: Int = 0
-    /// The last fix counted towards `distanceMetres`; cleared while paused.
-    @ObservationIgnored private var lastDistanceLocation: CLLocation?
     @ObservationIgnored private var chunkStartTimes: [Int: Date] = [:]
     @ObservationIgnored private var chunkEndTimes: [Int: Date] = [:]
     /// Observed: the speed panel shows the actual resolution when quality is lowered.
@@ -158,7 +154,7 @@ final class ActiveSessionViewModel {
     }
 
     var formattedDistance: String {
-        DisplayFormatting.distance(distanceMetres)
+        DisplayFormatting.distance(traceRecorder?.distance ?? .unavailable)
     }
 
     /// "720p" from the resolution recording is using now; `nil` before it starts.
@@ -389,11 +385,10 @@ final class ActiveSessionViewModel {
             sessionState = .paused
             pauseBoundaries.append(pausedAt)
             chunkEndTimes[chunkIndex] = pausedAt
-            lastDistanceLocation = nil
             lastKnownValidLocation = nil
             setIdleTimerDisabled(false, reason: "pause recording")
             closeRecordingSpan()
-            traceRecorder?.pause()
+            traceRecorder?.pause(at: pausedAt)
             taskBag.cancelChunkRotationTask()
             let captureEngine = cameraService.engine
             let finalizedChunk = AsyncStream<URL?>.makeStream()
@@ -487,7 +482,7 @@ final class ActiveSessionViewModel {
         isStopping = true
         defer { isStopping = false }
         closeRecordingSpan()
-        traceRecorder?.pause()
+        traceRecorder?.pause(at: stoppedAt)
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
@@ -509,7 +504,7 @@ final class ActiveSessionViewModel {
 
         cameraService.stop()
         locationService.stopUpdating()
-        let traceIncomplete = await traceRecorder?.finish()
+        let traceResult = await traceRecorder?.finish()
         traceRecorder = nil
 
         if recordsAudio {
@@ -532,12 +527,14 @@ final class ActiveSessionViewModel {
         completed.endTime = max(session.startTime, stoppedAt)
         completed.status = "completed"
         completed.stopReason = reason
-        completed.traceIncomplete = traceIncomplete
+        completed.traceIncomplete = traceResult?.incomplete
         completed.activeDurationSeconds = activeDurationSeconds
         completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
         completed.topSpeedKmh = speedService.topSpeedKmh
         completed.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
-        completed.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
+        let distance = traceResult?.distance ?? .unavailable
+        completed.totalDistanceMetres = distance.metres
+        completed.distanceCoverage = distance.coverage
         completed.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { total, url in
             total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
@@ -584,8 +581,6 @@ final class ActiveSessionViewModel {
 
         chunkIndex = 0
         chunkStartTimes[chunkIndex] = .now
-        distanceMetres = 0
-        lastDistanceLocation = nil
         lastSegmentSavedAt = nil
         isPausedForStorage = false
         couldNotFreeSpace = false
@@ -1208,24 +1203,10 @@ final class ActiveSessionViewModel {
         guard sessionState == .recording,
               resumedAt.map({ location.timestamp >= $0 }) ?? true
         else { return }
-        accumulateDistance(to: location)
         speedService.update(from: location)
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         lastKnownValidLocation = location
-    }
-
-    /// Adds the stretch since the last good fix while recording. Weak fixes are skipped so
-    /// GPS jitter doesn't add phantom distance.
-    private func accumulateDistance(to location: CLLocation) {
-        guard sessionState == .recording,
-              location.horizontalAccuracy <= GPSStatus.maximumAccuracyMetres
-        else { return }
-
-        if let lastDistanceLocation {
-            distanceMetres += location.distance(from: lastDistanceLocation)
-        }
-        lastDistanceLocation = location
     }
 
     private func logCurrentLocation() async {
@@ -1305,39 +1286,6 @@ final class ActiveSessionViewModel {
         } catch {
             logger.error(
                 "Failed to calculate average speed: \(String(describing: error), privacy: .public)"
-            )
-            return 0
-        }
-    }
-
-    private func calculateTotalDistance(sessionId: String) async -> Double {
-        do {
-            let points = try await database.fetchLocationPoints(
-                sessionId: sessionId
-            )
-            let validPoints = points.filter { !$0.isEstimated }
-            guard validPoints.count >= 2 else { return 0 }
-
-            var totalMetres: Double = 0
-            for (previousPoint, currentPoint) in zip(validPoints, validPoints.dropFirst()) {
-                guard !pauseBoundaries.contains(where: {
-                    previousPoint.timestamp <= $0 && $0 < currentPoint.timestamp
-                }) else { continue }
-                let previous = CLLocation(
-                    latitude: previousPoint.latitude,
-                    longitude: previousPoint.longitude
-                )
-                let current = CLLocation(
-                    latitude: currentPoint.latitude,
-                    longitude: currentPoint.longitude
-                )
-                totalMetres += current.distance(from: previous)
-            }
-
-            return totalMetres
-        } catch {
-            logger.error(
-                "Failed to calculate total distance: \(String(describing: error), privacy: .public)"
             )
             return 0
         }

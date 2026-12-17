@@ -226,7 +226,7 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 
 ### 2.6 Data Layer
 
-Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. Database startup converts legacy checkpoint rows before crash recovery. Session rows also store the recording mode, start and stop reasons, and the latest durable active duration and wall-clock boundary. Existing checkpoint callers continue to use `LocationPoint`; GRDB stores the authenticated ciphertext and the IDs needed for lookup and deletion. The video flow also consumes ordered Core Location fixes independently of legacy checkpoints. It stores encrypted trace batches linked to the session and deletes them with the session.
+Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. Database startup converts legacy checkpoint rows before crash recovery. Session rows also store the recording mode, start and stop reasons, and the latest durable active duration and wall-clock boundary. Existing checkpoint callers continue to use `LocationPoint`; GRDB stores the authenticated ciphertext and the IDs needed for lookup and deletion. The video flow also consumes ordered Core Location fixes independently of legacy checkpoints. It stores encrypted trace batches linked to the session and deletes them with the session. An incremental distance accumulator serves live capture, finalization, and recovery. Saved distance coverage distinguishes a measured zero from missing or partial evidence.
 
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|

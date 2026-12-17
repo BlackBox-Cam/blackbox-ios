@@ -37,7 +37,7 @@ struct LastDriveCard: View {
                             ),
                             label: "Duration"
                         )
-                        DriveFigure(value: distance.value, unit: distance.unit, label: "Distance")
+                        DriveFigure(value: distance.value, unit: distance.unit, label: distanceLabel)
                         DriveFigure(value: settings.formatSpeedValue(session.averageSpeedKmh), label: "Avg \(settings.speedUnitLabel)")
                         DriveFigure(value: settings.formatSpeedValue(session.topSpeedKmh), label: "Top \(settings.speedUnitLabel)")
                     }
@@ -54,8 +54,15 @@ struct LastDriveCard: View {
         .accessibilityHint("Opens the drive's details")
     }
 
-    private var distance: (value: String, unit: String) {
-        DisplayFormatting.distanceParts(session.totalDistanceMetres)
+    private var distance: (value: String, unit: String?) {
+        if session.distanceCoverage == .unavailable {
+            return ("Unavailable", nil)
+        }
+        return DisplayFormatting.distanceParts(session.totalDistanceMetres)
+    }
+
+    private var distanceLabel: String {
+        session.distanceCoverage == .partial ? "Partial distance" : "Distance"
     }
 }
 
