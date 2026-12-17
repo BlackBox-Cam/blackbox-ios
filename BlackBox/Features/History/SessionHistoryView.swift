@@ -81,8 +81,8 @@ struct SessionHistoryView: View {
                 .background(Palette.surface)
             }
         }
-        .task {
-            viewModel.onAppear()
+        .task(id: viewModel.libraryRevision) {
+            viewModel.loadOrRefresh()
         }
     }
 }
@@ -153,6 +153,9 @@ private extension SessionHistoryView {
         }
         .listStyle(.plain)
         .scrollContentBackground(.hidden)
+        .refreshable {
+            viewModel.refresh()
+        }
     }
 }
 

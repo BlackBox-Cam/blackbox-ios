@@ -44,9 +44,18 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         return "\(count.formatted(.number)) \(count == 1 ? "drive" : "drives") · \(DisplayFormatting.fileSize(totalBytes))"
     }
 
-    func onAppear() {
-        guard case .idle = sessions else { return }
-        loadSessions(showLoadingState: true)
+    /// Bumps whenever a drive is saved or deleted anywhere in the app.
+    var libraryRevision: Int {
+        sessionLibraryRefreshController.revision
+    }
+
+    /// First load shows the spinner; later loads keep the current list on screen.
+    func loadOrRefresh() {
+        if case .idle = sessions {
+            loadSessions(showLoadingState: true)
+        } else {
+            refresh()
+        }
     }
 
     func refresh() {
