@@ -1,11 +1,22 @@
 import SwiftUI
 internal import AVFoundation
 
+/// The recording screen, always in landscape: footage on the left with the HUD over it,
+/// and the Mute / Stop / Pause rail on the right.
 struct ActiveSessionView: View {
     @State private var viewModel: ActiveSessionViewModel
     @State private var showThermalAlert = false
     @State private var hasAcknowledgedThermalEpisode = false
+    @State private var dismissedBanner: RecordingAlertBanner.Kind?
+    @State private var interfaceOrientation: UIInterfaceOrientation = .unknown
     let onStopSession: (_ sessionId: String) -> Void
+
+    /// The design's rail width.
+    private static let railWidth: CGFloat = 140
+    /// The Stop button plus 12pt either side: what the rail must keep clear of the camera cutout.
+    private static let railClearWidth: CGFloat = Metrics.stop + 2 * Spacing.s12
+    /// HUD pills sit 20pt in from the footage's edges (and clear of the cutout on the left).
+    private static let hudInset: CGFloat = Spacing.s20
 
     init(viewModel: ActiveSessionViewModel, onStopSession: @escaping (_ sessionId: String) -> Void) {
         _viewModel = State(wrappedValue: viewModel)
@@ -14,78 +25,31 @@ struct ActiveSessionView: View {
 
     var body: some View {
         ZStack {
-            Palette.camera
-                .ignoresSafeArea()
+            GeometryReader { proxy in
+                let insets = proxy.safeAreaInsets
+                // iOS reports the same inset on both sides in landscape; only one side has the
+                // camera cutout. In `.landscapeLeft` it's on the right, under the rail.
+                let cutoutOnRight = interfaceOrientation == .landscapeLeft
 
-            CameraPreviewRepresentable(
-                session: viewModel.captureSession,
-                cameraPosition: viewModel.cameraPosition
-            )
-                .ignoresSafeArea()
-                .onTapGesture(count: 2) {
-                    viewModel.toggleCamera()
-                }
-                .accessibilityLabel("Camera preview")
-                .accessibilityHint("Double-tap to switch cameras")
+                HStack(spacing: 0) {
+                    footage(leadingInset: max(insets.leading, Self.hudInset))
 
-            VStack(alignment: .leading, spacing: Spacing.s12) {
-                // Re-checks every second so a lost or stale fix shows even when no update arrives.
-                TimelineView(.periodic(from: .now, by: 1)) { context in
-                    RecordingTopHUD(
-                        sessionState: viewModel.sessionState,
-                        formattedTime: viewModel.formattedElapsedTime,
+                    RecordingControlRail(
                         isMuted: viewModel.isMuted,
-                        gpsStatus: viewModel.gpsStatus(at: context.date)
+                        sessionState: viewModel.sessionState,
+                        onToggleMute: { viewModel.toggleMute() },
+                        onTogglePause: { viewModel.togglePause() },
+                        onStop: stopAndSave
                     )
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .padding(.top, Spacing.s12)
+                    .padding(.bottom, max(insets.bottom, Spacing.s12))
+                    .padding(.trailing, cutoutOnRight ? insets.trailing : 0)
+                    // Widens only when the cutout is on the rail's side, so Stop stays clear of it.
+                    .frame(width: cutoutOnRight ? max(Self.railWidth, insets.trailing + Self.railClearWidth) : Self.railWidth)
+                    .background(Palette.surface)
                 }
-
-                RecordingAlertBanner(
-                    storageWarningState: viewModel.storageWarningState,
-                    isThermallyThrottled: viewModel.isThermallyThrottled,
-                    recordingPreset: viewModel.effectiveRecordingPreset
-                )
-
-                SpeedDisplay(
-                    currentSpeed: viewModel.currentSpeed,
-                    unitLabel: viewModel.speedUnitLabel,
-                    detail: speedDetail
-                )
-
-                Spacer(minLength: Spacing.s12)
-
-                CameraSwitchHint()
-                    .frame(maxWidth: .infinity)
-
-                HStack(alignment: .bottom) {
-                    LiveTimestamp()
-
-                    Spacer()
-
-                    RecordingZoomControl(
-                        zoomFactors: viewModel.availableZoomFactors,
-                        selectedZoomFactor: viewModel.currentZoomFactor,
-                        labelForZoomFactor: { factor in
-                            viewModel.formattedZoomFactor(factor)
-                        },
-                        onSelectZoomFactor: { factor in
-                            viewModel.setZoomFactor(factor)
-                        }
-                    )
-                }
-            }
-            .padding(.horizontal, Spacing.s16)
-            .padding(.top, Spacing.s8)
-            .padding(.bottom, Spacing.s12)
-            .safeAreaInset(edge: .bottom, spacing: 0) {
-                RecordingBottomControls(
-                    segmentStatus: { viewModel.segmentStatus(at: $0) },
-                    distance: viewModel.formattedDistance,
-                    isMuted: viewModel.isMuted,
-                    sessionState: viewModel.sessionState,
-                    onToggleMute: { viewModel.toggleMute() },
-                    onTogglePause: { viewModel.togglePause() },
-                    onStop: stopAndSave
-                )
+                .ignoresSafeArea()
             }
 
             if viewModel.isPausedForStorage {
@@ -113,9 +77,18 @@ struct ActiveSessionView: View {
                 .transition(.opacity)
             }
         }
+        .background {
+            InterfaceOrientationReader(orientation: $interfaceOrientation)
+        }
         .animation(.easeOut(duration: 0.2), value: showThermalAlert)
         .animation(.easeOut(duration: 0.2), value: viewModel.isPausedForStorage)
         .toolbar(.hidden, for: .tabBar)
+        // The way out of a drive is Stop. Back stays only until recording starts, so a drive
+        // that couldn't start can still be left.
+        .navigationBarBackButtonHidden(viewModel.sessionState != .idle)
+        .statusBarHidden()
+        .onAppear { OrientationLock.set(.landscape) }
+        .onDisappear { OrientationLock.reset() }
         .task {
             await viewModel.onAppear()
         }
@@ -132,11 +105,109 @@ struct ActiveSessionView: View {
                 hasAcknowledgedThermalEpisode = false
             }
         }
+        .onChange(of: bannerKind) { _, kind in
+            // A dismissed warning comes back once its condition has ended and returned.
+            if kind != dismissedBanner {
+                dismissedBanner = nil
+            }
+        }
+    }
+
+    /// The camera preview with the HUD laid over it, as in the design: status and GPS top left
+    /// and right, the camera hint top centre, any banner under them, speed and zoom above the
+    /// timestamp and segment status at the bottom.
+    private func footage(leadingInset: CGFloat) -> some View {
+        ZStack {
+            Palette.camera
+
+            CameraPreviewRepresentable(
+                session: viewModel.captureSession,
+                cameraPosition: viewModel.cameraPosition
+            )
+            .onTapGesture(count: 2) {
+                viewModel.toggleCamera()
+            }
+            .accessibilityLabel("Camera preview")
+            .accessibilityHint("Double-tap to switch cameras")
+
+            VStack(alignment: .leading, spacing: 0) {
+                // Re-checks every second so a lost or stale fix shows even when no update arrives.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    RecordingTopHUD(
+                        sessionState: viewModel.sessionState,
+                        formattedTime: viewModel.formattedElapsedTime,
+                        isMuted: viewModel.isMuted,
+                        gpsStatus: viewModel.gpsStatus(at: context.date)
+                    )
+                }
+
+                RecordingAlertBanner(
+                    storageWarningState: viewModel.storageWarningState,
+                    isThermallyThrottled: viewModel.isThermallyThrottled,
+                    recordingPreset: viewModel.effectiveRecordingPreset,
+                    dismissedKind: dismissedBanner,
+                    onDismiss: { dismissedBanner = $0 }
+                )
+                .frame(maxWidth: 380)
+                .padding(.top, Spacing.s16)
+
+                Spacer(minLength: Spacing.s12)
+
+                HStack(alignment: .bottom) {
+                    SpeedDisplay(
+                        currentSpeed: viewModel.currentSpeed,
+                        unitLabel: viewModel.speedUnitLabel,
+                        detail: speedDetail
+                    )
+
+                    Spacer(minLength: Spacing.s12)
+
+                    RecordingZoomControl(
+                        zoomFactors: viewModel.availableZoomFactors,
+                        selectedZoomFactor: viewModel.currentZoomFactor,
+                        labelForZoomFactor: { factor in
+                            viewModel.formattedZoomFactor(factor)
+                        },
+                        onSelectZoomFactor: { factor in
+                            viewModel.setZoomFactor(factor)
+                        }
+                    )
+                }
+
+                HStack(alignment: .bottom) {
+                    LiveTimestamp()
+
+                    Spacer(minLength: Spacing.s12)
+
+                    SegmentStatusPill(
+                        segmentStatus: { viewModel.segmentStatus(at: $0) },
+                        distance: viewModel.formattedDistance
+                    )
+                }
+                .padding(.top, Spacing.s12)
+            }
+            .padding(.top, Self.hudInset)
+            .padding(.bottom, Self.hudInset)
+            .padding(.leading, leadingInset)
+            .padding(.trailing, Self.hudInset)
+
+            CameraSwitchHint()
+                .allowsHitTesting(false)
+                .padding(.top, Self.hudInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+        }
+        .clipped()
+    }
+
+    private var bannerKind: RecordingAlertBanner.Kind? {
+        RecordingAlertBanner.kind(
+            storageWarningState: viewModel.storageWarningState,
+            isThermallyThrottled: viewModel.isThermallyThrottled
+        )
     }
 }
 
 private extension ActiveSessionView {
-    /// "Rear camera", plus a note while the phone is warm and quality is reduced.
     /// "Top 88 · Rear camera", plus the lowered resolution ("· 720p") while the phone is warm.
     var speedDetail: String {
         let camera = viewModel.cameraPosition == .front ? "Front camera" : "Rear camera"

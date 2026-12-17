@@ -19,7 +19,8 @@ struct StoragePausedDialog: View {
                 icon: .storage,
                 title: "Recording paused",
                 message: message,
-                tone: .warning
+                tone: .warning,
+                layout: .wide
             ) {
                 Button(action: onFreeUpSpace) {
                     if isFreeingSpace {
@@ -30,11 +31,11 @@ struct StoragePausedDialog: View {
                         Text("Free up space")
                     }
                 }
-                .buttonStyle(.blackBox(.primary))
+                .buttonStyle(.blackBox(.primary, compact: true))
                 .disabled(isFreeingSpace || couldNotFreeSpace)
 
                 Button("End and save drive", action: onEndDrive)
-                    .buttonStyle(.blackBox(.secondary))
+                    .buttonStyle(.blackBox(.secondary, compact: true))
                     .disabled(isFreeingSpace)
             }
             .padding(.horizontal, Spacing.s16)

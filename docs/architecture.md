@@ -63,7 +63,7 @@ All screens are SwiftUI. Views are pure renderers of ViewModel state. They never
 |--------|------|-----------|----------------|
 | Launch (loading, couldn't start) | `LaunchView` (+ `LaunchLogoView`, `LaunchStepRow`) | `AppLauncher` | `UI/Launch/`, `App/` |
 | Home / Dashboard | `HomeView` | `HomeViewModel` | `Features/Home/` |
-| Active Session | `ActiveSessionView` | `ActiveSessionViewModel` | `Features/Recording/` |
+| Active Session (landscape only, via `OrientationLock`) | `ActiveSessionView` (+ `RecordingControlRail`, `SegmentStatusPill`) | `ActiveSessionViewModel` | `Features/Recording/` |
 | Session Summary | `SessionSummaryView` | `SessionSummaryViewModel` | `Features/SessionSummary/` |
 | Session History | `SessionHistoryView` | `SessionHistoryViewModel` | `Features/History/` |
 | Session Detail | `SessionDetailView` | `SessionDetailViewModel` | `Features/History/` |
@@ -765,6 +765,8 @@ BlackBox/
   App/
     BlackBoxApp.swift                  ← Entry point: LaunchView until AppLauncher is ready
     AppLauncher.swift                  ← Startup steps, minimum logo time, failure state
+    AppDelegate.swift                  ← Supported orientations, from OrientationLock
+    OrientationLock.swift              ← Locks the recording screen to landscape
     DependencyContainer.swift          ← Service creation, ViewModel factories
   Models/
     Session.swift                      ← GRDB record
@@ -880,3 +882,4 @@ BlackBox/
 | 10 | `DependencyContainer` as `@MainActor` (not `@Observable`) | It is a factory, not a view model. It holds services but publishes no state. `@Observable` would add unnecessary overhead. |
 | 11 | GRDB.swift over SwiftData | SQLite gives full control over schema, queries, and migration. SwiftData's CloudKit constraints (no unique attributes, all optionals) are too restrictive. |
 | 12 | Dark mode default | Dashcam use in vehicles benefits from reduced glare. Light mode available as a toggle. |
+| 13 | Recording screen locked to landscape (`OrientationLock` + app delegate), rest of the app free | The phone sits sideways in a mount and BlackBox records landscape video; one layout to maintain. SwiftUI has no per-screen orientation API, so the app delegate reports a mask the screen sets on appear and resets on disappear. |

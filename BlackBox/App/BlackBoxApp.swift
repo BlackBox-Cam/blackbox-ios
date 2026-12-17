@@ -9,6 +9,7 @@ import SwiftUI
 
 @main
 struct BlackBoxApp: App {
+    @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
     @State private var launcher = AppLauncher()
 

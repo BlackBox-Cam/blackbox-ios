@@ -24,6 +24,8 @@ struct BlackBoxButtonStyle: ButtonStyle {
 
     let variant: Variant
     var fullWidth = true
+    /// Every full-size variant at the secondary height (52pt), for buttons side by side.
+    var compact = false
 
     @Environment(\.isEnabled) private var isEnabled
 
@@ -50,7 +52,8 @@ struct BlackBoxButtonStyle: ButtonStyle {
     }
 
     private var height: CGFloat {
-        switch variant {
+        if compact, !isPill, variant != .ghost { return Metrics.buttonSecondary }
+        return switch variant {
         case .primary, .destructiveFill: Metrics.button
         case .secondary, .destructive: Metrics.buttonSecondary
         case .ghost, .pill, .pillPrimary: Metrics.touch
@@ -87,8 +90,8 @@ struct BlackBoxButtonStyle: ButtonStyle {
 }
 
 extension ButtonStyle where Self == BlackBoxButtonStyle {
-    static func blackBox(_ variant: BlackBoxButtonStyle.Variant, fullWidth: Bool = true) -> Self {
-        BlackBoxButtonStyle(variant: variant, fullWidth: fullWidth)
+    static func blackBox(_ variant: BlackBoxButtonStyle.Variant, fullWidth: Bool = true, compact: Bool = false) -> Self {
+        BlackBoxButtonStyle(variant: variant, fullWidth: fullWidth, compact: compact)
     }
 }
 

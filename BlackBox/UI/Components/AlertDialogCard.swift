@@ -11,18 +11,27 @@ struct AlertDialogCard<Actions: View>: View {
         case warning
     }
 
+    enum Layout {
+        /// Portrait: 60pt icon, actions stacked.
+        case stacked
+        /// Landscape (the recording screen): 440pt wide, 48pt icon, actions side by side.
+        /// Give the actions `.blackBox(_, compact: true)` so they share one height.
+        case wide
+    }
+
     let icon: Icon
     let title: String
     let message: String
     var tone: Tone = .critical
+    var layout: Layout = .stacked
     @ViewBuilder var actions: Actions
 
     var body: some View {
-        VStack(spacing: Spacing.s10) {
+        VStack(spacing: layout == .wide ? Spacing.s8 : Spacing.s10) {
             Image(systemName: icon.systemName)
-                .font(.system(size: 26, weight: .semibold))
+                .font(.system(size: layout == .wide ? 24 : 26, weight: .semibold))
                 .foregroundStyle(tone == .critical ? Palette.record : Palette.warning)
-                .frame(width: 60, height: 60)
+                .frame(width: iconSize, height: iconSize)
                 .background(tone == .critical ? Palette.recordSoft : Palette.warningSoft, in: .circle)
                 .accessibilityHidden(true)
 
@@ -37,17 +46,31 @@ struct AlertDialogCard<Actions: View>: View {
                 .foregroundStyle(Palette.inkMuted)
                 .lineSpacing(3)
 
-            VStack(spacing: Spacing.s10) {
-                actions
-            }
-            .padding(.top, Spacing.s8)
+            actionStack
+                .padding(.top, Spacing.s8)
         }
         .multilineTextAlignment(.center)
-        .padding(.top, Spacing.s24)
-        .padding([.horizontal, .bottom], Spacing.s20)
+        .padding(.top, layout == .wide ? Spacing.s20 : Spacing.s24)
+        .padding(.bottom, Spacing.s20)
+        .padding(.horizontal, layout == .wide ? Spacing.s24 : Spacing.s20)
+        .frame(maxWidth: layout == .wide ? 440 : nil)
         .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xxl))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
+    }
+
+    private var iconSize: CGFloat {
+        layout == .wide ? 48 : 60
+    }
+
+    @ViewBuilder
+    private var actionStack: some View {
+        switch layout {
+        case .stacked:
+            VStack(spacing: Spacing.s10) { actions }
+        case .wide:
+            HStack(spacing: Spacing.s10) { actions }
+        }
     }
 }
 

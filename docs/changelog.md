@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Landscape recording screen
+
+### Changed
+- The recording screen is now landscape only, as in the updated design: footage on the left with the HUD over it, and Mute, Stop and Pause in a rail on the right. The rest of the app still turns with the phone.
+- Segment status and distance moved onto the footage, bottom right. The zoom selector and Muted pill stay.
+- The overheating and storage-full dialogs are wider, with their two buttons side by side.
+- The back button only shows before recording starts; Stop is the way out of a drive.
+
+### Added
+- The "Phone is warm" and "Storage almost full" banners can be dismissed; they come back if the warning ends and returns.
+
 ## 2026-12-17 — Launch and loading
 
 ### Added
