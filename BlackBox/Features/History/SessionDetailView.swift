@@ -41,6 +41,7 @@ struct SessionDetailView: View {
         .screenBackground()
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(.hidden, for: .tabBar)
         .safeAreaInset(edge: .top) {
             if let thermalWarningState = viewModel.activeThermalWarningState {
                 ThermalWarningBanner(
@@ -98,18 +99,24 @@ private extension SessionDetailView {
 
     var detailContent: some View {
         ScrollView {
-            Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
-                GridRow {
-                    SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
-                    SessionSummaryMetricCard(title: "Distance", value: viewModel.formattedDistance)
+            VStack(spacing: Spacing.s14) {
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
                 }
-                GridRow {
-                    SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
-                    SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
-                }
-                GridRow {
-                    SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
-                    SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+
+                Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
+                        SessionSummaryMetricCard(title: "Distance", value: viewModel.formattedDistance)
+                    }
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
+                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
+                    }
+                    GridRow {
+                        SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
+                        SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                    }
                 }
             }
             .padding(.horizontal, Spacing.s20)

@@ -126,6 +126,15 @@ final class ActiveSessionViewModel {
         appSettings.speedUnitLabel
     }
 
+    /// GPS state for the HUD pill. Takes the time so the view can re-check a fix going stale.
+    func gpsStatus(at now: Date) -> GPSStatus {
+        GPSStatus.live(
+            authorization: locationService.authorizationStatus,
+            location: locationService.currentLocation,
+            now: now
+        )
+    }
+
     var shouldShowThermalWarning: Bool {
         sessionState == .recording && thermalMonitor.shouldWarn
     }

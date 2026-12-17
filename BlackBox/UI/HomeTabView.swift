@@ -85,6 +85,7 @@ struct HomeTabView: View {
             case .shareConfirmation(let item):
                 ShareConfirmationView(
                     item: item,
+                    thumbnailStore: container.thumbnailStore,
                     onShare: {
                         coordinator.dismissSheet()
                         Task {

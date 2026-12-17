@@ -3,14 +3,18 @@ import SwiftUI
 enum AppTheme {
     static let accentColor: Color = Palette.accent
     static let warningColor: Color = Palette.warning
-    static let defaultAppearance = "dark"
+    /// Stored values for the `appearance` setting: "system", "dark" or "light".
+    static let defaultAppearance = "system"
 
-    static func preferredColorScheme(for appearance: String) -> ColorScheme {
+    /// `nil` follows the phone's own light or dark setting.
+    static func preferredColorScheme(for appearance: String) -> ColorScheme? {
         switch appearance {
         case "light":
             return .light
-        default:
+        case "dark":
             return .dark
+        default:
+            return nil
         }
     }
 }

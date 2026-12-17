@@ -33,6 +33,7 @@ struct ClipsTabView: View {
         .sheet(item: $shareConfirmationItem) { item in
             ShareConfirmationView(
                 item: item,
+                thumbnailStore: container.thumbnailStore,
                 onShare: {
                     shareConfirmationItem = nil
                     Task {

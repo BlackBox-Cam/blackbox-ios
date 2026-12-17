@@ -1,8 +1,8 @@
 import SwiftUI
-import AVKit
 
 struct VideoPlayerView: View {
     @State private var viewModel: VideoPlayerViewModel
+    @State private var isFullScreen = false
 
     let onTrim: (() -> Void)?
     let onMerge: (() -> Void)?
@@ -21,17 +21,52 @@ struct VideoPlayerView: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s20) {
+        VStack(spacing: 18) {
             PlayerHeader(
                 title: viewModel.formattedSessionDate,
-                subtitle: viewModel.formattedSessionDuration
+                subtitle: viewModel.formattedSubtitle
             )
             .padding(.horizontal, Spacing.s20)
 
-            PlayerContent(playerState: viewModel.playerState)
-                .aspectRatio(16 / 9, contentMode: .fit)
-                .frame(maxWidth: .infinity)
-                .background(Palette.camera)
+            PlayerFootage(
+                playerState: viewModel.playerState,
+                stamp: viewModel.footageStamp,
+                onFullScreen: { isFullScreen = true }
+            )
+            .aspectRatio(16 / 9, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+
+            if case .loaded = viewModel.playerState {
+                VStack(spacing: 18) {
+                    PlayerScrubber(
+                        progress: viewModel.progressFraction,
+                        segmentBoundaries: viewModel.segmentBoundaryFractions,
+                        elapsed: viewModel.formattedElapsed,
+                        remaining: viewModel.formattedRemaining,
+                        accessibilityPosition: "\(viewModel.formattedElapsed) of \(viewModel.formattedSessionDuration)",
+                        onBegin: viewModel.beginScrubbing,
+                        onScrub: viewModel.scrub(toFraction:),
+                        onEnd: viewModel.endScrubbing,
+                        onSkip: viewModel.skip(by:)
+                    )
+
+                    PlayerTransportControls(
+                        isPlaying: viewModel.isPlaying,
+                        onSkipBack: { viewModel.skip(by: -VideoPlayerViewModel.skipInterval) },
+                        onTogglePlay: viewModel.togglePlayPause,
+                        onSkipForward: { viewModel.skip(by: VideoPlayerViewModel.skipInterval) }
+                    )
+
+                    if let reading = viewModel.currentReading {
+                        PlayerLiveStats(
+                            reading: reading,
+                            unitLabel: viewModel.speedUnitLabel,
+                            formatSpeed: viewModel.formattedSpeedValue
+                        )
+                    }
+                }
+                .padding(.horizontal, Spacing.s20)
+            }
 
             Spacer(minLength: 0)
 
@@ -64,8 +99,19 @@ struct VideoPlayerView: View {
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .fullScreenCover(isPresented: $isFullScreen) {
+            PlayerFullScreenView(viewModel: viewModel) {
+                isFullScreen = false
+            }
+        }
         .task {
             viewModel.onAppear()
+        }
+        .onDisappear {
+            // Leaving the screen stops playback; opening full screen doesn't.
+            if !isFullScreen {
+                viewModel.pause()
+            }
         }
     }
 
@@ -74,7 +120,7 @@ struct VideoPlayerView: View {
     }
 }
 
-/// "Today, 08:12" in `nav-title` with the duration under it.
+/// "Today, 08:12" in `nav-title`, with "42:18 · 9 segments joined" under it.
 private struct PlayerHeader: View {
     let title: String
     let subtitle: String
@@ -95,39 +141,14 @@ private struct PlayerHeader: View {
     }
 }
 
-/// The video area: always on `camera`, which never changes with the theme.
-private struct PlayerContent: View {
-    let playerState: Loadable<AVPlayer>
-
-    var body: some View {
-        switch playerState {
-        case .idle, .loading:
-            ProgressView("Loading video…")
-                .tint(Palette.onFootage)
-                .foregroundStyle(Palette.onFootage)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .loaded(let player):
-            VideoPlayerRepresentable(player: player)
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        case .failed(let message):
-            ContentUnavailableView(
-                "Couldn't play this video",
-                systemImage: Icon.warning.systemName,
-                description: Text(message)
-            )
-            .foregroundStyle(Palette.onFootage)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-}
-
 #Preview {
     NavigationStack {
         VideoPlayerView(
             viewModel: VideoPlayerViewModel(
                 sessionId: "example",
-                database: try! DatabaseManager()
-            ), 
+                database: try! DatabaseManager(),
+                appSettings: AppSettings()
+            ),
             onTrim: {},
             onMerge: {},
             onShare: { _ in }

@@ -1,5 +1,6 @@
 import Foundation
 import Observation
+import UIKit
 
 @MainActor
 @Observable
@@ -11,6 +12,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let thermalMonitor: ThermalMonitorProtocol
+    private let thumbnailStore: ThumbnailStore
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -18,8 +20,10 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
-        thermalMonitor: ThermalMonitorProtocol
+        thermalMonitor: ThermalMonitorProtocol,
+        thumbnailStore: ThumbnailStore
     ) {
+        self.thumbnailStore = thumbnailStore
         self.database = database
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
@@ -50,6 +54,14 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
     }
 
     /// First load shows the spinner; later loads keep the current list on screen.
+    func thumbnail(for sessionId: String) -> UIImage? {
+        thumbnailStore.thumbnail(forSession: sessionId)
+    }
+
+    func loadThumbnail(for sessionId: String) async {
+        await thumbnailStore.loadThumbnail(forSession: sessionId)
+    }
+
     func loadOrRefresh() {
         if case .idle = sessions {
             loadSessions(showLoadingState: true)
@@ -72,6 +84,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
             try await storageService.deleteSessionData(sessionId: id)
             try await database.deleteSession(id: id)
             sessionLibraryRefreshController.invalidate()
+            thumbnailStore.forget(sessionId: id)
             removeSessionFromState(id: id)
         } catch {
             sessions = .failed(error.localizedDescription)

@@ -180,6 +180,11 @@ final class StorageService: StorageServiceProtocol {
                 .appending(path: "sessions", directoryHint: .isDirectory)
                 .appending(path: sessionId, directoryHint: .isDirectory)
 
+            let thumbnailURL = Self.sessionThumbnailURL(root: root, sessionId: sessionId)
+            if fileManager.fileExists(atPath: thumbnailURL.path) {
+                try fileManager.removeItem(at: thumbnailURL)
+            }
+
             guard fileManager.fileExists(atPath: sessionDir.path) else { return }
             try fileManager.removeItem(at: sessionDir)
         }
@@ -228,6 +233,33 @@ final class StorageService: StorageServiceProtocol {
                 .appending(path: "\(clipId).jpg")
             try data.write(to: thumbnailURL, options: .atomic)
         }
+    }
+
+    func fetchSessionThumbnailData(sessionId: String) async throws -> Data? {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            let thumbnailURL = Self.sessionThumbnailURL(root: root, sessionId: sessionId)
+
+            guard fileManager.fileExists(atPath: thumbnailURL.path) else { return nil }
+            return try Data(contentsOf: thumbnailURL)
+        }
+    }
+
+    func saveSessionThumbnailData(_ data: Data, sessionId: String) async throws {
+        try await runFileIO {
+            let fileManager = FileManager.default
+            let root = try Self.storageRootURL(fileManager: fileManager)
+            try Self.ensureBaseLayoutExists(fileManager: fileManager, root: root)
+            try data.write(to: Self.sessionThumbnailURL(root: root, sessionId: sessionId), options: .atomic)
+        }
+    }
+
+    /// Drive thumbnails sit beside clip thumbnails, prefixed so the two never collide.
+    private nonisolated static func sessionThumbnailURL(root: URL, sessionId: String) -> URL {
+        root
+            .appending(path: "thumbnails", directoryHint: .isDirectory)
+            .appending(path: "session-\(sessionId).jpg")
     }
 }
 

@@ -4,7 +4,7 @@ import SwiftUI
 struct LiveTimestamp: View {
     var body: some View {
         TimelineView(.periodic(from: .now, by: 1)) { context in
-            Text(Self.text(for: context.date))
+            Text(DisplayFormatting.footageTimestamp(context.date))
                 .textStyle(.timestamp)
                 .foregroundStyle(Palette.onHud)
                 .padding(.horizontal, Spacing.s8)
@@ -12,11 +12,5 @@ struct LiveTimestamp: View {
                 .background(Palette.hud, in: .rect(cornerRadius: Radius.xs))
         }
         .accessibilityHidden(true)
-    }
-
-    private static func text(for date: Date) -> String {
-        let day = date.formatted(.dateTime.day().month(.abbreviated).year()).uppercased()
-        let time = date.formatted(.dateTime.hour().minute().second())
-        return "\(day) · \(time)"
     }
 }

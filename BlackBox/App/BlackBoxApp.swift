@@ -53,7 +53,7 @@ struct BlackBoxApp: App {
         }
     }
 
-    private var preferredColorScheme: ColorScheme {
+    private var preferredColorScheme: ColorScheme? {
         AppTheme.preferredColorScheme(for: appearance)
     }
 }

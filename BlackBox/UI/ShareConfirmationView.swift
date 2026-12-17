@@ -27,6 +27,7 @@ enum ShareSource: Hashable {
 
 struct ShareConfirmationView: View {
     let item: ShareConfirmationItem
+    let thumbnailStore: ThumbnailStore
     let onShare: () -> Void
     let onExport: () -> Void
     let onCancel: () -> Void
@@ -48,7 +49,7 @@ struct ShareConfirmationView: View {
                 }
 
                 HStack(spacing: Spacing.s14) {
-                    VideoThumbnail()
+                    VideoThumbnail(image: thumbnailStore.thumbnail(for: item.source))
                         .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
 
                     VStack(alignment: .leading, spacing: 3) {
@@ -106,6 +107,9 @@ struct ShareConfirmationView: View {
             .padding(.bottom, Spacing.s16)
         }
         .scrollBounceBehavior(.basedOnSize)
+        .task(id: item.id) {
+            await thumbnailStore.loadThumbnail(for: item.source)
+        }
         .presentationDetents([.medium, .large])
         .presentationDragIndicator(.visible)
         .presentationBackground(Palette.surfaceRaised)
@@ -153,6 +157,7 @@ struct ShareConfirmationView: View {
             durationSeconds: 412,
             fileSizeBytes: 72 * 1_048_576
         ),
+        thumbnailStore: try! DependencyContainer().thumbnailStore,
         onShare: {},
         onExport: {},
         onCancel: {}

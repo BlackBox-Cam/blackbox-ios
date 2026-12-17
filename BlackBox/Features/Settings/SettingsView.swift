@@ -9,7 +9,7 @@ struct SettingsView: View {
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
-    @AppStorage("appearance") private var appearance = "dark"
+    @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
 
     init(viewModel: SettingsViewModel) {
         _viewModel = State(wrappedValue: viewModel)
@@ -73,10 +73,10 @@ struct SettingsView: View {
                     SettingsRow(label: "Appearance") {
                         ChoiceSegmentedControl(
                             accessibilityLabel: "Appearance",
-                            options: ["dark", "light"],
+                            options: ["dark", "light", "system"],
                             selection: $appearance,
                             density: .compact,
-                            title: { $0 == "light" ? "Light" : "Dark" }
+                            title: { Self.appearanceTitle(for: $0) }
                         )
                     }
                 }
@@ -125,6 +125,14 @@ struct SettingsView: View {
 }
 
 private extension SettingsView {
+    static func appearanceTitle(for appearance: String) -> String {
+        switch appearance {
+        case "light": "Light"
+        case "dark": "Dark"
+        default: "System"
+        }
+    }
+
     /// "1080p · 30 fps", explaining the chosen quality in the row's second line.
     var qualityDetail: String {
         let preset = RecordingQualityPreset(rawValue: recordingResolution) ?? .compact

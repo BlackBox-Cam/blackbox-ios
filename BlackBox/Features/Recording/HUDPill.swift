@@ -3,6 +3,8 @@ import SwiftUI
 /// A pill over live footage (REC, PAUSED, Muted). Uses `hud` with `onHud` text, so it follows
 /// the theme while the footage never does.
 struct HUDPill<Content: View>: View {
+    /// Text and icon colour; `warning` for weak states such as Finding GPS.
+    var foreground: Color = Palette.onHud
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -10,7 +12,7 @@ struct HUDPill<Content: View>: View {
             content
         }
         .textStyle(.caption, weight: .semibold)
-        .foregroundStyle(Palette.onHud)
+        .foregroundStyle(foreground)
         .padding(.horizontal, Spacing.s12)
         .padding(.vertical, Spacing.s8)
         .background(Palette.hud, in: .capsule)

@@ -1,3 +1,4 @@
+import CoreLocation
 import Foundation
 import Observation
 
@@ -11,17 +12,25 @@ final class HomeViewModel: ThermalWarningPresenting {
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
     private let thermalMonitor: ThermalMonitorProtocol
+    private let locationService: LocationServiceProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
     init(
         database: DatabaseManagerProtocol,
         storageService: StorageServiceProtocol,
-        thermalMonitor: ThermalMonitorProtocol
+        thermalMonitor: ThermalMonitorProtocol,
+        locationService: LocationServiceProtocol
     ) {
         self.database = database
         self.storageService = storageService
         self.thermalMonitor = thermalMonitor
+        self.locationService = locationService
+    }
+
+    /// Home's GPS chip. Permission only: Home doesn't run location, to save battery.
+    var gpsStatus: GPSStatus {
+        GPSStatus.permission(locationService.authorizationStatus)
     }
 
     var storageCapGB: Int? {

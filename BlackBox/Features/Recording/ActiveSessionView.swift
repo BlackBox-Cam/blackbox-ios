@@ -28,11 +28,15 @@ struct ActiveSessionView: View {
                 .accessibilityHint("Double-tap to switch cameras")
 
             VStack(alignment: .leading, spacing: Spacing.s12) {
-                RecordingTopHUD(
-                    sessionState: viewModel.sessionState,
-                    formattedTime: viewModel.formattedElapsedTime,
-                    isMuted: viewModel.isMuted
-                )
+                // Re-checks every second so a lost or stale fix shows even when no update arrives.
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    RecordingTopHUD(
+                        sessionState: viewModel.sessionState,
+                        formattedTime: viewModel.formattedElapsedTime,
+                        isMuted: viewModel.isMuted,
+                        gpsStatus: viewModel.gpsStatus(at: context.date)
+                    )
+                }
 
                 RecordingAlertBanner(
                     storageWarningState: viewModel.storageWarningState,

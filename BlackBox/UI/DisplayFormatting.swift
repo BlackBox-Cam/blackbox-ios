@@ -123,4 +123,20 @@ enum DisplayFormatting {
     static func fileSize(_ bytes: Int64) -> String {
         bytes.formatted(.byteCount(style: .file))
     }
+
+    /// The date stamp over footage: "16 DEC 2026 · 08:36:51".
+    static func footageTimestamp(_ date: Date) -> String {
+        let day = date.formatted(.dateTime.day().month(.abbreviated).year()).uppercased()
+        let time = date.formatted(.dateTime.hour().minute().second())
+        return "\(day) · \(time)"
+    }
+
+    /// A playback position: "12:04", or "1:02:04" past an hour.
+    static func playbackTime(_ seconds: Double) -> String {
+        let totalSeconds = max(0, Int(seconds.isFinite ? seconds.rounded(.down) : 0))
+        let pattern: Duration.TimeFormatStyle.Pattern = totalSeconds >= 3_600
+            ? .hourMinuteSecond
+            : .minuteSecond(padMinuteToLength: 1)
+        return Duration.seconds(totalSeconds).formatted(.time(pattern: pattern))
+    }
 }

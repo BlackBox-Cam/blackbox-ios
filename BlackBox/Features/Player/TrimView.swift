@@ -1,4 +1,6 @@
+import AVFoundation
 import SwiftUI
+import UIKit
 
 struct TrimView: View {
     @State private var viewModel: TrimViewModel
@@ -13,13 +15,26 @@ struct TrimView: View {
     var body: some View {
         NavigationStack {
             VStack(spacing: Spacing.s20) {
+                TrimPreview(
+                    player: viewModel.previewPlayer,
+                    isPlaying: viewModel.isPreviewPlaying,
+                    onTogglePlayback: viewModel.togglePreviewPlayback
+                )
+
                 TrimTimelineView(
                     startFraction: $viewModel.startFraction,
                     endFraction: $viewModel.endFraction,
+                    frames: viewModel.filmstripFrames,
                     minimumSelectionFraction: minimumSelectionFraction,
                     formattedStartTime: viewModel.formattedStartTime,
                     formattedEndTime: viewModel.formattedEndTime
                 )
+                .onChange(of: viewModel.startFraction) { _, fraction in
+                    viewModel.showPreviewFrame(atFraction: fraction)
+                }
+                .onChange(of: viewModel.endFraction) { _, fraction in
+                    viewModel.showPreviewFrame(atFraction: fraction)
+                }
 
                 Grid(horizontalSpacing: Spacing.s10) {
                     GridRow {
@@ -85,6 +100,9 @@ struct TrimView: View {
             .task {
                 viewModel.onAppear()
             }
+            .onDisappear {
+                viewModel.stopPreview()
+            }
             .onChange(of: viewModel.exportedClipId) { _, newValue in
                 if newValue != nil {
                     dismiss()
@@ -111,6 +129,7 @@ private struct TrimTimelineView: View {
     @Binding var startFraction: Double
     @Binding var endFraction: Double
 
+    let frames: [UIImage]
     let minimumSelectionFraction: Double
     let formattedStartTime: String
     let formattedEndTime: String
@@ -126,9 +145,10 @@ private struct TrimTimelineView: View {
                 let endX = CGFloat(endFraction) * width
 
                 ZStack(alignment: .leading) {
-                    RoundedRectangle(cornerRadius: Radius.sm)
-                        .fill(Palette.cameraSky)
+                    TrimFilmstrip(frames: frames)
+                        .clipShape(.rect(cornerRadius: Radius.sm))
                         .padding(.vertical, Spacing.s4)
+                        .accessibilityHidden(true)
 
                     // Dim what will be cut.
                     Palette.camera.opacity(0.6)
@@ -220,6 +240,64 @@ private struct TrimHandle: View {
         .frame(width: width)
         // Widen the touch area to the 44pt minimum without changing the drawn width.
         .contentShape(Rectangle().inset(by: -(Metrics.touch - width) / 2))
+    }
+}
+
+/// The footage above the strip (197pt, `lg` corners) with a "Play selection" button that plays
+/// from the start handle to the end handle.
+private struct TrimPreview: View {
+    let player: AVPlayer?
+    let isPlaying: Bool
+    let onTogglePlayback: () -> Void
+
+    var body: some View {
+        ZStack {
+            Palette.camera
+
+            if let player {
+                PlayerSurface(player: player)
+                    .accessibilityHidden(true)
+
+                Button(
+                    isPlaying ? "Pause" : "Play selection",
+                    systemImage: isPlaying ? Icon.pause.systemName : Icon.play.systemName,
+                    action: onTogglePlayback
+                )
+                .labelStyle(.iconOnly)
+                .font(.system(size: 22, weight: .semibold))
+                .foregroundStyle(Palette.onFootage)
+                .frame(width: Metrics.button, height: Metrics.button)
+                .background(Palette.footageBadge, in: .circle)
+                .contentShape(.circle)
+                .buttonStyle(.plain)
+            } else {
+                ProgressView()
+                    .tint(Palette.onFootage)
+            }
+        }
+        .frame(height: 197)
+        .clipShape(.rect(cornerRadius: Radius.lg))
+    }
+}
+
+/// Eight frames across the drive under the trim handles; `cameraSky` until they load.
+private struct TrimFilmstrip: View {
+    let frames: [UIImage]
+
+    var body: some View {
+        ZStack {
+            Palette.cameraSky
+
+            HStack(spacing: 0) {
+                ForEach(frames, id: \.self) { frame in
+                    Image(uiImage: frame)
+                        .resizable()
+                        .scaledToFill()
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                }
+            }
+        }
     }
 }
 

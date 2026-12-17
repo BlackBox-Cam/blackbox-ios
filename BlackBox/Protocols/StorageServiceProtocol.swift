@@ -32,4 +32,6 @@ protocol StorageServiceProtocol: Sendable {
     func deleteClipData(clipId: String, filePath: String) async throws
     func fetchThumbnailData(clipId: String) async throws -> Data?
     func saveThumbnailData(_ data: Data, clipId: String) async throws
+    func fetchSessionThumbnailData(sessionId: String) async throws -> Data?
+    func saveSessionThumbnailData(_ data: Data, sessionId: String) async throws
 }
