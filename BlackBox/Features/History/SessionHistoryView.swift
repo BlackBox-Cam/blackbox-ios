@@ -177,7 +177,7 @@ private struct HistorySessionRow: View {
 
     var body: some View {
         MediaRow(
-            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(start: session.startTime, end: session.endTime))",
+            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(seconds: session.duration()))",
             subtitle: "\(DisplayFormatting.distance(session.totalDistanceMetres)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
             value: DisplayFormatting.fileSize(session.totalFileSizeBytes),
             thumbnail: thumbnail,

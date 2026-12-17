@@ -81,8 +81,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         guard case .loaded(let loadedSession) = session else { return "--:--:--" }
 
         return DisplayFormatting.sessionDuration(
-            start: loadedSession.startTime,
-            end: loadedSession.endTime,
+            seconds: loadedSession.duration(),
             style: .paddedHours
         )
     }
@@ -118,7 +117,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         return ShareConfirmationItem(
             source: .session(loadedSession.id),
             fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
-            durationSeconds: max(0, (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)),
+            durationSeconds: loadedSession.duration(),
             fileSizeBytes: loadedSession.totalFileSizeBytes
         )
     }

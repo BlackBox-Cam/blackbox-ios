@@ -243,7 +243,7 @@ final class ActiveSessionViewModel {
 
             if !Task.isCancelled, await startRecording(session: session) {
                 guard !Task.isCancelled else {
-                    _ = await stopSession(reason: "recording screen closed during startup")
+                    _ = await stopSession(reason: .interrupted)
                     return
                 }
                 cameraService.start()
@@ -373,7 +373,7 @@ final class ActiveSessionViewModel {
                 self.recordingEngine = nil
                 await precedingResume?.value
                 guard !Task.isCancelled else { return }
-                await self.saveRecordingPause(true)
+                await self.saveRecordingPause(true, at: pausedAt)
                 await self.pendingRotation?.value
                 for await url in finalizedChunk.stream {
                     guard !Task.isCancelled, let url else { break }
@@ -426,23 +426,25 @@ final class ActiveSessionViewModel {
         setIdleTimerDisabled(true, reason: "resume recording")
         startTimerIfNeeded()
         startChunkRotationIfNeeded()
-        await saveRecordingPause(false)
+        await saveRecordingPause(false, at: now)
     }
 
-    private func saveRecordingPause(_ paused: Bool) async {
+    private func saveRecordingPause(_ paused: Bool, at date: Date) async {
         guard let id = currentSessionID else { return }
         do {
-            try await tripController.setPaused(paused, id: id)
+            try await tripController.setPaused(
+                paused, id: id, activeDuration: activeDurationSeconds, recordedAt: date
+            )
         } catch {
             logger.error("Failed to save recording status: \(String(describing: error), privacy: .public)")
         }
     }
 
     func stopSession() async -> String? {
-        await stopSession(reason: "manual stop")
+        await stopSession(reason: .manual)
     }
 
-    private func stopSession(reason: String) async -> String? {
+    private func stopSession(reason: TripStopReason) async -> String? {
         guard !isStopping, let id = currentSessionID,
               let session = tripController.claimStop(id: id) else { return nil }
 
@@ -476,7 +478,7 @@ final class ActiveSessionViewModel {
             await audioSessionService.deactivate()
         }
 
-        setIdleTimerDisabled(false, reason: reason)
+        setIdleTimerDisabled(false, reason: reason.rawValue)
 
         if let outputURL {
             finalizedChunkURLs.append(outputURL)
@@ -491,6 +493,9 @@ final class ActiveSessionViewModel {
         var completed = session
         completed.endTime = max(session.startTime, stoppedAt)
         completed.status = "completed"
+        completed.stopReason = reason
+        completed.activeDurationSeconds = activeDurationSeconds
+        completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
         completed.topSpeedKmh = speedService.topSpeedKmh
         completed.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
         completed.totalDistanceMetres = await calculateTotalDistance(sessionId: session.id)
@@ -1126,13 +1131,13 @@ final class ActiveSessionViewModel {
                 guard let self else { return }
 
                 await self.logCurrentLocation()
-                await self.persistTopSpeed()
+                await self.persistRecordingProgress()
 
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(60))
                     guard !Task.isCancelled else { break }
                     await self.logCurrentLocation()
-                    await self.persistTopSpeed()
+                    await self.persistRecordingProgress()
                 }
             }
         )
@@ -1222,12 +1227,23 @@ final class ActiveSessionViewModel {
         }
     }
 
-    private func persistTopSpeed() async {
-        guard let id = currentSessionID else { return }
+    private var activeDurationSeconds: TimeInterval {
+        let elapsedSpan = recordingSpanStart.map { $0.duration(to: .now) } ?? .zero
+        let components = (recordedDuration + elapsedSpan).components
+        return Double(components.seconds) + Double(components.attoseconds) / 1e18
+    }
+
+    private func persistRecordingProgress() async {
+        guard sessionState == .recording, !isStopping, let id = currentSessionID else { return }
         do {
-            try await tripController.checkpointTopSpeed(speedService.topSpeedKmh, id: id)
+            try await tripController.checkpointProgress(
+                id: id,
+                topSpeed: speedService.topSpeedKmh,
+                activeDuration: activeDurationSeconds,
+                recordedAt: .now
+            )
         } catch {
-            logger.error("Failed to persist top speed: \(String(describing: error), privacy: .public)")
+            logger.error("Failed to persist recording progress: \(String(describing: error), privacy: .public)")
         }
     }
 

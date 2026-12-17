@@ -17,3 +17,7 @@ Reserve database user version 0 for Phase 1, 1 for committed encryption with cle
 ## 2026-12-17 — App-owned trip records
 
 `DependencyContainer` owns one `TripController` for the current trip. The controller claims the session before startup and claims completion before asynchronous teardown. Writes queue in snapshot order so an earlier status or telemetry write cannot overwrite the completed record. The existing recording view model retains responsibility for the video pipeline while later milestones introduce other start sources.
+
+## 2026-12-17 — Active duration and interrupted trips
+
+Keep wall-clock start and end timestamps separate from active recorded duration. Persist fractional active duration at recorder progress boundaries and use wall-clock duration for legacy rows without an active duration. Recovery uses the latest evidence available for the selected mode and records the interruption explicitly. It does not infer active duration from elapsed wall time across a pause.

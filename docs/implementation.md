@@ -236,3 +236,11 @@ The migration was exercised with the Phase 1 fixture in a local macOS GRDB harne
 The video entry point claims a trip through the shared `TripController` before starting location or media services. The controller guards duplicate start and Stop claims by session ID and serializes Pause, Resume, speed checkpoints, and completion snapshots. A failed or cancelled start before the writer opens releases the claim and removes the empty session record and its managed directory. The recording view model still owns sensor orchestration and the elapsed-time spans for this flow. Planned starts, mode-aware recovery, and the no-media flow remain to be wired.
 
 The Xcode build and a local GRDB lifecycle harness passed. The harness covered concurrent start claims, duplicate Stop, overlapping Pause and telemetry writes, completion after an injected write failure, late updates after completion, and discarding an unstarted trip.
+
+## Phase 2 M1 — Durable timing and recovery
+
+Session schema upgrades retain existing metrics and interpret legacy sessions as video with unknown start and stop reasons. New trips store actual mode, start and stop reasons, and active duration from monotonic recording spans. Pause, Resume, and the periodic recording checkpoint persist progress. Summary, History, and Home report the saved active duration with the legacy wall-clock fallback.
+
+Recovery records an interrupted stop and uses the latest durable boundary available from session progress, encrypted checkpoints, and finalized video chunks. No-media recovery reads session progress and checkpoints. For video with known active timing, finalized nonoverlapping chunk spans can extend the saved duration. Recovery preserves stored distance and speed values and runs once per unfinished session. The no-media entry point and planned-trip start and arrival handling remain to be wired.
+
+The Xcode build and a local GRDB fixture check passed. The check covered legacy defaults, fractional active duration, Pause checkpoint durability, mode-specific recovery evidence, and an identical result after repeated recovery. Real-device interruption and file-protection checks remain pending.

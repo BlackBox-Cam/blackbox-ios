@@ -1,14 +1,14 @@
 import Foundation
 import GRDB
 
-final class DatabaseManager: DatabaseManagerProtocol, Sendable {
+nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     let dbQueue: DatabaseQueue
     private let locationCheckpoints: EncryptedLocationCheckpoints
 
     @concurrent
     static func openForLaunch() async throws -> DatabaseManager {
         try Task.checkCancellation()
-        return try await DatabaseManager()
+        return try DatabaseManager()
     }
 
     convenience init() throws {
@@ -39,6 +39,25 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     /// Columns added after the first release, for databases created before them.
     private func addMissingColumns() throws {
         try dbQueue.write { db in
+            let sessionColumns = Set(try db.columns(in: Session.databaseTableName).map(\.name))
+            try db.alter(table: Session.databaseTableName) { table in
+                if !sessionColumns.contains("recordingMode") {
+                    table.add(column: "recordingMode", .text).notNull().defaults(to: TripRecordingMode.video.rawValue)
+                }
+                if !sessionColumns.contains("startReason") {
+                    table.add(column: "startReason", .text)
+                }
+                if !sessionColumns.contains("stopReason") {
+                    table.add(column: "stopReason", .text)
+                }
+                if !sessionColumns.contains("activeDurationSeconds") {
+                    table.add(column: "activeDurationSeconds", .double)
+                }
+                if !sessionColumns.contains("lastRecordedAt") {
+                    table.add(column: "lastRecordedAt", .datetime)
+                }
+            }
+
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
             if !clipColumns.contains("mergeParts") {
                 try db.alter(table: EditedClip.databaseTableName) { t in

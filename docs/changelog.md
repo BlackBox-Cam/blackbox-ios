@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M1 trip timing and recovery
+
+- Trips store recording mode, start and stop reasons, and active duration. Drive duration displays use the saved active duration when available.
+- Crash recovery uses the latest saved recording evidence for the trip mode and records an interrupted stop.
+
 ## 2026-12-17 — Phase 2 M1 trip ownership
 
 - The app-owned trip controller guards duplicate video starts and Stop claims and writes session transitions and speed checkpoints in order.

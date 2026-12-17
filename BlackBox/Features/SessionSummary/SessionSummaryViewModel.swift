@@ -67,7 +67,7 @@ final class SessionSummaryViewModel {
     var formattedDuration: String {
         guard case .loaded(let loadedSession) = session else { return "--:--:--" }
 
-        let totalSeconds = max(0, Int((loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)))
+        let totalSeconds = Int(loadedSession.duration())
         let hours = totalSeconds / 3_600
         let minutes = (totalSeconds % 3_600) / 60
         let seconds = totalSeconds % 60
@@ -101,15 +101,10 @@ final class SessionSummaryViewModel {
     var shareConfirmationItem: ShareConfirmationItem? {
         guard case .loaded(let loadedSession) = session else { return nil }
 
-        let durationSeconds = max(
-            0,
-            (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)
-        )
-
         return ShareConfirmationItem(
             source: .session(loadedSession.id),
             fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
-            durationSeconds: durationSeconds,
+            durationSeconds: loadedSession.duration(),
             fileSizeBytes: loadedSession.totalFileSizeBytes
         )
     }

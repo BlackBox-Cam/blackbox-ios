@@ -32,8 +32,7 @@ struct LastDriveCard: View {
                     GridRow {
                         DriveFigure(
                             value: DisplayFormatting.sessionDuration(
-                                start: session.startTime,
-                                end: session.endTime,
+                                seconds: session.duration(),
                                 style: .adaptiveHistoryList
                             ),
                             label: "Duration"

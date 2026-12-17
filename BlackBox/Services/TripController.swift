@@ -23,9 +23,18 @@ final class TripController {
         pendingWrite?.cancel()
     }
 
-    func begin(at startTime: Date = .now) async throws -> Session? {
+    func begin(
+        mode: TripRecordingMode = .video,
+        reason: TripStartReason = .manual,
+        at startTime: Date = .now
+    ) async throws -> Session? {
         guard case .idle = state else { return nil }
-        let session = Session(startTime: startTime)
+        let session = Session(
+            startTime: startTime,
+            recordingMode: mode,
+            startReason: reason,
+            activeDurationSeconds: 0
+        )
         state = .starting(session)
         do {
             try await persist(session)
@@ -54,17 +63,32 @@ final class TripController {
         return session
     }
 
-    func setPaused(_ paused: Bool, id: String) async throws {
+    func setPaused(
+        _ paused: Bool,
+        id: String,
+        activeDuration: TimeInterval,
+        recordedAt: Date
+    ) async throws {
         guard case .active(var session) = state, session.id == id else { return }
         let status = paused ? "paused" : "active"
         session.status = status
+        session.activeDurationSeconds = activeDuration
+        session.lastRecordedAt = recordedAt
         state = .active(session)
         try await persist(session)
     }
 
-    func checkpointTopSpeed(_ speed: Double, id: String) async throws {
-        guard case .active(var session) = state, session.id == id else { return }
-        session.topSpeedKmh = speed
+    func checkpointProgress(
+        id: String,
+        topSpeed: Double,
+        activeDuration: TimeInterval,
+        recordedAt: Date
+    ) async throws {
+        guard case .active(var session) = state, session.id == id,
+              session.status == "active" else { return }
+        session.topSpeedKmh = topSpeed
+        session.activeDurationSeconds = activeDuration
+        session.lastRecordedAt = recordedAt
         state = .active(session)
         try await persist(session)
     }
