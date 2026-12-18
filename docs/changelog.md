@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M6 regression suite
+
+- Added a shared Swift Testing target for trace payload compatibility, checkpoint authentication, measured distance, arrival dwell, and capture-time HUD selection.
+
 ## 2026-12-18 — Phase 2 M6 compact trace storage
 
 - New encrypted trace batches use a smaller lossless payload. Previously saved traces still open.

@@ -322,3 +322,7 @@ Release verification still requires configured routing, physical iPhone runs for
 New trace batches use a compact versioned binary payload inside the existing authenticated envelope. The payload preserves exact coordinates, timestamps, optional speed, accuracy, and section flags. The reader accepts earlier encrypted JSON batches, including an exact retry that uses the same session and sequence. Earlier builds lack the binary decoder and require rollback compatibility review before opening data written by this build.
 
 The local GRDB harness verified exact round trips, invalid payload rejection, an encrypted JSON batch followed by a binary batch, and reopening both. With 18,000 synthetic fixes and 600 checkpoints, SQLite growth fell from 2,547,712 bytes to 1,388,544 bytes, about 45% less. The measurement covers SQLite on a synthetic workload. Road capture, media bytes, and battery measurements remain part of the physical release run.
+
+## Phase 2 M6 — Automated regressions
+
+The shared BlackBox scheme runs the app-hosted BlackBoxTests Swift Testing suite. It covers legacy encrypted trace payload compatibility at the decoder, binary validation, checkpoint authentication, measured distance across pauses and GPS gaps, arrival dwell, and capture-time HUD fix selection. Run the suite on an iPhone simulator through Product → Test in Xcode.

@@ -10,10 +10,19 @@
 		983BAF802F7DDE3500A15270 /* GRDB in Frameworks */ = {isa = PBXBuildFile; productRef = 983BAF7F2F7DDE3500A15270 /* GRDB */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		B10CB0200000000000000006 = {isa = PBXContainerItemProxy; containerPortal = 98C9E38F2F7D7EBC008147E4; proxyType = 1; remoteGlobalIDString = 98C9E3962F7D7EBC008147E4; remoteInfo = BlackBox; };
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXTargetDependency section */
+		B10CB0200000000000000007 = {isa = PBXTargetDependency; target = 98C9E3962F7D7EBC008147E4; targetProxy = B10CB0200000000000000006; };
+/* End PBXTargetDependency section */
+
 /* Begin PBXFileReference section */
 		98C9E3972F7D7EBD008147E4 /* BlackBox.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = BlackBox.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		98C9E5852F7DAC35008147E4 /* AGENTS.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = AGENTS.md; sourceTree = "<group>"; };
 		98C9E5872F7DAC69008147E4 /* CLAUDE.md */ = {isa = PBXFileReference; lastKnownFileType = net.daringfireball.markdown; path = CLAUDE.md; sourceTree = "<group>"; };
+		B10CB0200000000000000001 /* BlackBoxTests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = BlackBoxTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
@@ -122,6 +131,7 @@
 			path = files;
 			sourceTree = "<group>";
 		};
+		B10CB0200000000000000002 /* BlackBoxTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = BlackBoxTests; sourceTree = "<group>"; };
 /* End PBXFileSystemSynchronizedRootGroup section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -133,6 +143,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10CB0200000000000000004 /* Frameworks */ = {isa = PBXFrameworksBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
@@ -144,6 +155,7 @@
 				98C9E3A52F7DA9ED008147E4 /* skills */,
 				98C9E3992F7D7EBD008147E4 /* BlackBox */,
 				98C9E3982F7D7EBD008147E4 /* Products */,
+				B10CB0200000000000000002 /* BlackBoxTests */,
 				98C9E5852F7DAC35008147E4 /* AGENTS.md */,
 				98C9E5872F7DAC69008147E4 /* CLAUDE.md */,
 			);
@@ -153,6 +165,7 @@
 			isa = PBXGroup;
 			children = (
 				98C9E3972F7D7EBD008147E4 /* BlackBox.app */,
+				B10CB0200000000000000001 /* BlackBoxTests.xctest */,
 			);
 			name = Products;
 			sourceTree = "<group>";
@@ -184,6 +197,18 @@
 			productName = BlackBox;
 			productReference = 98C9E3972F7D7EBD008147E4 /* BlackBox.app */;
 			productType = "com.apple.product-type.application";
+		};
+		B10CB0200000000000000008 /* BlackBoxTests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = B10CB0200000000000000009;
+			buildPhases = (B10CB0200000000000000003, B10CB0200000000000000004, B10CB0200000000000000005);
+			buildRules = ();
+			dependencies = (B10CB0200000000000000007);
+			fileSystemSynchronizedGroups = (B10CB0200000000000000002);
+			name = BlackBoxTests;
+			productName = BlackBoxTests;
+			productReference = B10CB0200000000000000001;
+			productType = "com.apple.product-type.bundle.unit-test";
 		};
 /* End PBXNativeTarget section */
 
@@ -218,6 +243,7 @@
 			projectRoot = "";
 			targets = (
 				98C9E3962F7D7EBC008147E4 /* BlackBox */,
+				B10CB0200000000000000008 /* BlackBoxTests */,
 			);
 		};
 /* End PBXProject section */
@@ -230,6 +256,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10CB0200000000000000005 /* Resources */ = {isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
@@ -240,6 +267,7 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		B10CB0200000000000000003 /* Sources */ = {isa = PBXSourcesBuildPhase; buildActionMask = 2147483647; files = (); runOnlyForDeploymentPostprocessing = 0; };
 /* End PBXSourcesBuildPhase section */
 
 /* Begin XCBuildConfiguration section */
@@ -442,6 +470,34 @@
 			};
 			name = Release;
 		};
+		B10CB020000000000000000A /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.bouncy.BlackBoxTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BlackBox.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BlackBox";
+			};
+			name = Debug;
+		};
+		B10CB020000000000000000B /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				BUNDLE_LOADER = "$(TEST_HOST)";
+				CODE_SIGN_STYLE = Automatic;
+				GENERATE_INFOPLIST_FILE = YES;
+				PRODUCT_BUNDLE_IDENTIFIER = dev.bouncy.BlackBoxTests;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/BlackBox.app/$(BUNDLE_EXECUTABLE_FOLDER_PATH)/BlackBox";
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
@@ -463,6 +519,7 @@
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};
+		B10CB0200000000000000009 = {isa = XCConfigurationList; buildConfigurations = (B10CB020000000000000000A, B10CB020000000000000000B); defaultConfigurationIsVisible = 0; defaultConfigurationName = Release; };
 /* End XCConfigurationList section */
 
 /* Begin XCRemoteSwiftPackageReference section */
