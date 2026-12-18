@@ -1,3 +1,4 @@
+internal import AVFoundation
 import Foundation
 
 enum MediaPathResolver {
@@ -28,6 +29,20 @@ enum MediaPathResolver {
         }
 
         return nil
+    }
+
+    @concurrent
+    nonisolated static func hasPlayableVideo(in chunks: [VideoChunk]) async -> Bool {
+        for chunk in chunks {
+            guard !Task.isCancelled else { return false }
+            guard let url = resolveChunkURL(for: chunk) else { continue }
+            let asset = AVURLAsset(url: url)
+            if let videoTracks = try? await asset.loadTracks(withMediaType: .video),
+               !videoTracks.isEmpty, (try? await asset.load(.isPlayable)) == true {
+                return true
+            }
+        }
+        return false
     }
 
     nonisolated static func resolveClipURL(for clip: EditedClip) -> URL? {

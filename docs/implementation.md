@@ -216,3 +216,113 @@ M6 progress:
 - Clip players now offer Trim, Share (accent) and Delete (`PlayerToolButton.Tone`). `TrimViewModel(clipId:)` trims a saved clip into a new clip (always tagged `trimmed`; a cut of a merged clip keeps the merged span, and `VideoPlayerViewModel` only shows real time and speed when a clip's span matches its length), presented through `ClipsSheet.trim`, `HistorySheet.trimClip` and `RecordingSheet.trimClip`; `VideoPlayerViewModel.deleteClip()` removes the file, thumbnail and record, then the host pops via `closeDeletedClip()`.
 - Launch and loading screens from the design. `Info.plist`'s `UILaunchScreen` shows the logo mark (`LaunchMark`, an SVG imageset with light and dark variants) centred on `Surface`; the generated launch screen setting was removed from the project. `BlackBox/App/AppLauncher.swift` then starts the app in the steps `Models/LaunchStep.swift` lists (open drives and crash recovery, check storage, build `DependencyContainer(database:)`) and keeps the loading screen up for at least `LaunchLogoView.drawDuration` (1.95s) on the first attempt, unless Reduce Motion is on. `BlackBox/UI/Launch/LaunchView.swift` puts the full logo exactly over the launch image, draws the wordmark in (`LaunchLogoView`, outlines in `BlackBoxLogoOutlines`), shows the steps (`LaunchStepRow`, `LaunchStepSpinner`) if starting takes longer, and on failure shows "BlackBox couldn’t start" with Try again. New tokens: `Palette.logoInk`, `Icon.alert`.
 - The recording screen follows the updated landscape design. `ActiveSessionView` locks to landscape while it's on screen (`App/OrientationLock.swift`, read by `App/AppDelegate.swift` through `@UIApplicationDelegateAdaptor`) and lets the phone turn freely again when it goes. Footage fills the left with the HUD over it (status and Muted/GPS pills top, camera hint top centre, banner under them at most 380pt wide, speed panel and zoom above the timestamp and `SegmentStatusPill`); `RecordingControlRail` (Mute, Stop, Pause) fills a 140pt rail on the right. `UI/InterfaceOrientationReader.swift` tells which side the camera cutout is on, and the rail widens to keep Stop clear of it only when it's on the rail's side. Warm and storage-low banners can be dismissed until their condition ends (`RecordingAlertBanner.Kind`). The overheating and storage-full dialogs use `AlertDialogCard(layout: .wide)` with `.blackBox(_, compact: true)` buttons side by side. The back button shows only before recording starts.
+
+## Phase 2 M0 baseline
+
+The [M0 baseline](phase2-m0-baseline.md) records the Phase 1 build, upgrade and GPS fixtures, Pause behavior, and Ghana OSRM smoke checks.
+
+### Recording Pause
+
+`ActiveSessionViewModel` detaches and finalizes the writer through `CaptureEngine`'s data-output queue on manual or critical-storage Pause. Resume waits for finalization and opens a new chunk using the current recording configuration. Stop waits for any Pause or rotation finalization before calculating session totals. Active elapsed time uses a monotonic clock and retains partial seconds across pauses. The view model skips paused checkpoints and excludes cross-pause checkpoint pairs from the saved distance. A writer stopped before its first frame produces no media entry.
+
+## Phase 2 M1 — Checkpoint encryption foundation
+
+`LocationCheckpointCipher` seals and opens the legacy checkpoint fields with AES-GCM and verifies the trip and checkpoint identity on read. `LocationEncryptionKeyStore` uses separate operations for opening an existing encrypted store and provisioning a key for an unencrypted store. Startup now opens and migrates the database off the main actor before crash recovery. Existing checkpoint reads and writes use the encrypted adapter, and deleting a session cascades to its checkpoints. The shared trip lifecycle remains part of M1.
+
+The migration was exercised with the Phase 1 fixture in a local macOS GRDB harness using an in-memory substitute for Keychain. It preserved all four checkpoints, both sessions, the video chunk and clip provenance. The harness covered WAL conversion, a simulated cleanup-pending restart, refusal to open with a missing key, checkpoint replacement, cascade deletion, and rollback followed by a successful retry. It found no fixture coordinate bytes in the database or remaining SQLite sidecar. Physical-device file protection, backup/restore, and actual process termination remain release checks.
+
+## Phase 2 M1 — Trip ownership
+
+The video entry point claims a trip through the shared `TripController` before starting location or media services. The controller guards duplicate start and Stop claims by session ID and serializes Pause, Resume, speed checkpoints, and completion snapshots. A failed or cancelled start before the writer opens releases the claim and removes the empty session record and its managed directory. The recording view model still owns sensor orchestration and the elapsed-time spans for this flow. Planned starts, mode-aware recovery, and the no-media flow remain to be wired.
+
+The Xcode build and a local GRDB lifecycle harness passed. The harness covered concurrent start claims, duplicate Stop, overlapping Pause and telemetry writes, completion after an injected write failure, late updates after completion, and discarding an unstarted trip.
+
+## Phase 2 M1 — Durable timing and recovery
+
+Session schema upgrades retain existing metrics and interpret legacy sessions as video with unknown start and stop reasons. New trips store actual mode, start and stop reasons, and active duration from monotonic recording spans. Pause, Resume, and the periodic recording checkpoint persist progress. Summary, History, and Home report the saved active duration with the legacy wall-clock fallback.
+
+Recovery records an interrupted stop and uses the latest durable boundary available from session progress, encrypted checkpoints, and finalized video chunks. No-media recovery reads session progress and checkpoints. For video with known active timing, finalized nonoverlapping chunk spans can extend the saved duration. Recovery preserves stored distance and speed values and runs once per unfinished session. The no-media entry point and planned-trip start and arrival handling remain to be wired.
+
+The Xcode build and a local GRDB fixture check passed. The check covered legacy defaults, fractional active duration, Pause checkpoint durability, mode-specific recovery evidence, and an identical result after repeated recovery. Real-device interruption and file-protection checks remain pending.
+
+## Phase 2 M1 — Deferred media setup
+
+App launch loads settings and leaves the camera, microphone, and encoder probe idle. Settings applied before the first video drive update the camera preference without constructing an AVFoundation capture session. Video preview can create the empty session, and video startup requests camera authorization before configuring its inputs and outputs. Camera denial or a missing camera shows a recording error and releases the unstarted trip.
+
+If Record Audio is enabled, startup checks microphone authorization and attaches audio input and output only when the microphone is available. The recording continues without audio if access is denied or the microphone is unavailable. A later video drive with Record Audio disabled removes any audio inputs and outputs left configured by an earlier drive. The codec is resolved and cached when the first video screen is constructed.
+
+An Xcode snippet verified that applying camera settings at launch leaves the capture engine uninitialized and that preview access creates a session with no inputs or outputs. Physical-device camera and microphone permission transitions remain to be verified.
+
+## Phase 2 M2 — Encrypted GPS trace capture
+
+The video flow consumes ordered Core Location fixes while recording. The trace sampler targets two-second spacing at higher speeds and five seconds at lower speeds, retaining course changes, movement transitions, and meaningful endpoints. Stale, duplicate, inaccurate, and implausible fixes are rejected. Pause and unresolved GPS gaps create route boundaries. The existing speed display and 60-second checkpoint stream continue to run independently.
+
+The recorder holds up to 128 accepted fixes in memory. It attempts to flush after 15 seconds, after 32 fixes, at Pause, and at Stop. Failed writes retain their batch and sequence for retry. Buffer loss or fixes still pending after Stop mark the session trace incomplete. Recovery uses the latest saved trace fix as durable evidence and marks interrupted traces incomplete.
+
+SQLite stores ordered batches with a cascading session reference. The shared AES-GCM envelope binds each batch to its record kind, session, and sequence. The existing checkpoint envelope remains compatible. The trace is available for route map work. Speed metrics still use the existing paths.
+
+A local GRDB replay harness checked the synthetic GPS fixtures, legacy checkpoint decoding, ordered writes, exact retries, recovery, and session deletion. The recorder probe verified a Pause flush, retry of an injected write failure on Stop, and incomplete coverage after a dropped update. On-device capture rates, long-drive storage, and battery impact remain unverified.
+
+## Phase 2 M2 — Distance from the recorded trace
+
+`TripDistanceAccumulator` adds geodesic legs between retained fixes in each section. Pause and GPS-gap boundaries split the route, and the sampler retains the point before a significant turn to preserve the driven corner. Two consistent stationary fixes can establish a measured zero. Sparse traces present distance as unavailable, and unresolved GPS gaps or lost fixes mark useful distance as partial.
+
+The recording HUD uses accepted fixes as they arrive. Stop saves distance from the batches that reached storage, and recovery replays the same reducer over those batches. Home, Summary, and History use saved coverage and preserve the historical distance on rows without the new field. A local GRDB replay checked straight drives, bends, detours, loops, stationary drift, pauses, GPS outages, invalid jumps, and live versus stored distance after a failed write and retry. Road measurements and the route map remain separate verification and implementation work.
+
+## Phase 2 M2 — Recorded route maps
+
+Session Summary and History detail share the recorded route card. GPS fixes split into separate lines at recorded pauses and gaps. The map fits the route on first display, supports pan and zoom, and offers a recenter control. Separate start and end markers select the original fixes, and a one-fix drive has one marker. Nearby map taps and point navigation show the fix timestamp, coordinates, and speed in the selected unit.
+
+The route loader decrypts through GRDB and simplifies only the rendered geometry. Legacy drives use trusted saved checkpoints, split at estimated fixes and long gaps, and keep their original distance. Route loading and failure do not block drive metrics. Geometry comes from local drive data and MapKit supplies the basemap. Planned-route overlays and on-device offline basemap checks remain pending.
+
+The route replay checked legacy fallback, empty and single-fix routes, gap boundaries, original point lookup, cancellation, and a 640-fix route. An interactive iPhone simulator preview rendered both route sections and their endpoint markers.
+
+## Phase 2 M3 — GPS-only recording
+
+Home offers GPS-only recording alongside the existing video quick start. Location authorization is required before claiming a GPS-only drive. The app-owned tracking controller uses the shared trip, location, speed, and trace services. It has no camera or microphone dependency and creates no media. The tracking screen shows active time, current speed, GPS status, and distance, with Pause, Resume, and Stop. An unavailable speed appears as unavailable, and a failed final save can be retried from the GPS-only screen.
+
+GPS-only drives reopen in Summary and History with their recorded metrics and map. Video actions require a playable video chunk. GPS-only drives are excluded from media merge selection and video-storage cleanup, and manual deletion removes the session and its linked location data. Physical-device background and screen-lock validation and planned starts remain pending.
+
+A local GRDB harness with simulated location authorization verified denial before trip creation, a GPS-only start, Pause and Resume, final-save retry, correct trace distance, and zero video chunks. It also checked playable video detection against the synthetic MP4 and a missing file.
+
+## Phase 2 M4 — Planned-trip persistence
+
+The database stores one armed plan at a time. Endpoints, labels, and requested mode are encrypted. Starting a planned drive inserts the session and claims its plan in one transaction. Cancellation applies to armed plans, and deleting a claimed drive also deletes its plan. A failed recorder startup can restore the plan for another attempt. Route previews and automatic triggers are pending.
+
+## Phase 2 M4 — Endpoint setup and manual start
+
+Home opens a planner with endpoint search, map pins, and current location. Drivers confirm a start and destination, choose Video or GPS only, then arm the plan. Reopening the planner shows the saved plan with Start now, Edit plan, and Cancel plan. Manual start uses the selected recorder and its existing permission handling. Route preview and region monitoring are still pending.
+
+## Phase 2 M4 — Routing and automatic transitions
+
+The planner requests an optional OSRM preview over HTTPS only after the driver selects Preview route. Configure the Xcode build setting `BLACKBOX_OSRM_BASE_URL` with the approved BlackBox routing endpoint. The checkout leaves the endpoint unset. The client caps response size and duration, blocks redirects, and stores a successful preview with its available graph version in the encrypted plan when armed. Deploying and validating the BlackBox Ghana routing service remains a release task. Its proxy must avoid storing request paths because those paths contain the selected coordinates.
+
+Automatic transitions are opt-in. App launch restores the named Core Location monitor. Region events initiate fresh-fix confirmation. The starting thresholds are a 150 m region, up to 40 m horizontal accuracy, and eight seconds of dwell with no more than five seconds between usable confirmations. Arrival requires leaving the destination area first, at least 30 seconds since start, and a reported speed of at most 4 m/s. Foreground starts use the requested recording mode. Background starts require Always authorization and use GPS only. Manual Stop and manual start remain available. The timing and device-state rules require physical testing before release.
+
+The dependency container retains an active video recording runtime through screen changes. Missing or unavailable Keychain material has a specific launch message, and an unlock event can retry opening drives. Recorded route review adds a local Route only diagram for use without basemap tiles. Planned distance stays distinct from recorded distance.
+
+Local verification covered OSRM response decoding, absence of a route, stale and weak GPS, stopping after an outage, and interruption of dwell by pass-bys. A synthetic ten-hour storage run wrote 18,000 trace fixes and 600 checkpoints. The SQLite file grew by 2,547,712 bytes and had no sidecar at measurement. This run did not measure road accuracy or battery. The simulator opened the planner and selected a start pin. It exposed a picker-state carryover that was fixed by assigning each endpoint picker its own view identity. Physical-device region delivery, locked tracking, protected storage, backup/restore, and road runs remain unverified.
+
+## Phase 2 M5 — Burned-in video location
+
+Video frames now include the speed, timestamp, place label, latitude, and longitude. The capture engine converts each video sample's presentation timestamp from the capture synchronization clock to the host clock before selecting the most recent eligible fix. A fix older than ten seconds, or an unavailable capture clock, produces a GPS-unavailable label. Fresh coordinates remain visible while place lookup is pending or unavailable. The overlay resets at the next trip and clears prior fixes when resuming a paused trip.
+
+The recording flow performs bounded reverse geocoding outside the capture queue. It uses MapKit on supported versions and Core Location on iOS 18. Place labels stay in memory and apply only within 100 metres of their lookup coordinate. Requests run no more than once every 20 seconds. Sharing and export carry the overlay as part of the original frame pixels. If rendering fails, the video still saves and the completed drive reports that some frames lack the overlay.
+
+The Xcode build passed with zero warnings. A local software-renderer probe with an adapted pixel-buffer allocator checked capture-time fix selection, stale GPS, delayed labels, overlay dimensions, and sample timing at 720p, 1080p, and portrait dimensions. The host could not verify the composed pixels. Physical-device footage, Ghana place-name quality, thermal behavior, audio sync, and external playback after trim, merge, or export remain M5 verification work.
+
+## Phase 2 M6 — Map-matching evaluation
+
+Added an offline OSRM Match evidence evaluator and synthetic screening fixture. The example lowers mean absolute distance error from 4.57 m to 2.00 m while introducing one wrong-road regression. It exercises the distinction between a distance improvement and a correct route. The app continues to use the local GPS result pending independently measured field routes and a deployed Ghana graph.
+
+Release verification still requires configured routing, physical iPhone runs for camera and background behavior, the mixed-drive storage and battery run, device upgrade and restore checks, and the TestFlight smoke test.
+
+## Phase 2 M6 — Encrypted trace storage benchmark
+
+New trace batches use a compact versioned binary payload inside the existing authenticated envelope. The payload preserves exact coordinates, timestamps, optional speed, accuracy, and section flags. The reader accepts earlier encrypted JSON batches, including an exact retry that uses the same session and sequence. Earlier builds lack the binary decoder and require rollback compatibility review before opening data written by this build.
+
+The local GRDB harness verified exact round trips, invalid payload rejection, an encrypted JSON batch followed by a binary batch, and reopening both. With 18,000 synthetic fixes and 600 checkpoints, SQLite growth fell from 2,547,712 bytes to 1,388,544 bytes, about 45% less. The measurement covers SQLite on a synthetic workload. Road capture, media bytes, and battery measurements remain part of the physical release run.
+
+## Phase 2 M6 — Automated regressions
+
+The shared BlackBox scheme runs the app-hosted BlackBoxTests Swift Testing suite. It covers legacy encrypted trace payload compatibility at the decoder, binary validation, checkpoint authentication, measured distance across pauses and GPS gaps, arrival dwell, and capture-time HUD fix selection. Run the suite on an iPhone simulator through Product → Test in Xcode.

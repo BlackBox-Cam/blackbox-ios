@@ -132,7 +132,9 @@ private extension SessionHistoryView {
                             isSelected: selectedSessionIDs.contains(session.id)
                         )
                         .task(id: session.id) {
-                            await viewModel.loadThumbnail(for: session.id)
+                            if session.recordingMode == .video {
+                                await viewModel.loadThumbnail(for: session.id)
+                            }
                         }
                         .onTapGesture {
                             guard editMode != .active else { return }
@@ -177,9 +179,9 @@ private struct HistorySessionRow: View {
 
     var body: some View {
         MediaRow(
-            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(start: session.startTime, end: session.endTime))",
-            subtitle: "\(DisplayFormatting.distance(session.totalDistanceMetres)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
-            value: DisplayFormatting.fileSize(session.totalFileSizeBytes),
+            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(seconds: session.duration()))",
+            subtitle: "\(DisplayFormatting.distance(for: session)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
+            value: session.recordingMode == .noMedia ? "GPS only" : DisplayFormatting.fileSize(session.totalFileSizeBytes),
             thumbnail: thumbnail,
             isSelected: isSelected
         )

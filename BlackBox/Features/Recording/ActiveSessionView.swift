@@ -6,9 +6,13 @@ internal import AVFoundation
 struct ActiveSessionView: View {
     @State private var viewModel: ActiveSessionViewModel
     @State private var showThermalAlert = false
+    @State private var startupError: String?
+    @State private var showStartupError = false
     @State private var hasAcknowledgedThermalEpisode = false
     @State private var dismissedBanner: RecordingAlertBanner.Kind?
     @State private var interfaceOrientation: UIInterfaceOrientation = .unknown
+    let planID: String?
+    let startReason: TripStartReason
     let onStopSession: (_ sessionId: String) -> Void
 
     /// The design's rail width.
@@ -18,8 +22,10 @@ struct ActiveSessionView: View {
     /// HUD pills sit 20pt in from the footage's edges (and clear of the cutout on the left).
     private static let hudInset: CGFloat = Spacing.s20
 
-    init(viewModel: ActiveSessionViewModel, onStopSession: @escaping (_ sessionId: String) -> Void) {
+    init(viewModel: ActiveSessionViewModel, planID: String? = nil, startReason: TripStartReason = .manual, onStopSession: @escaping (_ sessionId: String) -> Void) {
         _viewModel = State(wrappedValue: viewModel)
+        self.planID = planID
+        self.startReason = startReason
         self.onStopSession = onStopSession
     }
 
@@ -36,6 +42,7 @@ struct ActiveSessionView: View {
 
                     RecordingControlRail(
                         isMuted: viewModel.isMuted,
+                        recordsAudio: viewModel.recordsAudio,
                         sessionState: viewModel.sessionState,
                         onToggleMute: { viewModel.toggleMute() },
                         onTogglePause: { viewModel.togglePause() },
@@ -90,7 +97,15 @@ struct ActiveSessionView: View {
         .onAppear { OrientationLock.set(.landscape) }
         .onDisappear { OrientationLock.reset() }
         .task {
-            await viewModel.onAppear()
+            if let error = await viewModel.onAppear(planID: planID, reason: startReason) {
+                startupError = error
+                showStartupError = true
+            }
+        }
+        .alert("Recording unavailable", isPresented: $showStartupError, presenting: startupError) { _ in
+            Button("OK", role: .cancel) {}
+        } message: { error in
+            Text(error)
         }
         .onChange(of: viewModel.completedSessionID) { _, sessionId in
             guard let sessionId else { return }
@@ -240,6 +255,7 @@ private extension ActiveSessionView {
                 audioSessionService: AudioSessionService(),
                 storageService: StorageService(database: database),
                 database: database,
+                tripController: TripController(database: database),
                 activeVideoCodec: .hevc,
                 recordsAudio: true,
                 appSettings: AppSettings()

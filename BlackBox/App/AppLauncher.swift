@@ -1,6 +1,7 @@
 import Foundation
 import Observation
 import OSLog
+import Security
 import UIKit
 
 /// Starts BlackBox in the steps the loading screen shows, and keeps that screen up until the
@@ -14,6 +15,7 @@ final class AppLauncher {
         case failed
     }
 
+    private(set) var failureDetail: String?
     private(set) var state: State = .loading(.openingDrives)
 
     /// How long the loading screen stays up at least, so the logo finishes drawing
@@ -51,9 +53,10 @@ final class AppLauncher {
         let clock = ContinuousClock()
         let startedAt = clock.now
         state = .loading(.openingDrives)
+        failureDetail = nil
 
         do {
-            let database = try DatabaseManager()
+            let database = try await DatabaseManager.openForLaunch()
             // Best effort: a failed recovery never blocks launch.
             await CrashRecoveryService(database: database).recoverIfNeeded()
 
@@ -61,16 +64,26 @@ final class AppLauncher {
             let storageService = StorageService(database: database)
             _ = try? await storageService.storageWarningState()
 
-            state = .loading(.preparingCamera)
+            state = .loading(.loadingSettings)
             let container = DependencyContainer(database: database)
 
-            if !hasShownLogo, !UIAccessibility.isReduceMotionEnabled {
+            await container.plannedAutomation.restore()
+
+            if UIApplication.shared.applicationState != .background, !hasShownLogo, !UIAccessibility.isReduceMotionEnabled {
                 try? await clock.sleep(until: startedAt.advanced(by: Self.logoDuration))
             }
             hasShownLogo = true
             state = .ready(container)
         } catch {
             logger.error("Launch failed: \(String(describing: error), privacy: .public)")
+            switch error {
+            case LocationEncryptionKeyStore.KeyError.missingKey, LocationEncryptionKeyStore.KeyError.invalidKeyData:
+                failureDetail = "The original location encryption key is unavailable. BlackBox kept the saved drive database."
+            case LocationEncryptionKeyStore.KeyError.keychain(let status) where status == errSecInteractionNotAllowed:
+                failureDetail = "Unlock this iPhone, then try again to open your drives."
+            default:
+                break
+            }
             hasShownLogo = true
             state = .failed
         }

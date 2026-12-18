@@ -1,0 +1,97 @@
+import CryptoKit
+import Foundation
+import GRDB
+
+nonisolated struct EncryptedPlannedTrips: Sendable {
+    enum PlanError: Error {
+        case invalidEndpoints
+        case alreadyArmed
+        case incompatibleMode
+    }
+
+    private struct Payload: Codable {
+        let start: PlannedTrip.Endpoint
+        let end: PlannedTrip.Endpoint
+        let requestedMode: TripRecordingMode
+        let route: PlannedRoute?
+        let automatic: Bool?
+    }
+
+    private static let recordKind = "BlackBox.plannedTrip"
+    private let cipher: LocationPayloadCipher
+
+    init(key: SymmetricKey) {
+        cipher = LocationPayloadCipher(key: key)
+    }
+
+    func arm(_ plan: PlannedTrip, in db: Database) throws {
+        guard plan.start.isValid, plan.end.isValid else { throw PlanError.invalidEndpoints }
+        guard try armed(in: db) == nil else { throw PlanError.alreadyArmed }
+
+        try db.execute(
+            sql: "INSERT INTO plannedTrip (id, sessionId, payload) VALUES (?, NULL, ?)",
+            arguments: [plan.id, try seal(plan, sessionID: nil)]
+        )
+    }
+
+    func armed(in db: Database) throws -> PlannedTrip? {
+        try Row.fetchOne(db, sql: "SELECT id, sessionId, payload FROM plannedTrip WHERE sessionId IS NULL")
+            .map(open)
+    }
+
+    func plan(sessionID: String, in db: Database) throws -> PlannedTrip? {
+        try Row.fetchOne(
+            db, sql: "SELECT id, sessionId, payload FROM plannedTrip WHERE sessionId = ?",
+            arguments: [sessionID]
+        ).map(open)
+    }
+
+    func cancel(id: String, in db: Database) throws -> Bool {
+        try db.execute(sql: "DELETE FROM plannedTrip WHERE id = ? AND sessionId IS NULL", arguments: [id])
+        return db.changesCount == 1
+    }
+
+    func claim(id: String, session: Session, in db: Database) throws -> Bool {
+        guard let plan = try armed(in: db), plan.id == id else { return false }
+        guard session.recordingMode == plan.requestedMode ||
+            (session.startReason == .automatic && session.recordingMode == .noMedia) else {
+            throw PlanError.incompatibleMode
+        }
+        try session.insert(db)
+        try db.execute(
+            sql: "UPDATE plannedTrip SET sessionId = ?, payload = ? WHERE id = ? AND sessionId IS NULL",
+            arguments: [session.id, try seal(plan, sessionID: session.id), id]
+        )
+        return true
+    }
+
+    func discardUnstarted(sessionID: String, in db: Database) throws {
+        if let plan = try plan(sessionID: sessionID, in: db), try armed(in: db) == nil {
+            try db.execute(
+                sql: "UPDATE plannedTrip SET sessionId = NULL, payload = ? WHERE id = ?",
+                arguments: [try seal(plan, sessionID: nil), plan.id]
+            )
+        }
+        _ = try Session.deleteOne(db, key: sessionID)
+    }
+
+    private func seal(_ plan: PlannedTrip, sessionID: String?) throws -> Data {
+        let payload = try JSONEncoder().encode(Payload(start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route, automatic: plan.automatic))
+        return try cipher.seal(payload, recordKind: Self.recordKind, identity: identity(id: plan.id, sessionID: sessionID))
+    }
+
+    private func open(_ row: Row) throws -> PlannedTrip {
+        let id: String = row["id"]
+        let sessionID: String? = row["sessionId"]
+        let plaintext = try cipher.open(
+            row["payload"], recordKind: Self.recordKind, identity: identity(id: id, sessionID: sessionID)
+        )
+        let payload = try JSONDecoder().decode(Payload.self, from: plaintext)
+        return PlannedTrip(id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode, route: payload.route, automatic: payload.automatic)
+    }
+
+    private func identity(id: String, sessionID: String?) -> [String] {
+        if let sessionID { return [id, "claimed", sessionID] }
+        return [id, "armed"]
+    }
+}

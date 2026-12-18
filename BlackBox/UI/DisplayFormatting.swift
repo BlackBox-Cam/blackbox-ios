@@ -23,13 +23,23 @@ enum DisplayFormatting {
         return "\(metres.formatted(.number.precision(.fractionLength(0)))) m"
     }
 
+    static func distance(_ result: TripDistance) -> String {
+        switch result.coverage {
+        case .available: distance(result.metres)
+        case .partial: "\(distance(result.metres)) (partial)"
+        case .unavailable: "Unavailable"
+        }
+    }
+
+    static func distance(for session: Session) -> String {
+        guard let coverage = session.distanceCoverage else { return distance(session.totalDistanceMetres) }
+        return distance(TripDistance(metres: session.totalDistanceMetres, coverage: coverage))
+    }
+
     static func sessionDuration(
-        start: Date,
-        end: Date?,
+        seconds duration: TimeInterval,
         style: SessionDurationStyle
     ) -> String {
-        let duration = max(0, (end ?? .now).timeIntervalSince(start))
-
         switch style {
         case .paddedHours:
             return Duration.seconds(duration).formatted(
@@ -132,8 +142,8 @@ enum DisplayFormatting {
     }
 
     /// Compact duration for row titles: "42 min" or "1 h 05 min".
-    static func shortDuration(start: Date, end: Date?) -> String {
-        let minutes = Int(max(0, (end ?? .now).timeIntervalSince(start)) / 60)
+    static func shortDuration(seconds: TimeInterval) -> String {
+        let minutes = Int(seconds / 60)
         if minutes >= 60 {
             let remainder = minutes % 60
             let paddedRemainder = remainder < 10 ? "0\(remainder)" : "\(remainder)"

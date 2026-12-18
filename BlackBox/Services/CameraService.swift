@@ -1,4 +1,5 @@
 internal import AVFoundation
+import Foundation
 import Observation
 
 @MainActor
@@ -32,21 +33,71 @@ final class CameraService: CameraServiceProtocol {
     private(set) var currentZoomFactor: CGFloat = CameraZoomState.fallback.currentFactor
     private(set) var zoomDisplayMultiplier: CGFloat = CameraZoomState.fallback.displayMultiplier
 
-    let engine: CaptureEngine
+    enum PreparationError: LocalizedError {
+        case cameraPermissionDenied
+        case cameraUnavailable
+
+        var errorDescription: String? {
+            switch self {
+            case .cameraPermissionDenied: "Allow camera access in Settings to record video."
+            case .cameraUnavailable: "The camera is unavailable. Try starting the drive again."
+            }
+        }
+    }
+
+    @ObservationIgnored private var captureEngine: CaptureEngine?
+    @ObservationIgnored private var isConfigured = false
+
+    var engine: CaptureEngine {
+        if let captureEngine { return captureEngine }
+        let created = CaptureEngine()
+        captureEngine = created
+        return created
+    }
 
     init(
-        engine: CaptureEngine = CaptureEngine(),
+        engine: CaptureEngine? = nil,
         defaultPosition: AVCaptureDevice.Position = .back,
         recordingPreset: RecordingQualityPreset = .compact
     ) {
-        self.engine = engine
+        self.captureEngine = engine
         self.recordingPreset = recordingPreset
         self.currentPosition = UserDefaults.standard.object(forKey: Defaults.defaultCameraPositionKey) == nil
             ? defaultPosition
             : Defaults.loadDefaultCameraPosition()
         Defaults.saveDefaultCameraPosition(currentPosition)
-        engine.configure(defaultPosition: currentPosition, preset: recordingPreset)
+    }
+
+    func prepareForRecording(withAudio: Bool) async throws -> Bool {
+        guard await Self.authorize(.video) else {
+            throw PreparationError.cameraPermissionDenied
+        }
+        try Task.checkCancellation()
+
+        let audioAuthorized = if withAudio {
+            await Self.authorize(.audio)
+        } else {
+            false
+        }
+        try Task.checkCancellation()
+
+        let configuration = await engine.configure(
+            defaultPosition: currentPosition,
+            preset: recordingPreset,
+            withAudio: audioAuthorized
+        )
+        isConfigured = configuration.hasVideo
+        guard isConfigured else { throw PreparationError.cameraUnavailable }
         refreshZoomState()
+        return configuration.hasAudio
+    }
+
+    private static func authorize(_ mediaType: AVMediaType) async -> Bool {
+        switch AVCaptureDevice.authorizationStatus(for: mediaType) {
+        case .authorized: true
+        case .notDetermined: await AVCaptureDevice.requestAccess(for: mediaType)
+        default: false
+        }
     }
 
     func start() {
@@ -90,6 +141,12 @@ final class CameraService: CameraServiceProtocol {
         self.recordingPreset = recordingPreset
 
         guard !isRunning else {
+            Defaults.saveDefaultCameraPosition(defaultPosition)
+            return
+        }
+
+        guard isConfigured else {
+            currentPosition = defaultPosition
             Defaults.saveDefaultCameraPosition(defaultPosition)
             return
         }

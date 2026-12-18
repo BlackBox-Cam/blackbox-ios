@@ -240,14 +240,17 @@ final class RecordingEngine: @unchecked Sendable {
         currentChunkURL = nil
         lastAppendedAudioEndTime = nil
 
-        videoInput?.markAsFinished()
-        audioInput?.markAsFinished()
-
-        guard let writer else {
-            completion(outputURL)
+        guard let writer, writer.status == .writing else {
+            // A quick Pause or Stop can detach the writer before its first video frame.
+            if let outputURL {
+                try? FileManager.default.removeItem(at: outputURL)
+            }
+            completion(nil)
             return
         }
 
+        videoInput?.markAsFinished()
+        audioInput?.markAsFinished()
         let writerBox = AssetWriterBox(writer)
         writerBox.writer.finishWriting {
             if writerBox.writer.status == .completed {

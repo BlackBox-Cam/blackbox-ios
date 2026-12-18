@@ -28,8 +28,8 @@ struct SessionDetailView: View {
             case .idle, .loading:
                 ProgressView("Loading session…")
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
-            case .loaded:
-                detailContent
+            case .loaded(let session):
+                detailContent(session)
             case .failed(let message):
                 ContentUnavailableView(
                     "Couldn't load this drive",
@@ -64,7 +64,7 @@ struct SessionDetailView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes the video and its speed and location data.")
+            Text("This permanently deletes the drive and its recorded data.")
         }
     }
 }
@@ -97,7 +97,7 @@ private extension SessionDetailView {
         return DisplayFormatting.dayAndTime(session.startTime)
     }
 
-    var detailContent: some View {
+    func detailContent(_ session: Session) -> some View {
         ScrollView {
             VStack(spacing: Spacing.s14) {
                 if let speedChartData = viewModel.speedChartData {
@@ -115,36 +115,49 @@ private extension SessionDetailView {
                     }
                     GridRow {
                         SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
-                        SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                        if session.recordingMode == .noMedia {
+                            SessionSummaryMetricCard(title: "Recording mode", value: "GPS only")
+                        } else {
+                            SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                        }
                     }
                 }
+
+                if session.videoOverlayIncomplete == true {
+                    Text("Some video frames were saved without the recording overlay.")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+
+                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.s10) {
-                Button("Play video", systemImage: Icon.play.systemName) {
-                    guard case .loaded(let session) = viewModel.session else { return }
-                    onPlay(session.id)
-                }
-                .buttonStyle(.blackBox(.primary))
-                .accessibilityLabel("Play drive video")
-
-                HStack(spacing: Spacing.s10) {
-                    Button("Share", systemImage: Icon.share.systemName) {
-                        guard let item = viewModel.shareConfirmationItem else { return }
-                        onShare(item)
+                if viewModel.hasPlayableVideo {
+                    Button("Play video", systemImage: Icon.play.systemName) {
+                        onPlay(session.id)
                     }
-                    .buttonStyle(.blackBox(.secondary))
-                    .accessibilityLabel("Share drive")
+                    .buttonStyle(.blackBox(.primary))
+                    .accessibilityLabel("Play drive video")
 
-                    Button("Merge", systemImage: Icon.merge.systemName) {
-                        guard case .loaded(let session) = viewModel.session else { return }
-                        onMerge(session.id)
+                    HStack(spacing: Spacing.s10) {
+                        if let item = viewModel.shareConfirmationItem {
+                            Button("Share", systemImage: Icon.share.systemName) {
+                                onShare(item)
+                            }
+                            .buttonStyle(.blackBox(.secondary))
+                            .accessibilityLabel("Share drive")
+                        }
+
+                        Button("Merge", systemImage: Icon.merge.systemName) {
+                            onMerge(session.id)
+                        }
+                        .buttonStyle(.blackBox(.secondary))
+                        .accessibilityLabel("Merge this drive with others")
                     }
-                    .buttonStyle(.blackBox(.secondary))
-                    .accessibilityLabel("Merge this drive with others")
                 }
 
                 Button("Delete drive", systemImage: Icon.trash.systemName) {

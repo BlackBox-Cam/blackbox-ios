@@ -8,8 +8,10 @@ final class SessionSummaryViewModel {
     private(set) var locationPointCount: Int = 0
     /// Speed over time; `nil` when the drive has too few location points to draw.
     private(set) var speedChartData: SpeedChartData?
-    private(set) var chunkCount: Int = 0
+    private(set) var hasPlayableVideo = false
     private(set) var isDeleting = false
+
+    let recordedRoute: RecordedRouteViewModel
 
     private let sessionId: String
     private let database: DatabaseManagerProtocol
@@ -28,6 +30,7 @@ final class SessionSummaryViewModel {
         self.database = database
         self.storageService = storageService
         self.appSettings = appSettings
+        self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
     }
 
     func onAppear() {
@@ -44,7 +47,10 @@ final class SessionSummaryViewModel {
                 }
 
                 let locationPoints = try await database.fetchLocationPoints(sessionId: sessionId)
-                let videoChunks = try await database.fetchVideoChunks(sessionId: sessionId)
+                if loadedSession.recordingMode == .video {
+                    let chunks = (try? await database.fetchVideoChunks(sessionId: sessionId)) ?? []
+                    hasPlayableVideo = await MediaPathResolver.hasPlayableVideo(in: chunks)
+                }
                 try Task.checkCancellation()
 
                 locationPointCount = locationPoints.count
@@ -54,7 +60,6 @@ final class SessionSummaryViewModel {
                     usesMph: appSettings.usesMph,
                     unitLabel: appSettings.speedUnitLabel
                 )
-                chunkCount = videoChunks.count
                 session = .loaded(loadedSession)
             } catch is CancellationError {
                 return
@@ -67,7 +72,7 @@ final class SessionSummaryViewModel {
     var formattedDuration: String {
         guard case .loaded(let loadedSession) = session else { return "--:--:--" }
 
-        let totalSeconds = max(0, Int((loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)))
+        let totalSeconds = Int(loadedSession.duration())
         let hours = totalSeconds / 3_600
         let minutes = (totalSeconds % 3_600) / 60
         let seconds = totalSeconds % 60
@@ -78,7 +83,7 @@ final class SessionSummaryViewModel {
     var formattedDistance: String {
         guard case .loaded(let loadedSession) = session else { return "0 m" }
 
-        return DisplayFormatting.distance(loadedSession.totalDistanceMetres)
+        return DisplayFormatting.distance(for: loadedSession)
     }
 
     var formattedAverageSpeed: String {
@@ -99,17 +104,12 @@ final class SessionSummaryViewModel {
     }
 
     var shareConfirmationItem: ShareConfirmationItem? {
-        guard case .loaded(let loadedSession) = session else { return nil }
-
-        let durationSeconds = max(
-            0,
-            (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)
-        )
+        guard hasPlayableVideo, case .loaded(let loadedSession) = session else { return nil }
 
         return ShareConfirmationItem(
             source: .session(loadedSession.id),
             fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
-            durationSeconds: durationSeconds,
+            durationSeconds: loadedSession.duration(),
             fileSizeBytes: loadedSession.totalFileSizeBytes
         )
     }
@@ -123,6 +123,7 @@ final class SessionSummaryViewModel {
         do {
             try await storageService.deleteSessionData(sessionId: sessionId)
             try await database.deleteSession(id: sessionId)
+            recordedRoute.invalidate()
             return true
         } catch {
             session = .failed(error.localizedDescription)

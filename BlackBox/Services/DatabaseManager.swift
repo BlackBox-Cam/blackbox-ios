@@ -1,37 +1,81 @@
 import Foundation
 import GRDB
 
-final class DatabaseManager: DatabaseManagerProtocol, Sendable {
+nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     let dbQueue: DatabaseQueue
+    private let locationCheckpoints: EncryptedLocationCheckpoints
+    private let tripTraces: EncryptedTripTraces
+    private let plannedTrips: EncryptedPlannedTrips
 
-    private static let requiredTables: Set<String> = [
-        "session",
-        "locationPoint",
-        "videoChunk",
-        "editedClip"
-    ]
+    @concurrent
+    static func openForLaunch() async throws -> DatabaseManager {
+        try Task.checkCancellation()
+        return try DatabaseManager()
+    }
 
-    init() throws {
-        let fileManager = FileManager.default
-        let appSupport = try fileManager.url(
+    convenience init() throws {
+        let appSupport = try FileManager.default.url(
             for: .applicationSupportDirectory,
             in: .userDomainMask,
             appropriateFor: nil,
             create: true
         )
+        try self.init(
+            databaseURL: appSupport.appending(path: "blackbox.sqlite"),
+            locationKeyStore: LocationEncryptionKeyStore(service: Bundle.main.bundleIdentifier ?? "blackbox")
+        )
+    }
 
-        let dbURL = appSupport.appending(path: "blackbox.sqlite")
-        dbQueue = try DatabaseQueue(path: dbURL.path(percentEncoded: false))
-
-        if try !tablesExist() {
-            try createTables()
-        }
+    init(databaseURL: URL, locationKeyStore: LocationEncryptionKeyStore) throws {
+        var configuration = Configuration()
+        // Acquire the write reservation before reading transition state in a write transaction.
+        configuration.defaultTransactionKind = .immediate
+        configuration.busyMode = .timeout(2)
+        let queue = try DatabaseQueue(path: databaseURL.path(percentEncoded: false), configuration: configuration)
+        try FileManager.default.setAttributes(
+            [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
+            ofItemAtPath: databaseURL.path(percentEncoded: false)
+        )
+        try Self.createTables(in: queue)
+        locationCheckpoints = try EncryptedLocationCheckpoints(queue: queue, keyStore: locationKeyStore)
+        let key = try locationKeyStore.loadExistingKey()
+        tripTraces = EncryptedTripTraces(key: key)
+        plannedTrips = EncryptedPlannedTrips(key: key)
+        dbQueue = queue
         try addMissingColumns()
     }
 
     /// Columns added after the first release, for databases created before them.
     private func addMissingColumns() throws {
         try dbQueue.write { db in
+            let sessionColumns = Set(try db.columns(in: Session.databaseTableName).map(\.name))
+            try db.alter(table: Session.databaseTableName) { table in
+                if !sessionColumns.contains("recordingMode") {
+                    table.add(column: "recordingMode", .text).notNull().defaults(to: TripRecordingMode.video.rawValue)
+                }
+                if !sessionColumns.contains("startReason") {
+                    table.add(column: "startReason", .text)
+                }
+                if !sessionColumns.contains("stopReason") {
+                    table.add(column: "stopReason", .text)
+                }
+                if !sessionColumns.contains("activeDurationSeconds") {
+                    table.add(column: "activeDurationSeconds", .double)
+                }
+                if !sessionColumns.contains("lastRecordedAt") {
+                    table.add(column: "lastRecordedAt", .datetime)
+                }
+                if !sessionColumns.contains("videoOverlayIncomplete") {
+                    table.add(column: "videoOverlayIncomplete", .boolean)
+                }
+                if !sessionColumns.contains("traceIncomplete") {
+                    table.add(column: "traceIncomplete", .boolean)
+                }
+                if !sessionColumns.contains("distanceCoverage") {
+                    table.add(column: "distanceCoverage", .text)
+                }
+            }
+
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
             if !clipColumns.contains("mergeParts") {
                 try db.alter(table: EditedClip.databaseTableName) { t in
@@ -41,21 +85,9 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         }
     }
 
-    private func tablesExist() throws -> Bool {
-        try dbQueue.read { db in
-            for table in Self.requiredTables {
-                if try !db.tableExists(table) {
-                    return false
-                }
-            }
-
-            return true
-        }
-    }
-
-    private func createTables() throws {
-        try dbQueue.write { db in
-            try db.create(table: Session.databaseTableName) { t in
+    private static func createTables(in queue: DatabaseQueue) throws {
+        try queue.write { db in
+            try db.create(table: Session.databaseTableName, options: .ifNotExists) { t in
                 t.column("id", .text).primaryKey()
                 t.column("startTime", .datetime).notNull()
                 t.column("endTime", .datetime)
@@ -66,21 +98,24 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 t.column("totalFileSizeBytes", .integer).notNull().defaults(to: 0)
             }
 
-            try db.create(table: LocationPoint.databaseTableName) { t in
-                t.column("id", .text).primaryKey()
-                t.column("sessionId", .text)
-                    .notNull()
-                    .references(Session.databaseTableName, onDelete: .cascade)
-                t.column("latitude", .double).notNull()
-                t.column("longitude", .double).notNull()
-                t.column("altitudeMetres", .double)
-                t.column("speedKmh", .double).notNull()
-                t.column("accuracyMetres", .double).notNull()
-                t.column("timestamp", .datetime).notNull()
-                t.column("isEstimated", .boolean).notNull().defaults(to: false)
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS plannedTrip (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT UNIQUE REFERENCES session(id) ON DELETE CASCADE,
+                    payload BLOB NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS plannedTrip_oneArmed ON plannedTrip ((1))
+                    WHERE sessionId IS NULL;
+                """)
+
+            try db.create(table: "tripTraceBatch", options: .ifNotExists) { t in
+                t.column("sessionId", .text).notNull().references(Session.databaseTableName, onDelete: .cascade)
+                t.column("sequence", .integer).notNull()
+                t.column("payload", .blob).notNull()
+                t.primaryKey(["sessionId", "sequence"])
             }
 
-            try db.create(table: VideoChunk.databaseTableName) { t in
+            try db.create(table: VideoChunk.databaseTableName, options: .ifNotExists) { t in
                 t.column("id", .text).primaryKey()
                 t.column("sessionId", .text)
                     .notNull()
@@ -93,7 +128,7 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 t.column("resolution", .text).notNull()
             }
 
-            try db.create(table: EditedClip.databaseTableName) { t in
+            try db.create(table: EditedClip.databaseTableName, options: .ifNotExists) { t in
                 t.column("id", .text).primaryKey()
                 t.column("sourceSessionIds", .text).notNull()
                 t.column("sourceChunkIds", .text).notNull()
@@ -156,23 +191,84 @@ final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         }.value
     }
 
+    // MARK: - Planned trips
+
+    func armPlan(_ plan: PlannedTrip) async throws {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.arm(plan, in: $0) }
+        }.value
+    }
+
+    func fetchArmedPlan() async throws -> PlannedTrip? {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.read { try plannedTrips.armed(in: $0) }
+        }.value
+    }
+
+    func fetchPlan(sessionID: String) async throws -> PlannedTrip? {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.read { try plannedTrips.plan(sessionID: sessionID, in: $0) }
+        }.value
+    }
+
+    func cancelPlan(id: String) async throws -> Bool {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.cancel(id: id, in: $0) }
+        }.value
+    }
+
+    func claimPlan(id: String, session: Session) async throws -> Bool {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.claim(id: id, session: session, in: $0) }
+        }.value
+    }
+
+    func discardUnstartedSession(id: String) async throws {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.discardUnstarted(sessionID: id, in: $0) }
+        }.value
+    }
+
     // MARK: - LocationPoint
 
     func saveLocationPoint(_ point: LocationPoint) async throws {
-        try await Task.detached { [dbQueue] in
+        try await Task.detached { [dbQueue, locationCheckpoints] in
             try dbQueue.write { db in
-                try point.save(db)
+                try locationCheckpoints.save(point, in: db)
             }
         }.value
     }
 
     func fetchLocationPoints(sessionId: String) async throws -> [LocationPoint] {
-        try await Task.detached { [dbQueue] in
+        try await Task.detached { [dbQueue, locationCheckpoints] in
             try dbQueue.read { db in
-                try LocationPoint
-                    .filter(Column("sessionId") == sessionId)
-                    .order(Column("timestamp").asc)
-                    .fetchAll(db)
+                try locationCheckpoints.fetch(sessionId: sessionId, in: db)
+            }
+        }.value
+    }
+
+    // MARK: - Trip trace
+
+    func saveTraceBatch(_ batch: TripTraceBatch) async throws {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.write { db in
+                try tripTraces.save(batch, in: db)
+            }
+        }.value
+    }
+
+    func fetchTraceBatches(sessionID: String) async throws -> [TripTraceBatch] {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.read { db in
+                try tripTraces.fetch(sessionID: sessionID, in: db)
+            }
+        }.value
+    }
+
+    func fetchTraceDistance(sessionID: String) async throws -> TripDistanceAccumulator {
+        try await Task.detached { [dbQueue, tripTraces] in
+            try dbQueue.read { db in
+                try tripTraces.distance(sessionID: sessionID, in: db)
             }
         }.value
     }

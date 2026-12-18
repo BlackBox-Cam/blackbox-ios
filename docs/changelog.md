@@ -2,6 +2,91 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M6 regression suite
+
+- Added a shared Swift Testing target for trace payload compatibility, checkpoint authentication, measured distance, arrival dwell, and capture-time HUD selection.
+
+## 2026-12-18 — Phase 2 M6 compact trace storage
+
+- New encrypted trace batches use a smaller lossless payload. Previously saved traces still open.
+
+## 2026-12-18 — Phase 2 M6 matching evaluation
+
+- Added offline comparison of GPS and OSRM Match using independent distance and road references.
+
+## 2026-12-18 — Phase 2 M5 video location overlay
+
+- Burned fresh latitude, longitude, and a nearby place label into recorded video, alongside speed and timestamp.
+- Added sharing disclosure and a saved-drive notice when some frames lack the overlay.
+
+## 2026-12-18 — Planned routing and automatic trips
+
+- Added optional OSRM previews, separately displayed planned distance, and opt-in automatic start and arrival stop.
+- Added a route-only diagram for offline review, app-owned video recording lifetime, and clearer encrypted-storage launch errors.
+
+## 2026-12-18 — Phase 2 M4 drive planner
+
+- Added endpoint search, map pins, and current location in the Home planner.
+- Armed plans can be edited, canceled, or started manually in the selected recording mode.
+
+## 2026-12-18 — Phase 2 M4 planned-trip storage
+
+- Added encrypted planned endpoints, durable arming, and atomic claims through the shared trip controller.
+
+## 2026-12-17 — Phase 2 M3 GPS-only drives
+
+- Added GPS-only recording with Pause, Resume, Stop, and save retry.
+- Summary and History keep GPS-only metrics and maps while hiding media actions for drives without playable video.
+
+## 2026-12-17 — Phase 2 M2 recorded route maps
+
+- Session Summary and History detail show route sections, start and end markers, and an inspector for original GPS fixes.
+- Older drives display a lower-detail route from available GPS checkpoints.
+
+## 2026-12-17 — Phase 2 M2 recorded distance
+
+- Live, saved, and recovered drive distance use the accepted GPS trace, preserving turns and excluding route gaps.
+- Distance shows partial or unavailable coverage where appropriate and keeps historical metrics for older drives.
+
+## 2026-12-17 — Phase 2 M2 GPS trace capture
+
+- Video drives persist filtered GPS traces in encrypted batches with pause and GPS-gap boundaries.
+- Crash recovery uses the latest saved trace fix and labels interrupted traces incomplete.
+
+## 2026-12-17 — Phase 2 M1 deferred media setup
+
+- Camera and microphone setup begins in the video recording flow. Launch leaves the capture session and codec probe idle.
+- Unavailable camera access shows a recording error. Video still records with audio off when the microphone is disabled or unavailable.
+
+## 2026-12-17 — Phase 2 M1 trip timing and recovery
+
+- Trips store recording mode, start and stop reasons, and active duration. Drive duration displays use the saved active duration when available.
+- Crash recovery uses the latest saved recording evidence for the trip mode and records an interrupted stop.
+
+## 2026-12-17 — Phase 2 M1 trip ownership
+
+- The app-owned trip controller guards duplicate video starts and Stop claims and writes session transitions and speed checkpoints in order.
+- A failed startup releases the trip claim and cleans up the empty session.
+
+## 2026-12-17 — Phase 2 M1 checkpoint migration
+
+- Database startup migrates Phase 1 checkpoints to encrypted storage and retries unfinished cleanup before opening the drive library.
+- Checkpoint reads, writes, and session deletion use the encrypted table through the existing database API.
+
+## 2026-12-17 — Phase 2 M1 encryption foundation
+
+- Added a versioned checkpoint cipher that authenticates the checkpoint and trip identity, plus a Keychain store for the encryption key.
+
+## 2026-12-17 — Recording Pause
+
+- Manual and critical-storage Pause close the active video and audio chunk. Resume opens a new chunk, so playback omits the paused interval.
+- Paused location checkpoints are skipped, and the saved distance excludes jumps across a pause.
+
+## 2026-12-17 — Phase 2 M0 baseline
+
+- Added a synthetic Phase 1 SQLite upgrade fixture and nine GPS replay scenarios for persistence and telemetry work.
+- Recorded the Phase 1 build, Pause investigation, and OSRM Route smoke checks on three Ghanaian corridors.
+
 ## 2026-12-17 — Landscape recording screen
 
 ### Changed

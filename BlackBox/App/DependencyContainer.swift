@@ -25,6 +25,10 @@ final class SessionLibraryRefreshController {
 final class DependencyContainer {
     let appSettings: AppSettings
     let database: DatabaseManagerProtocol
+    let tripController: TripController
+    let trackingTrip: TrackingTripController
+    let plannedAutomation: PlannedTripAutomation
+    private var activeVideoTrip: ActiveSessionViewModel?
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
     let speedService: SpeedServiceProtocol
@@ -33,7 +37,11 @@ final class DependencyContainer {
     let storageService: StorageServiceProtocol
     let videoEditorService: VideoEditorService
     let shareService: ShareService
-    let activeVideoCodec: VideoCodec
+    private lazy var activeVideoCodec: VideoCodec = {
+        let codec = VideoCodecDetector.preferredCodecForRecording()
+        UserDefaults.standard.set(codec.rawValue, forKey: "blackbox.activeVideoCodec")
+        return codec
+    }()
     let clipsLibraryRefreshController: ClipsLibraryRefreshController
     let sessionLibraryRefreshController: SessionLibraryRefreshController
     let thumbnailStore: ThumbnailStore
@@ -49,12 +57,20 @@ final class DependencyContainer {
         storageService: StorageServiceProtocol,
         videoEditorService: VideoEditorService,
         shareService: ShareService,
-        activeVideoCodec: VideoCodec,
         clipsLibraryRefreshController: ClipsLibraryRefreshController = ClipsLibraryRefreshController(),
         sessionLibraryRefreshController: SessionLibraryRefreshController = SessionLibraryRefreshController()
     ) {
         self.appSettings = appSettings
         self.database = database
+        let tripController = TripController(database: database)
+        self.tripController = tripController
+        let tracking = TrackingTripController(
+            trips: tripController, database: database, location: locationService, speed: speedService, settings: appSettings
+        )
+        self.trackingTrip = tracking
+        let automation = PlannedTripAutomation(database: database, tracking: tracking, trips: tripController)
+        self.plannedAutomation = automation
+        tracking.automation = automation
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
@@ -63,7 +79,6 @@ final class DependencyContainer {
         self.storageService = storageService
         self.videoEditorService = videoEditorService
         self.shareService = shareService
-        self.activeVideoCodec = activeVideoCodec
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.thumbnailStore = ThumbnailStore(database: database, storageService: storageService)
@@ -77,8 +92,6 @@ final class DependencyContainer {
     /// as its own step.
     convenience init(database: DatabaseManager) {
         let appSettings = AppSettings()
-        let activeCodec = VideoCodecDetector.preferredCodecForRecording()
-        UserDefaults.standard.set(activeCodec.rawValue, forKey: "blackbox.activeVideoCodec")
         let cameraService = CameraService(
             defaultPosition: appSettings.defaultCameraPosition,
             recordingPreset: appSettings.recordingPreset
@@ -95,7 +108,6 @@ final class DependencyContainer {
             storageService: StorageService(database: database),
             videoEditorService: VideoEditorService(),
             shareService: ShareService(),
-            activeVideoCodec: activeCodec,
             clipsLibraryRefreshController: ClipsLibraryRefreshController(),
             sessionLibraryRefreshController: SessionLibraryRefreshController()
         )
@@ -120,6 +132,7 @@ final class DependencyContainer {
     }
 
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
+        if let activeVideoTrip { return activeVideoTrip }
         applySettings()
         return ActiveSessionViewModel(
             cameraService: cameraService,
@@ -129,6 +142,9 @@ final class DependencyContainer {
             audioSessionService: audioSessionService,
             storageService: storageService,
             database: database,
+            tripController: tripController,
+            plannedAutomation: plannedAutomation,
+            retainWhileRecording: { [weak self] model in self?.activeVideoTrip = model },
             activeVideoCodec: activeVideoCodec,
             recordsAudio: appSettings.recordAudio,
             appSettings: appSettings

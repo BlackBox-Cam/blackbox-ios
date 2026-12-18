@@ -1,0 +1,216 @@
+{
+  "name": "Synthetic Match screening examples",
+  "synthetic": true,
+  "sections": [
+    {
+      "id": "sharp-turn",
+      "gpsDistanceMetres": 91,
+      "referenceDistanceMetres": 100,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": true,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 0
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 99,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "parallel-road",
+      "gpsDistanceMetres": 105,
+      "referenceDistanceMetres": 100,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": false,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 1
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 100,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "outlier",
+      "gpsDistanceMetres": 105,
+      "referenceDistanceMetres": 100,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": true,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          null
+        ],
+        "matchings": [
+          {
+            "distance": 101,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "split-match",
+      "gpsDistanceMetres": 44,
+      "referenceDistanceMetres": 45,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": true,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 0
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 45,
+            "confidence": 0.95
+          },
+          {
+            "distance": 45,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "stationary",
+      "gpsDistanceMetres": 0,
+      "referenceDistanceMetres": 0,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": true,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 0
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 22,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "detour",
+      "gpsDistanceMetres": 110,
+      "referenceDistanceMetres": 108,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": true,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 0
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 240,
+            "confidence": 0.95
+          }
+        ]
+      }
+    },
+    {
+      "id": "wrong-road-despite-confidence",
+      "gpsDistanceMetres": 110,
+      "referenceDistanceMetres": 100,
+      "fixCount": 2,
+      "gpsOnDrivenRoad": true,
+      "matchOnDrivenRoad": false,
+      "match": {
+        "code": "Ok",
+        "data_version": "synthetic",
+        "tracepoints": [
+          {
+            "matchings_index": 0,
+            "waypoint_index": 0,
+            "alternatives_count": 0
+          },
+          {
+            "matchings_index": 0,
+            "waypoint_index": 1,
+            "alternatives_count": 0
+          }
+        ],
+        "matchings": [
+          {
+            "distance": 100,
+            "confidence": 0.95
+          }
+        ]
+      }
+    }
+  ]
+}

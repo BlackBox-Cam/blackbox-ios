@@ -178,6 +178,8 @@ enum RecordingSheet: Identifiable {
 
 ### 2.4 Service Layer
 
+`DependencyContainer` owns a main-actor `TripController`. The controller claims the current trip and orders durable session writes independently of camera and navigation. The dependency container defers camera graph creation and the codec probe to the video flow. The capture service requests camera permission before configuring video and attaches microphone input only when audio is enabled and authorized. The active recording view model uses it for video. The app-owned GPS-only controller uses the same trip claims and trace capture along with the shared location and speed services. It can continue recording independently of the tracking screen.
+
 Services are long-lived singleton-style objects. They outlive any individual screen. Each service exposes a protocol for testability and is created once in `DependencyContainer`.
 
 | Service | Isolation | Protocol | Responsibility |
@@ -222,7 +224,11 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 - **Speed in M2:** Placeholder `0` (real speed pipeline is implemented in M3).
 - **Foreground requirement:** iOS camera capture is expected to run while the app is in the foreground; prevent auto-lock during active recording and handle capture interruptions gracefully if the app is backgrounded.
 
+The capture engine consumes a timestamped HUD snapshot on its video queue. Place lookup runs outside capture, and the renderer preserves original sample timing when it replaces frame pixels.
+
 ### 2.6 Data Layer
+
+Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. Database startup converts legacy checkpoint rows before crash recovery. Planned-trip storage encrypts endpoints and links the plan to its recording in the session-creation transaction. The Home planner uses the recording coordinator to route manual starts through the Video or GPS-only flow. An app-owned monitor restores automatic plans at launch and uses fresh location evidence before requesting a start or an arrival stop. Session rows also store the recording mode, start and stop reasons, and the latest durable active duration and wall-clock boundary. Existing checkpoint callers continue to use `LocationPoint`; GRDB stores the authenticated ciphertext and the IDs needed for lookup and deletion. The video flow also consumes ordered Core Location fixes independently of legacy checkpoints. It stores encrypted trace batches linked to the session and deletes them with the session. New batches use a versioned binary payload. The same reader supports legacy JSON batches under the existing encrypted envelope. An incremental distance accumulator serves live capture, finalization, and recovery. Saved distance coverage distinguishes a measured zero from missing or partial evidence. Summary and History share a route view model. It decrypts saved traces through the database service and prepares simplified MapKit geometry off the main actor while preserving the original fixes for inspection.
 
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|

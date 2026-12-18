@@ -8,8 +8,10 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     private(set) var locationPointCount: Int = 0
     /// Speed over time; `nil` when the drive has too few location points to draw.
     private(set) var speedChartData: SpeedChartData?
-    private(set) var chunkCount: Int = 0
+    private(set) var hasPlayableVideo = false
     private(set) var isDeleting = false
+
+    let recordedRoute: RecordedRouteViewModel
 
     private let sessionId: String
     private let database: DatabaseManagerProtocol
@@ -33,6 +35,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.appSettings = appSettings
+        self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
         self.thermalMonitor = thermalMonitor
     }
 
@@ -54,10 +57,11 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
                 }
 
                 async let locationPoints = database.fetchLocationPoints(sessionId: sessionId)
-                async let videoChunks = database.fetchVideoChunks(sessionId: sessionId)
-
+                if loadedSession.recordingMode == .video {
+                    let chunks = (try? await database.fetchVideoChunks(sessionId: sessionId)) ?? []
+                    hasPlayableVideo = await MediaPathResolver.hasPlayableVideo(in: chunks)
+                }
                 let resolvedLocationPoints = try await locationPoints
-                let resolvedVideoChunks = try await videoChunks
                 try Task.checkCancellation()
 
                 locationPointCount = resolvedLocationPoints.count
@@ -67,7 +71,6 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
                     usesMph: appSettings.usesMph,
                     unitLabel: appSettings.speedUnitLabel
                 )
-                chunkCount = resolvedVideoChunks.count
                 session = .loaded(loadedSession)
             } catch is CancellationError {
                 return
@@ -81,8 +84,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         guard case .loaded(let loadedSession) = session else { return "--:--:--" }
 
         return DisplayFormatting.sessionDuration(
-            start: loadedSession.startTime,
-            end: loadedSession.endTime,
+            seconds: loadedSession.duration(),
             style: .paddedHours
         )
     }
@@ -90,7 +92,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     var formattedDistance: String {
         guard case .loaded(let loadedSession) = session else { return "0 m" }
 
-        return DisplayFormatting.distance(loadedSession.totalDistanceMetres)
+        return DisplayFormatting.distance(for: loadedSession)
     }
 
     var formattedAverageSpeed: String {
@@ -113,12 +115,12 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     }
 
     var shareConfirmationItem: ShareConfirmationItem? {
-        guard case .loaded(let loadedSession) = session else { return nil }
+        guard hasPlayableVideo, case .loaded(let loadedSession) = session else { return nil }
 
         return ShareConfirmationItem(
             source: .session(loadedSession.id),
             fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
-            durationSeconds: max(0, (loadedSession.endTime ?? .now).timeIntervalSince(loadedSession.startTime)),
+            durationSeconds: loadedSession.duration(),
             fileSizeBytes: loadedSession.totalFileSizeBytes
         )
     }
@@ -132,6 +134,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         do {
             try await storageService.deleteSessionData(sessionId: sessionId)
             try await database.deleteSession(id: sessionId)
+            recordedRoute.invalidate()
             sessionLibraryRefreshController.invalidate()
             return true
         } catch {

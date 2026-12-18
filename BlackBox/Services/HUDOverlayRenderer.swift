@@ -5,7 +5,7 @@ import CoreGraphics
 import CoreText
 import OSLog
 
-/// Renders a lightweight HUD overlay (timestamp + speed) onto captured video frames.
+/// Renders a lightweight HUD overlay (timestamp, speed and location) onto captured video frames.
 ///
 /// `nonisolated(unsafe)` storage is used because the project enables default MainActor isolation, but this renderer
 /// must run off-main on AVFoundation's capture callback queue.
@@ -32,7 +32,7 @@ final class HUDOverlayRenderer: @unchecked Sendable {
         self.ciContext = ciContext
     }
 
-    nonisolated func render(sampleBuffer: CMSampleBuffer, speedText: String) -> CMSampleBuffer? {
+    nonisolated func render(sampleBuffer: CMSampleBuffer, snapshot: VideoHUDSnapshot, captureTime: Date?) -> CMSampleBuffer? {
 #if DEBUG
         let perfStart = CFAbsoluteTimeGetCurrent()
 #endif
@@ -53,13 +53,16 @@ final class HUDOverlayRenderer: @unchecked Sendable {
             return nil
         }
 
-        let timestampText = timestampTextForCurrentSecond()
-        let overlayImage = overlayImageIfNeeded(
-            timestampText: timestampText,
-            speedText: speedText,
+        let timestampText = timestampText(at: captureTime ?? .now)
+        let location = snapshot.locationLines(at: captureTime)
+        guard let overlayImage = overlayImageIfNeeded(
+            lines: [timestampText, snapshot.speed, location.place, location.coordinates],
             canvasWidth: width,
             canvasHeight: height
-        )
+        ) else {
+            logFirstFailureIfNeeded("Could not draw video overlay")
+            return nil
+        }
 
         let sourceImage = CIImage(cvPixelBuffer: imageBuffer)
         let composed = overlayImage
@@ -103,8 +106,8 @@ private extension HUDOverlayRenderer {
         .minute()
         .second()
 
-    nonisolated func timestampTextForCurrentSecond() -> String {
-        let epochSecond = Int64(Date.now.timeIntervalSince1970)
+    nonisolated func timestampText(at date: Date) -> String {
+        let epochSecond = Int64(date.timeIntervalSince1970)
         if cachedTimestampSecond == epochSecond, let cachedTimestampText {
             return cachedTimestampText
         }
@@ -141,108 +144,68 @@ private extension HUDOverlayRenderer {
         pixelBufferPoolHeight = height
     }
 
-    nonisolated func overlayImageIfNeeded(
-        timestampText: String,
-        speedText: String,
-        canvasWidth: Int,
-        canvasHeight: Int
-    ) -> CIImage {
-        let key = "\(timestampText)|\(speedText)|\(canvasWidth)x\(canvasHeight)"
+    nonisolated func overlayImageIfNeeded(lines: [String], canvasWidth: Int, canvasHeight: Int) -> CIImage? {
+        let key = lines.joined(separator: "\n") + "|\(canvasWidth)x\(canvasHeight)"
+        if cachedOverlayKey == key, let cachedOverlayImage { return cachedOverlayImage }
 
-        if cachedOverlayKey == key, let cachedOverlayImage {
-            return cachedOverlayImage
-        }
+        let scale = max(0.75, min(CGFloat(canvasWidth) / 1280, CGFloat(canvasHeight) / 720))
+        let margin = 16 * scale
+        guard let overlay = makeOverlayCIImage(lines: lines, scale: scale, maximumWidth: CGFloat(canvasWidth) - 2 * margin)
+        else { return nil }
 
-        let overlay = makeOverlayCIImage(timestampText: timestampText, speedText: speedText)
-
-        let padding: CGFloat = 16
-        let x: CGFloat = padding
-        let yFromTop: CGFloat = padding
-
-        // Core Image origin is bottom-left.
-        let y = CGFloat(canvasHeight) - overlay.extent.height - yFromTop
-        let positioned = overlay.transformed(by: CGAffineTransform(translationX: x, y: y))
-
+        let y = CGFloat(canvasHeight) - overlay.extent.height - margin
+        guard y >= 0 else { return nil }
+        let positioned = overlay.transformed(by: CGAffineTransform(translationX: margin, y: y))
         cachedOverlayKey = key
         cachedOverlayImage = positioned
         return positioned
     }
 
-    nonisolated func makeOverlayCIImage(timestampText: String, speedText: String) -> CIImage {
-        let timestampFont = CTFontCreateWithName("Menlo" as CFString, 18, nil)
-        let speedFont = CTFontCreateWithName("Menlo-Bold" as CFString, 20, nil)
+    nonisolated func makeOverlayCIImage(lines: [String], scale: CGFloat, maximumWidth: CGFloat) -> CIImage? {
+        let horizontalPadding = ceil(12 * scale)
+        let verticalPadding = ceil(10 * scale)
+        let spacing = ceil(5 * scale)
+        let availableWidth = maximumWidth - horizontalPadding * 2
+        guard availableWidth > 0 else { return nil }
+        let white = CGColor(gray: 1, alpha: 1)
 
-        let white = CGColor(gray: 1.0, alpha: 1.0)
-        let timestampAttributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): timestampFont,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): white
-        ]
-
-        let speedAttributes: [NSAttributedString.Key: Any] = [
-            NSAttributedString.Key(kCTFontAttributeName as String): speedFont,
-            NSAttributedString.Key(kCTForegroundColorAttributeName as String): white
-        ]
-
-        let timestampLine = CTLineCreateWithAttributedString(NSAttributedString(string: timestampText, attributes: timestampAttributes))
-        let speedLine = CTLineCreateWithAttributedString(NSAttributedString(string: speedText, attributes: speedAttributes))
-
-        var tsAscent: CGFloat = 0
-        var tsDescent: CGFloat = 0
-        let tsWidth = CGFloat(CTLineGetTypographicBounds(timestampLine, &tsAscent, &tsDescent, nil))
-        let tsHeight = tsAscent + tsDescent
-
-        var spAscent: CGFloat = 0
-        var spDescent: CGFloat = 0
-        let spWidth = CGFloat(CTLineGetTypographicBounds(speedLine, &spAscent, &spDescent, nil))
-        let spHeight = spAscent + spDescent
-
-        let horizontalPadding: CGFloat = 12
-        let verticalPadding: CGFloat = 10
-        let spacing: CGFloat = 6
-
-        let width = max(tsWidth, spWidth) + horizontalPadding * 2
-        let height = tsHeight + spHeight + spacing + verticalPadding * 2
-
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        let bytesPerRow = Int(width) * 4
-
+        let rows = lines.enumerated().map { index, text -> (line: CTLine, ascent: CGFloat, descent: CGFloat, width: CGFloat) in
+            let bold = index == 1
+            let font = CTFontCreateWithName((bold ? "Menlo-Bold" : "Menlo") as CFString, (bold ? 22 : 20) * scale, nil)
+            let attributes: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): font,
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): white
+            ]
+            let original = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
+            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
+            let line = CTLineCreateTruncatedLine(original, Double(availableWidth), .end, ellipsis) ?? original
+            var ascent: CGFloat = 0
+            var descent: CGFloat = 0
+            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
+            return (line, ascent, descent, min(CGFloat(width), availableWidth))
+        }
+        let width = Int(ceil((rows.map { $0.width }.max() ?? 0) + 2 * horizontalPadding))
+        let height = Int(ceil(rows.reduce(0) { $0 + $1.ascent + $1.descent } + spacing * CGFloat(rows.count - 1) + 2 * verticalPadding))
         guard let context = CGContext(
-            data: nil,
-            width: Int(width),
-            height: Int(height),
-            bitsPerComponent: 8,
-            bytesPerRow: bytesPerRow,
-            space: colorSpace,
-            bitmapInfo: bitmapInfo
-        ) else {
-            return CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
-        }
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        ) else { return nil }
 
-        context.setFillColor(CGColor(red: 0, green: 0, blue: 0, alpha: 0.55))
         let rect = CGRect(x: 0, y: 0, width: width, height: height)
-        let path = CGPath(roundedRect: rect, cornerWidth: 10, cornerHeight: 10, transform: nil)
-        context.addPath(path)
+        context.setFillColor(CGColor(gray: 0, alpha: 0.72))
+        context.addPath(CGPath(roundedRect: rect, cornerWidth: 10 * scale, cornerHeight: 10 * scale, transform: nil))
         context.fillPath()
+        context.textMatrix = .identity
 
-        context.textMatrix = CGAffineTransform.identity
-        context.setTextDrawingMode(.fill)
-        context.setFillColor(white)
-
-        // Core Graphics origin is bottom-left. Compute baselines from the top.
-        let tsBaselineY = height - verticalPadding - tsAscent
-        context.textPosition = CGPoint(x: horizontalPadding, y: tsBaselineY)
-        CTLineDraw(timestampLine, context)
-
-        let spBaselineY = tsBaselineY - tsDescent - spacing - spAscent
-        context.textPosition = CGPoint(x: horizontalPadding, y: spBaselineY)
-        CTLineDraw(speedLine, context)
-
-        guard let cgImage = context.makeImage() else {
-            return CIImage(color: .clear).cropped(to: CGRect(x: 0, y: 0, width: width, height: height))
+        var y = CGFloat(height) - verticalPadding
+        for row in rows {
+            y -= row.ascent
+            context.textPosition = CGPoint(x: horizontalPadding, y: y)
+            CTLineDraw(row.line, context)
+            y -= row.descent + spacing
         }
-
-        return CIImage(cgImage: cgImage)
+        return context.makeImage().map { CIImage(cgImage: $0) }
     }
 
     nonisolated func makeVideoSampleBufferCopy(original: CMSampleBuffer, with pixelBuffer: CVPixelBuffer) -> CMSampleBuffer? {

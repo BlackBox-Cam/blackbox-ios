@@ -12,20 +12,43 @@ struct HomeTabView: View {
                 settings: container.appSettings,
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
                 onStartRecording: { coordinator.startSession() },
+                onTrackDrive: {
+                    container.trackingTrip.prepareNewDrive()
+                    coordinator.showTrackingTrip()
+                },
+                onPlanDrive: { coordinator.showPlanner() },
+                hasActiveTrackingDrive: container.trackingTrip.ownsDrive,
                 onOpenLastSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }
             )
+                .task(id: container.plannedAutomation.pendingVideoPlan?.id) {
+                    if let plan = await container.plannedAutomation.takeVideoRequest() {
+                        coordinator.startPlannedTrip(plan, reason: .automatic)
+                    }
+                }
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
-                    case .activeSession:
+                    case .activeSession(let planID, let reason):
                         ActiveSessionView(
                             viewModel: container.makeActiveSessionViewModel(),
+                            planID: planID,
+                            startReason: reason,
                             onStopSession: { sessionId in
                                 container.sessionLibraryRefreshController.invalidate()
                                 coordinator.showSummary(sessionId: sessionId)
                             }
                         )
+                    case .trackingTrip(let planID):
+                        TrackingTripView(controller: container.trackingTrip, planID: planID) { sessionId in
+                            container.sessionLibraryRefreshController.invalidate()
+                            coordinator.showSummary(sessionId: sessionId)
+                        }
+                    case .plannedTrip:
+                        PlannedTripView(viewModel: PlannedTripViewModel(database: container.database, automation: container.plannedAutomation, location: container.locationService)) { plan in
+                            container.trackingTrip.prepareNewDrive()
+                            coordinator.startPlannedTrip(plan)
+                        }
                     case .sessionDetail(let sessionId):
                         SessionDetailView(
                             viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),

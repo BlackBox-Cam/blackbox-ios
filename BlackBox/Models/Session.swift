@@ -10,6 +10,18 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var averageSpeedKmh: Double = 0
     var topSpeedKmh: Double = 0
     var totalFileSizeBytes: Int64 = 0
+    var recordingMode: TripRecordingMode = .video
+    var startReason: TripStartReason?
+    var stopReason: TripStopReason?
+    var activeDurationSeconds: TimeInterval?
+    var lastRecordedAt: Date?
+    var traceIncomplete: Bool?
+    var videoOverlayIncomplete: Bool?
+    var distanceCoverage: TripDistance.Coverage?
+
+    func duration(asOf now: Date = .now) -> TimeInterval {
+        max(0, activeDurationSeconds ?? (endTime ?? now).timeIntervalSince(startTime))
+    }
 }
 
 nonisolated extension Session: FetchableRecord, PersistableRecord {

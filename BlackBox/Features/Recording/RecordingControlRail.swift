@@ -5,6 +5,7 @@ import SwiftUI
 /// stopping always saves, with no confirmation.
 struct RecordingControlRail: View {
     let isMuted: Bool
+    let recordsAudio: Bool
     let sessionState: ActiveSessionViewModel.SessionState
     let onToggleMute: () -> Void
     let onTogglePause: () -> Void
@@ -13,12 +14,13 @@ struct RecordingControlRail: View {
     var body: some View {
         VStack(spacing: Spacing.s14) {
             RecordingControlButton(
-                title: isMuted ? "Unmute" : "Mute",
+                title: recordsAudio ? (isMuted ? "Unmute" : "Mute") : "Audio off",
                 icon: isMuted ? .micOff : .mic,
                 isOn: isMuted,
                 action: onToggleMute
             )
-            .accessibilityLabel(isMuted ? "Unmute audio" : "Mute audio")
+            .disabled(!recordsAudio)
+            .accessibilityLabel(recordsAudio ? (isMuted ? "Unmute audio" : "Mute audio") : "Audio off")
             .sensoryFeedback(.selection, trigger: isMuted)
 
             Button(action: onStop) {

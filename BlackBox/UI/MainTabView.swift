@@ -1,33 +1,42 @@
 import SwiftUI
 
 struct MainTabView: View {
+    private enum Destination: Hashable { case home, history, clips, settings }
+
+    @State private var destination: Destination = .home
     let container: DependencyContainer
 
     var body: some View {
-        TabView {
-            Tab("Home", systemImage: Icon.home.systemName) {
+        TabView(selection: $destination) {
+            Tab("Home", systemImage: Icon.home.systemName, value: .home) {
                 HomeTabView(container: container)
                     .tabBarSurface()
             }
 
-            Tab("History", systemImage: Icon.history.systemName) {
+            Tab("History", systemImage: Icon.history.systemName, value: .history) {
                 HistoryTabView(container: container)
                     .tabBarSurface()
             }
 
-            Tab("Clips", systemImage: Icon.clips.systemName) {
+            Tab("Clips", systemImage: Icon.clips.systemName, value: .clips) {
                 ClipsTabView(container: container)
                     .tabBarSurface()
             }
 
-            Tab("Settings", systemImage: Icon.settings.systemName) {
+            Tab("Settings", systemImage: Icon.settings.systemName, value: .settings) {
                 SettingsTabView(container: container)
                     .tabBarSurface()
             }
         }
+        .onChange(of: container.plannedAutomation.pendingVideoPlan?.id) { _, id in
+            if id != nil { destination = .home }
+        }
         .tint(Palette.accent)
         .background {
             SharePresenterView(shareService: container.shareService)
+        }
+        .task(id: container.locationService.authorizationStatus) {
+            await container.plannedAutomation.restore()
         }
         .task(id: container.appSettings.revision) {
             container.applySettings()

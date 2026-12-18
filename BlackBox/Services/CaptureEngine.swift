@@ -23,6 +23,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var currentPosition: AVCaptureDevice.Position = .back
     nonisolated(unsafe) private var videoInput: AVCaptureDeviceInput?
     nonisolated(unsafe) private var audioInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var audioOutput: AVCaptureAudioDataOutput?
     nonisolated(unsafe) private var videoOutput: AVCaptureVideoDataOutput?
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
     nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
@@ -32,7 +33,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var thermalThrottleMinFrameDuration: CMTime = .invalid
     nonisolated(unsafe) private var thermalThrottleMaxFrameDuration: CMTime = .invalid
     nonisolated(unsafe) private var thermalThrottleRecordingPreset: RecordingQualityPreset?
-    nonisolated private let hudSpeedText = Mutex<String>("0 km/h")
+    nonisolated private let overlayIncomplete = Mutex(false)
+    nonisolated private let hud = Mutex(VideoHUDSnapshot())
+    nonisolated private let captureClock = Mutex<CMClock?>(nil)
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
@@ -57,9 +60,24 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     }
 
     nonisolated func setHUDSpeedText(_ speedText: String) {
-        hudSpeedText.withLock { current in
-            current = speedText
-        }
+        hud.withLock { $0.speed = speedText }
+    }
+
+    nonisolated func setHUDLocation(_ fix: VideoHUDSnapshot.Fix) {
+        hud.withLock { $0.record(fix) }
+    }
+
+    nonisolated func clearHUDLocation() {
+        hud.withLock { $0.clearLocation() }
+    }
+
+    nonisolated func resetHUD() {
+        hud.withLock { $0 = VideoHUDSnapshot() }
+        overlayIncomplete.withLock { $0 = false }
+    }
+
+    nonisolated var videoOverlayIncomplete: Bool {
+        overlayIncomplete.withLock { $0 }
     }
 
     nonisolated func readZoomState(
@@ -248,89 +266,102 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    nonisolated func configure(defaultPosition: AVCaptureDevice.Position, preset: RecordingQualityPreset) {
-        sessionQueue.async { [self] in
-            captureSession.beginConfiguration()
-
-            // We manage the shared AVAudioSession explicitly via AudioSessionService.
-            // Letting AVCaptureSession auto-configure it can override `.mixWithOthers`
-            // and cause recording to be interrupted when other apps start playback.
-            captureSession.usesApplicationAudioSession = true
-            captureSession.automaticallyConfiguresApplicationAudioSession = false
-
-            // Default capture: preset-driven; fall back gracefully.
-            if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
-                captureSession.sessionPreset = preset.captureSessionPreset
-            } else if captureSession.canSetSessionPreset(.high) {
-                captureSession.sessionPreset = .high
-            }
-
-            currentPosition = defaultPosition
-            configuredRecordingPreset = preset
-
-            // Video input
-            guard let camera = Self.preferredVideoDevice(for: defaultPosition),
-                  let input = try? AVCaptureDeviceInput(device: camera),
-                  captureSession.canAddInput(input)
-            else {
+    nonisolated func configure(
+        defaultPosition: AVCaptureDevice.Position,
+        preset: RecordingQualityPreset,
+        withAudio: Bool
+    ) async -> (hasVideo: Bool, hasAudio: Bool) {
+        await withCheckedContinuation { continuation in
+            sessionQueue.async { [self] in
+                captureSession.beginConfiguration()
+                let hasVideo = videoInput != nil || configureVideo(defaultPosition: defaultPosition, preset: preset)
+                let hasAudio = hasVideo && configureAudio(enabled: withAudio)
                 captureSession.commitConfiguration()
-                return
+                captureClock.withLock { $0 = captureSession.synchronizationClock }
+                continuation.resume(returning: (hasVideo, hasAudio))
             }
-
-            captureSession.addInput(input)
-            videoInput = input
-
-            do {
-                try camera.lockForConfiguration()
-                defer { camera.unlockForConfiguration() }
-                applyRecordingConfiguration(
-                    preset: preset,
-                    to: camera
-                )
-            } catch {
-                logger.error(
-                    "Failed to configure initial recording preset: \(String(describing: error), privacy: .public)"
-                )
-            }
-
-            // Audio input (microphone)
-            if let microphone = AVCaptureDevice.default(for: .audio),
-               let micInput = try? AVCaptureDeviceInput(device: microphone),
-               captureSession.canAddInput(micInput)
-            {
-                captureSession.addInput(micInput)
-                audioInput = micInput
-            }
-
-            // Video output
-            let videoOutput = AVCaptureVideoDataOutput()
-            videoOutput.alwaysDiscardsLateVideoFrames = true
-            videoOutput.videoSettings = [
-                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
-            ]
-
-            if captureSession.canAddOutput(videoOutput) {
-                captureSession.addOutput(videoOutput)
-                videoOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
-                self.videoOutput = videoOutput
-                videoConnection = videoOutput.connection(with: .video)
-                hudOverlayRenderer = HUDOverlayRenderer()
-                if let connection = videoConnection,
-                   connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
-                {
-                    connection.videoRotationAngle = desiredVideoRotationAngle
-                }
-            }
-
-            // Audio output
-            let audioOutput = AVCaptureAudioDataOutput()
-            if captureSession.canAddOutput(audioOutput) {
-                captureSession.addOutput(audioOutput)
-                audioOutput.setSampleBufferDelegate(self, queue: dataOutputQueue)
-            }
-
-            captureSession.commitConfiguration()
         }
+    }
+
+    nonisolated private func configureVideo(
+        defaultPosition: AVCaptureDevice.Position,
+        preset: RecordingQualityPreset
+    ) -> Bool {
+        // AudioSessionService manages the shared AVAudioSession and its mixing policy.
+        captureSession.usesApplicationAudioSession = true
+        captureSession.automaticallyConfiguresApplicationAudioSession = false
+
+        if captureSession.canSetSessionPreset(preset.captureSessionPreset) {
+            captureSession.sessionPreset = preset.captureSessionPreset
+        } else if captureSession.canSetSessionPreset(.high) {
+            captureSession.sessionPreset = .high
+        }
+
+        guard let camera = Self.preferredVideoDevice(for: defaultPosition),
+              let input = try? AVCaptureDeviceInput(device: camera),
+              captureSession.canAddInput(input) else { return false }
+
+        captureSession.addInput(input)
+        let output = AVCaptureVideoDataOutput()
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [
+            kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
+        ]
+        guard captureSession.canAddOutput(output) else {
+            captureSession.removeInput(input)
+            return false
+        }
+
+        captureSession.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: dataOutputQueue)
+        videoInput = input
+        videoOutput = output
+        videoConnection = output.connection(with: .video)
+        hudOverlayRenderer = HUDOverlayRenderer()
+        currentPosition = defaultPosition
+        configuredRecordingPreset = preset
+
+        if let connection = videoConnection,
+           connection.isVideoRotationAngleSupported(desiredVideoRotationAngle) {
+            connection.videoRotationAngle = desiredVideoRotationAngle
+        }
+
+        do {
+            try camera.lockForConfiguration()
+            defer { camera.unlockForConfiguration() }
+            applyRecordingConfiguration(preset: preset, to: camera)
+        } catch {
+            logger.error("Failed to configure initial recording preset: \(String(describing: error), privacy: .public)")
+        }
+        return true
+    }
+
+    nonisolated private func configureAudio(enabled: Bool) -> Bool {
+        guard enabled else {
+            if let audioOutput { captureSession.removeOutput(audioOutput) }
+            if let audioInput { captureSession.removeInput(audioInput) }
+            audioOutput = nil
+            audioInput = nil
+            return false
+        }
+
+        if audioInput != nil { return true }
+        guard let microphone = AVCaptureDevice.default(for: .audio),
+              let input = try? AVCaptureDeviceInput(device: microphone),
+              captureSession.canAddInput(input) else { return false }
+
+        captureSession.addInput(input)
+        let output = AVCaptureAudioDataOutput()
+        guard captureSession.canAddOutput(output) else {
+            captureSession.removeInput(input)
+            return false
+        }
+
+        captureSession.addOutput(output)
+        output.setSampleBufferDelegate(self, queue: dataOutputQueue)
+        audioInput = input
+        audioOutput = output
+        return true
     }
 
     nonisolated func start(completion: @escaping @Sendable () -> Void) {
@@ -338,6 +369,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if !captureSession.isRunning {
                 captureSession.startRunning()
             }
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
             completion()
         }
     }
@@ -347,6 +379,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if captureSession.isRunning {
                 captureSession.stopRunning()
             }
+            captureClock.withLock { $0 = nil }
             completion()
         }
     }
@@ -401,6 +434,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
 
             // Leave a short guard window to drop transient frames delivered during reconfiguration.
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
@@ -440,6 +474,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
         }
     }
 
@@ -517,6 +552,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
                 isReconfiguringCaptureFormat.withLock { $0 = false }
             }
@@ -712,10 +748,20 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         guard let engine else { return }
 
         if output is AVCaptureVideoDataOutput {
-            let speedText = hudSpeedText.withLock { $0 }
-            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, speedText: speedText) {
+            let snapshot = hud.withLock { $0 }
+            let clock = captureClock.withLock { $0 }
+            let captureTime = clock.flatMap { clock -> Date? in
+                let host = CMClockGetHostTimeClock()
+                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let hostPTS = CMSyncConvertTime(pts, from: clock, to: host)
+                let offset = CMTimeGetSeconds(hostPTS - CMClockGetTime(host))
+                guard offset.isFinite, abs(offset) <= 30 else { return nil }
+                return Date.now.addingTimeInterval(offset)
+            }
+            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime) {
                 engine.appendVideoSample(processed)
             } else {
+                overlayIncomplete.withLock { $0 = true }
                 engine.appendVideoSample(sampleBuffer)
             }
         } else {
