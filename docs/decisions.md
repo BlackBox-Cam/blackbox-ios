@@ -37,3 +37,7 @@ Use the accepted trace for on-device distance. Exclude straight-line links acros
 ## 2026-12-17 — Map presentation preserves original fixes
 
 Use one local route loader for Summary and History. Break the geometry at recorded section boundaries and simplify the render copy with an eight-metre tolerance. The point inspector always uses the original fixes. Older sessions use trusted legacy checkpoints where available, with a lower-detail label. Route loading has a separate state from trip metrics.
+
+## 2026-12-17 — GPS-only trip runtime
+
+Keep the tracking runtime in the dependency container so view navigation does not own the recording lifetime. Reuse the shared trip controller for exclusivity and persistence, and reuse the encrypted trace recorder for location samples. GPS-only drives carry the no-media mode and a zero media size. Video-storage cleanup skips them because they provide no media bytes to reclaim.

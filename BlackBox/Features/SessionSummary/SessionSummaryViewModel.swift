@@ -8,7 +8,7 @@ final class SessionSummaryViewModel {
     private(set) var locationPointCount: Int = 0
     /// Speed over time; `nil` when the drive has too few location points to draw.
     private(set) var speedChartData: SpeedChartData?
-    private(set) var chunkCount: Int = 0
+    private(set) var hasPlayableVideo = false
     private(set) var isDeleting = false
 
     let recordedRoute: RecordedRouteViewModel
@@ -47,7 +47,10 @@ final class SessionSummaryViewModel {
                 }
 
                 let locationPoints = try await database.fetchLocationPoints(sessionId: sessionId)
-                let videoChunks = try await database.fetchVideoChunks(sessionId: sessionId)
+                if loadedSession.recordingMode == .video {
+                    let chunks = (try? await database.fetchVideoChunks(sessionId: sessionId)) ?? []
+                    hasPlayableVideo = await MediaPathResolver.hasPlayableVideo(in: chunks)
+                }
                 try Task.checkCancellation()
 
                 locationPointCount = locationPoints.count
@@ -57,7 +60,6 @@ final class SessionSummaryViewModel {
                     usesMph: appSettings.usesMph,
                     unitLabel: appSettings.speedUnitLabel
                 )
-                chunkCount = videoChunks.count
                 session = .loaded(loadedSession)
             } catch is CancellationError {
                 return
@@ -102,7 +104,7 @@ final class SessionSummaryViewModel {
     }
 
     var shareConfirmationItem: ShareConfirmationItem? {
-        guard case .loaded(let loadedSession) = session else { return nil }
+        guard hasPlayableVideo, case .loaded(let loadedSession) = session else { return nil }
 
         return ShareConfirmationItem(
             source: .session(loadedSession.id),

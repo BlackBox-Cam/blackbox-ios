@@ -62,9 +62,8 @@ final class MergeFlowViewModel {
             do {
                 let sessions = try await database.fetchAllSessions()
                 let clips = try await database.fetchAllClips()
-                // A drive still recording can't be merged yet.
                 let drives = sessions
-                    .filter { $0.endTime != nil && $0.status != "active" && $0.status != "paused" }
+                    .filter { $0.recordingMode == .video && $0.endTime != nil && $0.status != "active" && $0.status != "paused" }
                     .map(MergeSource.init(session:))
                 let all = (drives + clips.map(MergeSource.init(clip:)))
                     .sorted { $0.recordedStart > $1.recordedStart }

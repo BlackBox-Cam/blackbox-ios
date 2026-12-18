@@ -176,7 +176,7 @@ final class StorageService: StorageServiceProtocol {
         guard capBytes > 0 else { return }
         while try await totalUsedBytes() > capBytes {
             let sessions = try await database.fetchAllSessions()
-                .filter { !excludingSessionIDs.contains($0.id) }
+                .filter { $0.recordingMode == .video && !excludingSessionIDs.contains($0.id) }
 
             guard let oldestSession = sessions.last else { return }
             try await deleteSessionData(sessionId: oldestSession.id)

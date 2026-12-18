@@ -276,3 +276,11 @@ Session Summary and History detail share the recorded route card. GPS fixes spli
 The route loader decrypts through GRDB and simplifies only the rendered geometry. Legacy drives use trusted saved checkpoints, split at estimated fixes and long gaps, and keep their original distance. Route loading and failure do not block drive metrics. Geometry comes from local drive data and MapKit supplies the basemap. Planned-route overlays and on-device offline basemap checks remain pending.
 
 The route replay checked legacy fallback, empty and single-fix routes, gap boundaries, original point lookup, cancellation, and a 640-fix route. An interactive iPhone simulator preview rendered both route sections and their endpoint markers.
+
+## Phase 2 M3 — GPS-only recording
+
+Home offers GPS-only recording alongside the existing video quick start. Location authorization is required before claiming a GPS-only drive. The app-owned tracking controller uses the shared trip, location, speed, and trace services. It has no camera or microphone dependency and creates no media. The tracking screen shows active time, current speed, GPS status, and distance, with Pause, Resume, and Stop. An unavailable speed appears as unavailable, and a failed final save can be retried from the GPS-only screen.
+
+GPS-only drives reopen in Summary and History with their recorded metrics and map. Video actions require a playable video chunk. GPS-only drives are excluded from media merge selection and video-storage cleanup, and manual deletion removes the session and its linked location data. Physical-device background and screen-lock validation and planned starts remain pending.
+
+A local GRDB harness with simulated location authorization verified denial before trip creation, a GPS-only start, Pause and Resume, final-save retry, correct trace distance, and zero video chunks. It also checked playable video detection against the synthetic MP4 and a missing file.

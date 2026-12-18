@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-17 — Phase 2 M3 GPS-only drives
+
+- Added GPS-only recording with Pause, Resume, Stop, and save retry.
+- Summary and History keep GPS-only metrics and maps while hiding media actions for drives without playable video.
+
 ## 2026-12-17 — Phase 2 M2 recorded route maps
 
 - Session Summary and History detail show route sections, start and end markers, and an inspector for original GPS fixes.

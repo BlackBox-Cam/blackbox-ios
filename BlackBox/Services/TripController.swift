@@ -97,8 +97,18 @@ final class TripController {
     func finish(_ completed: Session) async throws {
         guard case .stopping(let session) = state, session.id == completed.id else { return }
         state = .finishing
-        defer { state = .idle }
-        try await persist(completed)
+        do {
+            try await persist(completed)
+            state = .idle
+        } catch {
+            state = .stopping(session)
+            throw error
+        }
+    }
+
+    func releaseFailedStop(id: String) {
+        guard case .stopping(let session) = state, session.id == id else { return }
+        state = .idle
     }
 
     private func persist(_ session: Session) async throws {

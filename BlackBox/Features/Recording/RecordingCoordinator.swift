@@ -11,6 +11,10 @@ final class RecordingCoordinator {
         path.append(.activeSession)
     }
 
+    func showTrackingTrip() {
+        path.append(.trackingTrip)
+    }
+
     func showSessionDetail(sessionId: String) {
         path.append(.sessionDetail(sessionId: sessionId))
     }

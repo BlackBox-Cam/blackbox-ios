@@ -542,6 +542,7 @@ final class ActiveSessionViewModel {
             try await tripController.finish(completed)
         } catch {
             logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
+            tripController.releaseFailedStop(id: completed.id)
         }
         sessionState = .completed(completed)
 

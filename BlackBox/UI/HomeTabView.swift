@@ -12,6 +12,11 @@ struct HomeTabView: View {
                 settings: container.appSettings,
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
                 onStartRecording: { coordinator.startSession() },
+                onTrackDrive: {
+                    container.trackingTrip.prepareNewDrive()
+                    coordinator.showTrackingTrip()
+                },
+                hasActiveTrackingDrive: container.trackingTrip.ownsDrive,
                 onOpenLastSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }
@@ -26,6 +31,11 @@ struct HomeTabView: View {
                                 coordinator.showSummary(sessionId: sessionId)
                             }
                         )
+                    case .trackingTrip:
+                        TrackingTripView(controller: container.trackingTrip) { sessionId in
+                            container.sessionLibraryRefreshController.invalidate()
+                            coordinator.showSummary(sessionId: sessionId)
+                        }
                     case .sessionDetail(let sessionId):
                         SessionDetailView(
                             viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),

@@ -26,6 +26,7 @@ final class DependencyContainer {
     let appSettings: AppSettings
     let database: DatabaseManagerProtocol
     let tripController: TripController
+    let trackingTrip: TrackingTripController
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
     let speedService: SpeedServiceProtocol
@@ -59,7 +60,11 @@ final class DependencyContainer {
     ) {
         self.appSettings = appSettings
         self.database = database
-        self.tripController = TripController(database: database)
+        let tripController = TripController(database: database)
+        self.tripController = tripController
+        self.trackingTrip = TrackingTripController(
+            trips: tripController, database: database, location: locationService, speed: speedService, settings: appSettings
+        )
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService

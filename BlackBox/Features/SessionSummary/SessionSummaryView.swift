@@ -58,7 +58,7 @@ struct SessionSummaryView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes the video and its speed and location data.")
+            Text("This permanently deletes the drive and its recorded data.")
         }
     }
 
@@ -84,7 +84,11 @@ struct SessionSummaryView: View {
                     }
                     GridRow {
                         SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
-                        SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                        if session.recordingMode == .noMedia {
+                            SessionSummaryMetricCard(title: "Recording mode", value: "GPS only")
+                        } else {
+                            SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
+                        }
                     }
                 }
 
@@ -95,17 +99,20 @@ struct SessionSummaryView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.s10) {
-                Button("Play video", systemImage: Icon.play.systemName, action: onPlay)
-                    .buttonStyle(.blackBox(.primary))
-                    .accessibilityLabel("Play drive video")
+                if viewModel.hasPlayableVideo {
+                    Button("Play video", systemImage: Icon.play.systemName, action: onPlay)
+                        .buttonStyle(.blackBox(.primary))
+                        .accessibilityLabel("Play drive video")
+                }
 
                 HStack(spacing: Spacing.s10) {
-                    Button("Share", systemImage: Icon.share.systemName) {
-                        guard let item = viewModel.shareConfirmationItem else { return }
-                        onShare(item)
+                    if let item = viewModel.shareConfirmationItem {
+                        Button("Share", systemImage: Icon.share.systemName) {
+                            onShare(item)
+                        }
+                        .buttonStyle(.blackBox(.secondary))
+                        .accessibilityLabel("Share drive")
                     }
-                    .buttonStyle(.blackBox(.secondary))
-                    .accessibilityLabel("Share drive")
 
                     Button("Delete", systemImage: Icon.trash.systemName) {
                         showDeleteConfirmation = true

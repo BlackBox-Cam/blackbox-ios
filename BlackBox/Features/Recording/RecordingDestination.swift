@@ -2,6 +2,7 @@ import Foundation
 
 enum RecordingDestination: Hashable {
     case activeSession
+    case trackingTrip
     case sessionDetail(sessionId: String)
     case sessionSummary(sessionId: String)
     case videoPlayer(sessionId: String)
