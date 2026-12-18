@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M6 compact trace storage
+
+- New encrypted trace batches use a smaller lossless payload. Previously saved traces still open.
+
 ## 2026-12-18 — Phase 2 M6 matching evaluation
 
 - Added offline comparison of GPS and OSRM Match using independent distance and road references.

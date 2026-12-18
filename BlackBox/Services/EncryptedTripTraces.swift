@@ -42,7 +42,7 @@ nonisolated struct EncryptedTripTraces: Sendable {
             throw StoreError.invalidSequence
         }
 
-        let plaintext = try JSONEncoder().encode(batch.fixes)
+        let plaintext = try TripTracePayload.encode(batch.fixes)
         let payload = try cipher.seal(
             plaintext, recordKind: Self.recordKind, identity: [batch.sessionID, String(batch.sequence)]
         )
@@ -92,7 +92,7 @@ nonisolated struct EncryptedTripTraces: Sendable {
         )
         return TripTraceBatch(
             sessionID: sessionID, sequence: sequence,
-            fixes: try JSONDecoder().decode([TripTraceFix].self, from: plaintext)
+            fixes: try TripTracePayload.decode(plaintext)
         )
     }
 }

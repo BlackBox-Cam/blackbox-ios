@@ -316,3 +316,9 @@ The Xcode build passed with zero warnings. A local software-renderer probe with 
 Added an offline OSRM Match evidence evaluator and synthetic screening fixture. The example lowers mean absolute distance error from 4.57 m to 2.00 m while introducing one wrong-road regression. It exercises the distinction between a distance improvement and a correct route. The app continues to use the local GPS result pending independently measured field routes and a deployed Ghana graph.
 
 Release verification still requires configured routing, physical iPhone runs for camera and background behavior, the mixed-drive storage and battery run, device upgrade and restore checks, and the TestFlight smoke test.
+
+## Phase 2 M6 — Encrypted trace storage benchmark
+
+New trace batches use a compact versioned binary payload inside the existing authenticated envelope. The payload preserves exact coordinates, timestamps, optional speed, accuracy, and section flags. The reader accepts earlier encrypted JSON batches, including an exact retry that uses the same session and sequence. Earlier builds lack the binary decoder and require rollback compatibility review before opening data written by this build.
+
+The local GRDB harness verified exact round trips, invalid payload rejection, an encrypted JSON batch followed by a binary batch, and reopening both. With 18,000 synthetic fixes and 600 checkpoints, SQLite growth fell from 2,547,712 bytes to 1,388,544 bytes, about 45% less. The measurement covers SQLite on a synthetic workload. Road capture, media bytes, and battery measurements remain part of the physical release run.

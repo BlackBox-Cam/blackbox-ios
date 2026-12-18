@@ -57,3 +57,7 @@ Resolve frame location from the capture clock and a bounded snapshot of timestam
 ## 2026-12-18 — Keep recorded GPS as the route and distance source
 
 M6 retains recorded GPS for release candidates until paired field evidence supports matching. Compare distance error and road correctness separately. A synthetic improvement in distance is insufficient to enable OSRM Match.
+
+## 2026-12-18 — Compact trace payload under the existing encryption envelope
+
+Write new batches as versioned binary values with lossless coordinates and timestamps. Preserve the authenticated record identity and keep a reader for existing encrypted JSON batches. Avoid rewriting historical batches during startup.
