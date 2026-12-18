@@ -53,3 +53,7 @@ Request routing only on explicit preview and encrypt the saved geometry with the
 ## 2026-12-18 — Capture-time location overlay
 
 Resolve frame location from the capture clock and a bounded snapshot of timestamped GPS fixes. Keep reverse geocoding off the capture queue and apply place labels only within their lookup area. Persist the overlay as pixels in recorded footage and keep the original sample timing.
+
+## 2026-12-18 — Keep recorded GPS as the route and distance source
+
+M6 retains recorded GPS for release candidates until paired field evidence supports matching. Compare distance error and road correctness separately. A synthetic improvement in distance is insufficient to enable OSRM Match.

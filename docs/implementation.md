@@ -310,3 +310,9 @@ Video frames now include the speed, timestamp, place label, latitude, and longit
 The recording flow performs bounded reverse geocoding outside the capture queue. It uses MapKit on supported versions and Core Location on iOS 18. Place labels stay in memory and apply only within 100 metres of their lookup coordinate. Requests run no more than once every 20 seconds. Sharing and export carry the overlay as part of the original frame pixels. If rendering fails, the video still saves and the completed drive reports that some frames lack the overlay.
 
 The Xcode build passed with zero warnings. A local software-renderer probe with an adapted pixel-buffer allocator checked capture-time fix selection, stale GPS, delayed labels, overlay dimensions, and sample timing at 720p, 1080p, and portrait dimensions. The host could not verify the composed pixels. Physical-device footage, Ghana place-name quality, thermal behavior, audio sync, and external playback after trim, merge, or export remain M5 verification work.
+
+## Phase 2 M6 — Map-matching evaluation
+
+Added an offline OSRM Match evidence evaluator and synthetic screening fixture. The example lowers mean absolute distance error from 4.57 m to 2.00 m while introducing one wrong-road regression. It exercises the distinction between a distance improvement and a correct route. The app continues to use the local GPS result pending independently measured field routes and a deployed Ghana graph.
+
+Release verification still requires configured routing, physical iPhone runs for camera and background behavior, the mixed-drive storage and battery run, device upgrade and restore checks, and the TestFlight smoke test.

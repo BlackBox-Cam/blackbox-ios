@@ -15,3 +15,16 @@
 - [MAP-01 — Recorded route plotting](Route_Plotting.md)
 - [ROUTE-01 — Planned endpoints, directions and triggers](Planned_Trips.md)
 - [VID-01 — Burned-in location](Video_Location_Overlay.md)
+
+## M6 Match replay
+
+Run the offline evaluator with the supplied synthetic fixture:
+
+```sh
+python3 files/phase2/evaluate_match.py files/phase2/fixtures/osrm-match-evaluation.json \
+  --minimum-confidence 0.8 --maximum-distance-ratio 1.5
+```
+
+For field evidence, supply a JSON object with `name`, `synthetic: false`, and a `sections` array. Give each accepted contiguous section a unique `id`, `fixCount`, and the distance calculated by BlackBox in `gpsDistanceMetres`. Attach the original OSRM Match JSON for that same ordered section as `match`, or use null when unavailable. Record independently measured distance in `referenceDistanceMetres`, and independently reviewed road correctness in `gpsOnDrivenRoad` and `matchOnDrivenRoad`. Use null for unknown measurements. Split at pauses and outages before collecting responses. Keep trace coordinates and captured response files out of the repository.
+
+The evaluator rejects rejected, ambiguous, or disconnected match results and uses the original GPS distance for those sections. The confidence and distance-ratio values are screening parameters for the experiment. The report tracks paired distance errors and independently reviewed road regressions. The synthetic example deliberately contains a wrong road with better distance error, so it cannot justify enabling Match.

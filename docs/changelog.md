@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M6 matching evaluation
+
+- Added offline comparison of GPS and OSRM Match using independent distance and road references.
+
 ## 2026-12-18 — Phase 2 M5 video location overlay
 
 - Burned fresh latitude, longitude, and a nearby place label into recorded video, alongside speed and timestamp.
