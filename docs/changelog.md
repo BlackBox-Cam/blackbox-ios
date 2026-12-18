@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M5 video location overlay
+
+- Burned fresh latitude, longitude, and a nearby place label into recorded video, alongside speed and timestamp.
+- Added sharing disclosure and a saved-drive notice when some frames lack the overlay.
+
 ## 2026-12-18 — Planned routing and automatic trips
 
 - Added optional OSRM previews, separately displayed planned distance, and opt-in automatic start and arrival stop.

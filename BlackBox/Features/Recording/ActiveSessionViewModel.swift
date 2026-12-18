@@ -56,6 +56,7 @@ final class ActiveSessionViewModel {
     @ObservationIgnored private var recordingSpanStart: ContinuousClock.Instant?
     @ObservationIgnored private var recordedDuration: Duration = .zero
     @ObservationIgnored private var currentSessionID: String?
+    @ObservationIgnored private var videoLocationOverlay: VideoLocationOverlay?
     private var traceRecorder: TripTraceRecorder?
     @ObservationIgnored private var sessionDirectories: SessionDirectories?
     @ObservationIgnored private var recordingEngine: RecordingEngine?
@@ -455,6 +456,7 @@ final class ActiveSessionViewModel {
         guard !Task.isCancelled, !isStopping else { return }
         let nextChunkIndex = chunkIndex + 1
         let outputURL = makeChunkOutputURL(index: nextChunkIndex)
+        videoLocationOverlay?.resume(at: .now)
         guard let engine = await startRecordingEngine(
             outputURL: outputURL, width: dimensions.width, height: dimensions.height
         ) else {
@@ -523,6 +525,9 @@ final class ActiveSessionViewModel {
         await logCurrentLocation()
 
         cameraService.stop()
+        let overlayIncomplete = cameraService.engine.videoOverlayIncomplete
+        videoLocationOverlay = nil
+        cameraService.engine.resetHUD()
         locationService.stopUpdating()
         let traceResult = await traceRecorder?.finish()
         traceRecorder = nil
@@ -548,6 +553,7 @@ final class ActiveSessionViewModel {
         completed.status = "completed"
         completed.stopReason = reason
         completed.traceIncomplete = traceResult?.incomplete
+        completed.videoOverlayIncomplete = overlayIncomplete
         completed.activeDurationSeconds = activeDurationSeconds
         completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
         completed.topSpeedKmh = speedService.topSpeedKmh
@@ -623,6 +629,7 @@ final class ActiveSessionViewModel {
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
 
+        cameraService.engine.resetHUD()
         let engine = await startRecordingEngine(
             outputURL: outputURL,
             width: dimensions.width,
@@ -635,6 +642,7 @@ final class ActiveSessionViewModel {
         }
 
         recordingEngine = engine
+        videoLocationOverlay = VideoLocationOverlay(engine: cameraService.engine)
 
         tripController.activate(id: session.id)
         let traceRecorder = TripTraceRecorder(sessionID: session.id, startedAt: .now, database: database)
@@ -1226,6 +1234,7 @@ final class ActiveSessionViewModel {
         guard sessionState == .recording,
               resumedAt.map({ location.timestamp >= $0 }) ?? true
         else { return }
+        videoLocationOverlay?.update(location)
         speedService.update(from: location)
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()

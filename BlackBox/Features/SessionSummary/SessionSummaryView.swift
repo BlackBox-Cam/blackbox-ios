@@ -92,6 +92,12 @@ struct SessionSummaryView: View {
                     }
                 }
 
+                if session.videoOverlayIncomplete == true {
+                    Text("Some video frames were saved without the recording overlay.")
+                        .font(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+
                 RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
             }
             .padding(.horizontal, Spacing.s20)

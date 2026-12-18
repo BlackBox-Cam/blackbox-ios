@@ -16,6 +16,7 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var activeDurationSeconds: TimeInterval?
     var lastRecordedAt: Date?
     var traceIncomplete: Bool?
+    var videoOverlayIncomplete: Bool?
     var distanceCoverage: TripDistance.Coverage?
 
     func duration(asOf now: Date = .now) -> TimeInterval {

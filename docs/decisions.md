@@ -49,3 +49,7 @@ Store the armed plan and the eventual session link in a single SQLite record. Bi
 ## 2026-12-18 — Planned route previews and region confirmation
 
 Request routing only on explicit preview and encrypt the saved geometry with the plan. Require a fresh dwell after region entry before an automatic transition. Require departure evidence before beginning arrival confirmation. Preserve the selected plan and recorded trace separately so a suggested road never replaces driven distance.
+
+## 2026-12-18 — Capture-time location overlay
+
+Resolve frame location from the capture clock and a bounded snapshot of timestamped GPS fixes. Keep reverse geocoding off the capture queue and apply place labels only within their lookup area. Persist the overlay as pixels in recorded footage and keep the original sample timing.

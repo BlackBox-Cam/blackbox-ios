@@ -15,7 +15,7 @@ struct StartRecordingCard: View {
                     .font(Typography.navTitle.font(weight: .semibold))
                     .foregroundStyle(Palette.ink)
 
-                Text("Video, speed and location, all on this phone")
+                Text("Video is saved on this phone. Apple location services may receive coordinates to look up place names.")
                     .textStyle(.caption)
                     .foregroundStyle(Palette.inkMuted)
             }

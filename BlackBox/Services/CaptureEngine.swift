@@ -33,7 +33,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var thermalThrottleMinFrameDuration: CMTime = .invalid
     nonisolated(unsafe) private var thermalThrottleMaxFrameDuration: CMTime = .invalid
     nonisolated(unsafe) private var thermalThrottleRecordingPreset: RecordingQualityPreset?
-    nonisolated private let hudSpeedText = Mutex<String>("0 km/h")
+    nonisolated private let overlayIncomplete = Mutex(false)
+    nonisolated private let hud = Mutex(VideoHUDSnapshot())
+    nonisolated private let captureClock = Mutex<CMClock?>(nil)
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
@@ -58,9 +60,24 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     }
 
     nonisolated func setHUDSpeedText(_ speedText: String) {
-        hudSpeedText.withLock { current in
-            current = speedText
-        }
+        hud.withLock { $0.speed = speedText }
+    }
+
+    nonisolated func setHUDLocation(_ fix: VideoHUDSnapshot.Fix) {
+        hud.withLock { $0.record(fix) }
+    }
+
+    nonisolated func clearHUDLocation() {
+        hud.withLock { $0.clearLocation() }
+    }
+
+    nonisolated func resetHUD() {
+        hud.withLock { $0 = VideoHUDSnapshot() }
+        overlayIncomplete.withLock { $0 = false }
+    }
+
+    nonisolated var videoOverlayIncomplete: Bool {
+        overlayIncomplete.withLock { $0 }
     }
 
     nonisolated func readZoomState(
@@ -260,6 +277,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 let hasVideo = videoInput != nil || configureVideo(defaultPosition: defaultPosition, preset: preset)
                 let hasAudio = hasVideo && configureAudio(enabled: withAudio)
                 captureSession.commitConfiguration()
+                captureClock.withLock { $0 = captureSession.synchronizationClock }
                 continuation.resume(returning: (hasVideo, hasAudio))
             }
         }
@@ -351,6 +369,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if !captureSession.isRunning {
                 captureSession.startRunning()
             }
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
             completion()
         }
     }
@@ -360,6 +379,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             if captureSession.isRunning {
                 captureSession.stopRunning()
             }
+            captureClock.withLock { $0 = nil }
             completion()
         }
     }
@@ -414,6 +434,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
 
             // Leave a short guard window to drop transient frames delivered during reconfiguration.
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
@@ -453,6 +474,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
         }
     }
 
@@ -530,6 +552,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            captureClock.withLock { $0 = captureSession.synchronizationClock }
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
                 isReconfiguringCaptureFormat.withLock { $0 = false }
             }
@@ -725,10 +748,20 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         guard let engine else { return }
 
         if output is AVCaptureVideoDataOutput {
-            let speedText = hudSpeedText.withLock { $0 }
-            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, speedText: speedText) {
+            let snapshot = hud.withLock { $0 }
+            let clock = captureClock.withLock { $0 }
+            let captureTime = clock.flatMap { clock -> Date? in
+                let host = CMClockGetHostTimeClock()
+                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+                let hostPTS = CMSyncConvertTime(pts, from: clock, to: host)
+                let offset = CMTimeGetSeconds(hostPTS - CMClockGetTime(host))
+                guard offset.isFinite, abs(offset) <= 30 else { return nil }
+                return Date.now.addingTimeInterval(offset)
+            }
+            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime) {
                 engine.appendVideoSample(processed)
             } else {
+                overlayIncomplete.withLock { $0 = true }
                 engine.appendVideoSample(sampleBuffer)
             }
         } else {
