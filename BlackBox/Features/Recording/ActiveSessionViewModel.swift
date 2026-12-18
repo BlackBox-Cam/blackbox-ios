@@ -223,11 +223,11 @@ final class ActiveSessionViewModel {
         return "\(formattedFactor)×"
     }
 
-    func onAppear() async -> String? {
+    func onAppear(planID: String? = nil) async -> String? {
         guard sessionState == .idle, !Task.isCancelled else { return nil }
         let session: Session
         do {
-            guard let claimed = try await tripController.begin() else { return nil }
+            guard let claimed = try await tripController.begin(planID: planID) else { return nil }
             session = claimed
             currentSessionID = session.id
         } catch {

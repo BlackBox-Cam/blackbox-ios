@@ -41,3 +41,7 @@ Use one local route loader for Summary and History. Break the geometry at record
 ## 2026-12-17 — GPS-only trip runtime
 
 Keep the tracking runtime in the dependency container so view navigation does not own the recording lifetime. Reuse the shared trip controller for exclusivity and persistence, and reuse the encrypted trace recorder for location samples. GPS-only drives carry the no-media mode and a zero media size. Video-storage cleanup skips them because they provide no media bytes to reclaim.
+
+## 2026-12-18 — Planned-trip claims
+
+Store the armed plan and the eventual session link in a single SQLite record. Bind the encrypted payload to the plan ID and its armed or claimed identity. Make session creation and plan claiming atomic so competing starts cannot create two drives for one plan.

@@ -83,7 +83,7 @@ final class TrackingTripController {
         if case .startFailed = state { state = .idle }
     }
 
-    func startIfAuthorized() async {
+    func startIfAuthorized(planID: String? = nil, reason: TripStartReason = .manual) async {
         guard state == .idle || state == .awaitingPermission else { return }
 
         let permission = GPSStatus.permission(authorizationStatus)
@@ -104,7 +104,7 @@ final class TrackingTripController {
 
         state = .starting
         do {
-            guard let session = try await trips.begin(mode: .noMedia) else {
+            guard let session = try await trips.begin(mode: .noMedia, reason: reason, planID: planID) else {
                 state = .startFailed
                 return
             }

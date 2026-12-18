@@ -26,7 +26,8 @@ final class TripController {
     func begin(
         mode: TripRecordingMode = .video,
         reason: TripStartReason = .manual,
-        at startTime: Date = .now
+        at startTime: Date = .now,
+        planID: String? = nil
     ) async throws -> Session? {
         guard case .idle = state else { return nil }
         let session = Session(
@@ -38,7 +39,14 @@ final class TripController {
         )
         state = .starting(session)
         do {
-            try await persist(session)
+            if let planID {
+                guard try await database.claimPlan(id: planID, session: session) else {
+                    state = .idle
+                    return nil
+                }
+            } else {
+                try await persist(session)
+            }
             return session
         } catch {
             state = .idle
@@ -55,7 +63,7 @@ final class TripController {
         guard case .starting(let session) = state, session.id == id else { return }
         state = .finishing
         defer { state = .idle }
-        try await database.deleteSession(id: id)
+        try await database.discardUnstartedSession(id: id)
     }
 
     func claimStop(id: String) -> Session? {

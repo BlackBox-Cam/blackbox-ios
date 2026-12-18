@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Phase 2 M4 planned-trip storage
+
+- Added encrypted planned endpoints, durable arming, and atomic claims through the shared trip controller.
+
 ## 2026-12-17 — Phase 2 M3 GPS-only drives
 
 - Added GPS-only recording with Pause, Resume, Stop, and save retry.

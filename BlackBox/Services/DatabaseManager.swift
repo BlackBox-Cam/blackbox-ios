@@ -5,6 +5,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     let dbQueue: DatabaseQueue
     private let locationCheckpoints: EncryptedLocationCheckpoints
     private let tripTraces: EncryptedTripTraces
+    private let plannedTrips: EncryptedPlannedTrips
 
     @concurrent
     static func openForLaunch() async throws -> DatabaseManager {
@@ -26,14 +27,20 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     }
 
     init(databaseURL: URL, locationKeyStore: LocationEncryptionKeyStore) throws {
-        let queue = try DatabaseQueue(path: databaseURL.path(percentEncoded: false))
+        var configuration = Configuration()
+        // Acquire the write reservation before reading transition state in a write transaction.
+        configuration.defaultTransactionKind = .immediate
+        configuration.busyMode = .timeout(2)
+        let queue = try DatabaseQueue(path: databaseURL.path(percentEncoded: false), configuration: configuration)
         try FileManager.default.setAttributes(
             [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication],
             ofItemAtPath: databaseURL.path(percentEncoded: false)
         )
         try Self.createTables(in: queue)
         locationCheckpoints = try EncryptedLocationCheckpoints(queue: queue, keyStore: locationKeyStore)
-        tripTraces = try EncryptedTripTraces(key: locationKeyStore.loadExistingKey())
+        let key = try locationKeyStore.loadExistingKey()
+        tripTraces = EncryptedTripTraces(key: key)
+        plannedTrips = EncryptedPlannedTrips(key: key)
         dbQueue = queue
         try addMissingColumns()
     }
@@ -87,6 +94,16 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 t.column("topSpeedKmh", .double).notNull().defaults(to: 0)
                 t.column("totalFileSizeBytes", .integer).notNull().defaults(to: 0)
             }
+
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS plannedTrip (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT UNIQUE REFERENCES session(id) ON DELETE CASCADE,
+                    payload BLOB NOT NULL
+                );
+                CREATE UNIQUE INDEX IF NOT EXISTS plannedTrip_oneArmed ON plannedTrip ((1))
+                    WHERE sessionId IS NULL;
+                """)
 
             try db.create(table: "tripTraceBatch", options: .ifNotExists) { t in
                 t.column("sessionId", .text).notNull().references(Session.databaseTableName, onDelete: .cascade)
@@ -168,6 +185,44 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     .order(Column("startTime").desc)
                     .fetchOne(db)
             }
+        }.value
+    }
+
+    // MARK: - Planned trips
+
+    func armPlan(_ plan: PlannedTrip) async throws {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.arm(plan, in: $0) }
+        }.value
+    }
+
+    func fetchArmedPlan() async throws -> PlannedTrip? {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.read { try plannedTrips.armed(in: $0) }
+        }.value
+    }
+
+    func fetchPlan(sessionID: String) async throws -> PlannedTrip? {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.read { try plannedTrips.plan(sessionID: sessionID, in: $0) }
+        }.value
+    }
+
+    func cancelPlan(id: String) async throws -> Bool {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.cancel(id: id, in: $0) }
+        }.value
+    }
+
+    func claimPlan(id: String, session: Session) async throws -> Bool {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.claim(id: id, session: session, in: $0) }
+        }.value
+    }
+
+    func discardUnstartedSession(id: String) async throws {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { try plannedTrips.discardUnstarted(sessionID: id, in: $0) }
         }.value
     }
 

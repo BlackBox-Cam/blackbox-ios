@@ -7,6 +7,13 @@ protocol DatabaseManagerProtocol: Sendable {
     func deleteSession(id: String) async throws
     func fetchMostRecentSession() async throws -> Session?
 
+    func armPlan(_ plan: PlannedTrip) async throws
+    func fetchArmedPlan() async throws -> PlannedTrip?
+    func fetchPlan(sessionID: String) async throws -> PlannedTrip?
+    func cancelPlan(id: String) async throws -> Bool
+    func claimPlan(id: String, session: Session) async throws -> Bool
+    func discardUnstartedSession(id: String) async throws
+
     func saveLocationPoint(_ point: LocationPoint) async throws
     func fetchLocationPoints(sessionId: String) async throws -> [LocationPoint]
 

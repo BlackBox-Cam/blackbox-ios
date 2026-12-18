@@ -284,3 +284,7 @@ Home offers GPS-only recording alongside the existing video quick start. Locatio
 GPS-only drives reopen in Summary and History with their recorded metrics and map. Video actions require a playable video chunk. GPS-only drives are excluded from media merge selection and video-storage cleanup, and manual deletion removes the session and its linked location data. Physical-device background and screen-lock validation and planned starts remain pending.
 
 A local GRDB harness with simulated location authorization verified denial before trip creation, a GPS-only start, Pause and Resume, final-save retry, correct trace distance, and zero video chunks. It also checked playable video detection against the synthetic MP4 and a missing file.
+
+## Phase 2 M4 — Planned-trip persistence
+
+The database stores one armed plan at a time. Endpoints, labels, and requested mode are encrypted. Starting a planned drive inserts the session and claims its plan in one transaction. Cancellation applies to armed plans, and deleting a claimed drive also deletes its plan. A failed recorder startup can restore the plan for another attempt. Endpoint selection, route previews, and automatic triggers are pending.
