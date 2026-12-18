@@ -7,6 +7,7 @@ struct HomeView: View {
     let sessionLibraryRefreshController: SessionLibraryRefreshController
     let onStartRecording: () -> Void
     let onTrackDrive: () -> Void
+    let onPlanDrive: () -> Void
     let hasActiveTrackingDrive: Bool
     let onOpenLastSession: (String) -> Void
 
@@ -16,6 +17,7 @@ struct HomeView: View {
         sessionLibraryRefreshController: SessionLibraryRefreshController,
         onStartRecording: @escaping () -> Void,
         onTrackDrive: @escaping () -> Void,
+        onPlanDrive: @escaping () -> Void,
         hasActiveTrackingDrive: Bool = false,
         onOpenLastSession: @escaping (String) -> Void
     ) {
@@ -24,6 +26,7 @@ struct HomeView: View {
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.onStartRecording = onStartRecording
         self.onTrackDrive = onTrackDrive
+        self.onPlanDrive = onPlanDrive
         self.hasActiveTrackingDrive = hasActiveTrackingDrive
         self.onOpenLastSession = onOpenLastSession
     }
@@ -47,6 +50,10 @@ struct HomeView: View {
                     action: onTrackDrive
                 )
                 .buttonStyle(.blackBox(.secondary))
+
+                Button("Plan a drive", systemImage: "map", action: onPlanDrive)
+                    .buttonStyle(.blackBox(.secondary))
+                    .disabled(hasActiveTrackingDrive)
 
                 if let thermalWarningState = viewModel.activeThermalWarningState {
                     ThermalWarningBanner(
@@ -125,6 +132,7 @@ struct HomeView: View {
             sessionLibraryRefreshController: SessionLibraryRefreshController(),
             onStartRecording: {},
             onTrackDrive: {},
+            onPlanDrive: {},
             onOpenLastSession: { _ in }
         )
     }

@@ -23,6 +23,11 @@ final class TripController {
         pendingWrite?.cancel()
     }
 
+    var hasActiveTrip: Bool {
+        if case .idle = state { return false }
+        return true
+    }
+
     func begin(
         mode: TripRecordingMode = .video,
         reason: TripStartReason = .manual,

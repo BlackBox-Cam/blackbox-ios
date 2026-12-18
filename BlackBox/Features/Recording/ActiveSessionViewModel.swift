@@ -39,6 +39,8 @@ final class ActiveSessionViewModel {
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
     private let tripController: TripController
+    private let plannedAutomation: PlannedTripAutomation?
+    private let retainWhileRecording: (ActiveSessionViewModel?) -> Void
     private let activeVideoCodec: VideoCodec
     private let requestsAudio: Bool
     private(set) var recordsAudio = false
@@ -94,6 +96,8 @@ final class ActiveSessionViewModel {
         storageService: StorageServiceProtocol,
         database: DatabaseManagerProtocol,
         tripController: TripController,
+        plannedAutomation: PlannedTripAutomation? = nil,
+        retainWhileRecording: @escaping (ActiveSessionViewModel?) -> Void = { _ in },
         activeVideoCodec: VideoCodec = .hevc,
         recordsAudio: Bool = true,
         appSettings: AppSettings
@@ -106,6 +110,8 @@ final class ActiveSessionViewModel {
         self.storageService = storageService
         self.database = database
         self.tripController = tripController
+        self.plannedAutomation = plannedAutomation
+        self.retainWhileRecording = retainWhileRecording
         self.activeVideoCodec = activeVideoCodec
         self.requestsAudio = recordsAudio
         self.appSettings = appSettings
@@ -223,13 +229,16 @@ final class ActiveSessionViewModel {
         return "\(formattedFactor)×"
     }
 
-    func onAppear(planID: String? = nil) async -> String? {
+    func onAppear(planID: String? = nil, reason: TripStartReason = .manual) async -> String? {
         guard sessionState == .idle, !Task.isCancelled else { return nil }
         let session: Session
         do {
-            guard let claimed = try await tripController.begin(planID: planID) else { return nil }
+            guard let claimed = try await tripController.begin(reason: reason, planID: planID) else {
+                return "This drive is no longer available or another drive is already recording."
+            }
             session = claimed
             currentSessionID = session.id
+            retainWhileRecording(self)
         } catch {
             logger.error("Could not claim recording: \(String(describing: error), privacy: .public)")
             return "The drive could not be saved. Try starting it again."
@@ -263,6 +272,16 @@ final class ActiveSessionViewModel {
             cameraService.start()
             startThermalMonitoringIfNeeded()
             await refreshStorageWarningState()
+            if let planID {
+                await plannedAutomation?.didStart(
+                    planID: planID, sessionID: session.id, startedAt: session.startTime,
+                    isActive: { [weak self] in self?.currentSessionID == session.id && self?.isStopping == false },
+                    stop: { [weak self] in
+                        guard let self else { return }
+                        self.completedSessionID = await self.stopSession(reason: .arrival)
+                    }
+                )
+            }
             return nil
         }
 
@@ -284,6 +303,7 @@ final class ActiveSessionViewModel {
 
     private func discardUnstartedTrip(_ id: String) async {
         currentSessionID = nil
+        retainWhileRecording(nil)
         sessionDirectories = nil
         do {
             try await storageService.deleteSessionData(sessionId: id)
@@ -545,9 +565,11 @@ final class ActiveSessionViewModel {
             tripController.releaseFailedStop(id: completed.id)
         }
         sessionState = .completed(completed)
+        await plannedAutomation?.didStop(sessionID: session.id)
 
         recordingEngine = nil
         currentSessionID = nil
+        retainWhileRecording(nil)
         sessionDirectories = nil
         recordingBaseTimestamp = nil
         chunkIndex = 0

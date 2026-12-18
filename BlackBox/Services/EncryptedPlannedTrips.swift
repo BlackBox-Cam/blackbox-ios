@@ -13,6 +13,8 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
         let start: PlannedTrip.Endpoint
         let end: PlannedTrip.Endpoint
         let requestedMode: TripRecordingMode
+        let route: PlannedRoute?
+        let automatic: Bool?
     }
 
     private static let recordKind = "BlackBox.plannedTrip"
@@ -74,7 +76,7 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
     }
 
     private func seal(_ plan: PlannedTrip, sessionID: String?) throws -> Data {
-        let payload = try JSONEncoder().encode(Payload(start: plan.start, end: plan.end, requestedMode: plan.requestedMode))
+        let payload = try JSONEncoder().encode(Payload(start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route, automatic: plan.automatic))
         return try cipher.seal(payload, recordKind: Self.recordKind, identity: identity(id: plan.id, sessionID: sessionID))
     }
 
@@ -85,7 +87,7 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
             row["payload"], recordKind: Self.recordKind, identity: identity(id: id, sessionID: sessionID)
         )
         let payload = try JSONDecoder().decode(Payload.self, from: plaintext)
-        return PlannedTrip(id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode)
+        return PlannedTrip(id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode, route: payload.route, automatic: payload.automatic)
     }
 
     private func identity(id: String, sessionID: String?) -> [String] {

@@ -3,6 +3,7 @@ import UIKit
 
 struct TrackingTripView: View {
     let controller: TrackingTripController
+    var planID: String? = nil
     let onSaved: (String) -> Void
 
     @Environment(\.openURL) private var openURL
@@ -33,7 +34,7 @@ struct TrackingTripView: View {
                     Text("Couldn't start tracking. If another drive is recording, finish it first.")
                     Button("Try Again") {
                         controller.prepareNewDrive()
-                        Task { await controller.startIfAuthorized() }
+                        Task { await controller.startIfAuthorized(planID: planID) }
                     }
                     .buttonStyle(.blackBox(.primary))
                 case .recording, .paused, .stopping, .saveFailed:
@@ -49,7 +50,7 @@ struct TrackingTripView: View {
         .navigationBarBackButtonHidden(controller.ownsDrive && controller.state != .saveFailed)
         .toolbar(.hidden, for: .tabBar)
         .task(id: controller.authorizationStatus) {
-            await controller.startIfAuthorized()
+            await controller.startIfAuthorized(planID: planID)
         }
         .onChange(of: controller.state) { _, state in
             if case .completed(let id) = state { onSaved(id) }

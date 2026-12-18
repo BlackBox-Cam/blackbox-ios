@@ -1,7 +1,7 @@
 import Foundation
 
 nonisolated struct PlannedTrip: Identifiable, Equatable, Sendable {
-    struct Endpoint: Codable, Equatable, Sendable {
+    struct Endpoint: Codable, Hashable, Sendable {
         let latitude: Double
         let longitude: Double
         let name: String
@@ -15,11 +15,15 @@ nonisolated struct PlannedTrip: Identifiable, Equatable, Sendable {
     let start: Endpoint
     let end: Endpoint
     let requestedMode: TripRecordingMode
+    let route: PlannedRoute?
+    let automatic: Bool?
 
-    init(id: String = UUID().uuidString, start: Endpoint, end: Endpoint, requestedMode: TripRecordingMode) {
+    init(id: String = UUID().uuidString, start: Endpoint, end: Endpoint, requestedMode: TripRecordingMode, route: PlannedRoute? = nil, automatic: Bool? = nil) {
         self.id = id
         self.start = start
         self.end = end
         self.requestedMode = requestedMode
+        self.route = route
+        self.automatic = automatic
     }
 }

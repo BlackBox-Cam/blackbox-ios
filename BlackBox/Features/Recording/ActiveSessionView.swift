@@ -11,6 +11,8 @@ struct ActiveSessionView: View {
     @State private var hasAcknowledgedThermalEpisode = false
     @State private var dismissedBanner: RecordingAlertBanner.Kind?
     @State private var interfaceOrientation: UIInterfaceOrientation = .unknown
+    let planID: String?
+    let startReason: TripStartReason
     let onStopSession: (_ sessionId: String) -> Void
 
     /// The design's rail width.
@@ -20,8 +22,10 @@ struct ActiveSessionView: View {
     /// HUD pills sit 20pt in from the footage's edges (and clear of the cutout on the left).
     private static let hudInset: CGFloat = Spacing.s20
 
-    init(viewModel: ActiveSessionViewModel, onStopSession: @escaping (_ sessionId: String) -> Void) {
+    init(viewModel: ActiveSessionViewModel, planID: String? = nil, startReason: TripStartReason = .manual, onStopSession: @escaping (_ sessionId: String) -> Void) {
         _viewModel = State(wrappedValue: viewModel)
+        self.planID = planID
+        self.startReason = startReason
         self.onStopSession = onStopSession
     }
 
@@ -93,7 +97,7 @@ struct ActiveSessionView: View {
         .onAppear { OrientationLock.set(.landscape) }
         .onDisappear { OrientationLock.reset() }
         .task {
-            if let error = await viewModel.onAppear() {
+            if let error = await viewModel.onAppear(planID: planID, reason: startReason) {
                 startupError = error
                 showStartupError = true
             }

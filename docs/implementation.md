@@ -287,4 +287,18 @@ A local GRDB harness with simulated location authorization verified denial befor
 
 ## Phase 2 M4 — Planned-trip persistence
 
-The database stores one armed plan at a time. Endpoints, labels, and requested mode are encrypted. Starting a planned drive inserts the session and claims its plan in one transaction. Cancellation applies to armed plans, and deleting a claimed drive also deletes its plan. A failed recorder startup can restore the plan for another attempt. Endpoint selection, route previews, and automatic triggers are pending.
+The database stores one armed plan at a time. Endpoints, labels, and requested mode are encrypted. Starting a planned drive inserts the session and claims its plan in one transaction. Cancellation applies to armed plans, and deleting a claimed drive also deletes its plan. A failed recorder startup can restore the plan for another attempt. Route previews and automatic triggers are pending.
+
+## Phase 2 M4 — Endpoint setup and manual start
+
+Home opens a planner with endpoint search, map pins, and current location. Drivers confirm a start and destination, choose Video or GPS only, then arm the plan. Reopening the planner shows the saved plan with Start now, Edit plan, and Cancel plan. Manual start uses the selected recorder and its existing permission handling. Route preview and region monitoring are still pending.
+
+## Phase 2 M4 — Routing and automatic transitions
+
+The planner requests an optional OSRM preview over HTTPS only after the driver selects Preview route. Configure the Xcode build setting `BLACKBOX_OSRM_BASE_URL` with the approved BlackBox routing endpoint. The checkout leaves the endpoint unset. The client caps response size and duration, blocks redirects, and stores a successful preview with its available graph version in the encrypted plan when armed. Deploying and validating the BlackBox Ghana routing service remains a release task. Its proxy must avoid storing request paths because those paths contain the selected coordinates.
+
+Automatic transitions are opt-in. App launch restores the named Core Location monitor. Region events initiate fresh-fix confirmation. The starting thresholds are a 150 m region, up to 40 m horizontal accuracy, and eight seconds of dwell with no more than five seconds between usable confirmations. Arrival requires leaving the destination area first, at least 30 seconds since start, and a reported speed of at most 4 m/s. Foreground starts use the requested recording mode. Background starts require Always authorization and use GPS only. Manual Stop and manual start remain available. The timing and device-state rules require physical testing before release.
+
+The dependency container retains an active video recording runtime through screen changes. Missing or unavailable Keychain material has a specific launch message, and an unlock event can retry opening drives. Recorded route review adds a local Route only diagram for use without basemap tiles. Planned distance stays distinct from recorded distance.
+
+Local verification covered OSRM response decoding, absence of a route, stale and weak GPS, stopping after an outage, and interruption of dwell by pass-bys. A synthetic ten-hour storage run wrote 18,000 trace fixes and 600 checkpoints. The SQLite file grew by 2,547,712 bytes and had no sidecar at measurement. This run did not measure road accuracy or battery. The simulator opened the planner and selected a start pin. It exposed a picker-state carryover that was fixed by assigning each endpoint picker its own view identity. Physical-device region delivery, locked tracking, protected storage, backup/restore, and road runs remain unverified.

@@ -1,8 +1,9 @@
 import Foundation
 
 enum RecordingDestination: Hashable {
-    case activeSession
-    case trackingTrip
+    case activeSession(planID: String?, reason: TripStartReason)
+    case trackingTrip(planID: String?)
+    case plannedTrip
     case sessionDetail(sessionId: String)
     case sessionSummary(sessionId: String)
     case videoPlayer(sessionId: String)

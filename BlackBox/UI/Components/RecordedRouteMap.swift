@@ -3,15 +3,65 @@ import SwiftUI
 
 struct RecordedRouteMap: View {
     let route: RecordedRoute
+    var plannedRoute: PlannedRoute? = nil
     let formatSpeed: (Double?) -> String
 
+    @State private var routeOnly = false
     @State private var position: MapCameraPosition?
     @State private var selectedID: Int?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s10) {
+            Toggle("Route only", isOn: $routeOnly)
+                .onChange(of: routeOnly) { _, enabled in
+                    if enabled && selectedID == nil { selectedID = route.fixes.first?.id }
+                }
+
+            if routeOnly {
+                RecordedRouteDiagram(route: route, plannedRoute: plannedRoute, selected: selectedFix)
+                    .frame(height: 240)
+            } else {
+                routeMap()
+            }
+
+            if let plannedRoute {
+                LabeledContent("Planned distance", value: DisplayFormatting.distance(plannedRoute.distanceMetres))
+                    .font(.caption)
+            }
+
+            switch route.coverage {
+            case .recorded:
+                EmptyView()
+            case .partial:
+                Text("Partial GPS coverage")
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            case .checkpoints:
+                Text("Route based on saved GPS checkpoints")
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+
+            if let selectedFix {
+                RecordedRouteFixDetails(
+                    fix: selectedFix,
+                    speed: formatSpeed(selectedFix.speedKmh),
+                    onPrevious: selectedFix.id > 0 ? { selectNearbyFix(selectedFix.id - 1) } : nil,
+                    onNext: selectedFix.id + 1 < route.fixes.count ? { selectNearbyFix(selectedFix.id + 1) } : nil
+                )
+            }
+        }
+    }
+
+    private func routeMap() -> some View {
             MapReader { proxy in
                 Map(position: cameraPosition, interactionModes: [.pan, .zoom]) {
+                    if let plannedRoute {
+                        MapPolyline(coordinates: plannedRoute.points.map {
+                            CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
+                        })
+                        .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
+                    }
                     ForEach(route.sections) { section in
                         if section.coordinates.count > 1 {
                             MapPolyline(coordinates: section.coordinates)
@@ -62,28 +112,6 @@ struct RecordedRouteMap: View {
                 .padding(Spacing.s8)
             }
 
-            switch route.coverage {
-            case .recorded:
-                EmptyView()
-            case .partial:
-                Text("Partial GPS coverage")
-                    .textStyle(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-            case .checkpoints:
-                Text("Route based on saved GPS checkpoints")
-                    .textStyle(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-            }
-
-            if let selectedFix {
-                RecordedRouteFixDetails(
-                    fix: selectedFix,
-                    speed: formatSpeed(selectedFix.speedKmh),
-                    onPrevious: selectedFix.id > 0 ? { selectNearbyFix(selectedFix.id - 1) } : nil,
-                    onNext: selectedFix.id + 1 < route.fixes.count ? { selectNearbyFix(selectedFix.id + 1) } : nil
-                )
-            }
-        }
     }
 
     private var cameraPosition: Binding<MapCameraPosition> {

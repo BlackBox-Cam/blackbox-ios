@@ -45,3 +45,7 @@ Keep the tracking runtime in the dependency container so view navigation does no
 ## 2026-12-18 — Planned-trip claims
 
 Store the armed plan and the eventual session link in a single SQLite record. Bind the encrypted payload to the plan ID and its armed or claimed identity. Make session creation and plan claiming atomic so competing starts cannot create two drives for one plan.
+
+## 2026-12-18 — Planned route previews and region confirmation
+
+Request routing only on explicit preview and encrypt the saved geometry with the plan. Require a fresh dwell after region entry before an automatic transition. Require departure evidence before beginning arrival confirmation. Preserve the selected plan and recorded trace separately so a suggested road never replaces driven distance.

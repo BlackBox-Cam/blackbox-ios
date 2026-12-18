@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-18 — Planned routing and automatic trips
+
+- Added optional OSRM previews, separately displayed planned distance, and opt-in automatic start and arrival stop.
+- Added a route-only diagram for offline review, app-owned video recording lifetime, and clearer encrypted-storage launch errors.
+
+## 2026-12-18 — Phase 2 M4 drive planner
+
+- Added endpoint search, map pins, and current location in the Home planner.
+- Armed plans can be edited, canceled, or started manually in the selected recording mode.
+
 ## 2026-12-18 — Phase 2 M4 planned-trip storage
 
 - Added encrypted planned endpoints, durable arming, and atomic claims through the shared trip controller.

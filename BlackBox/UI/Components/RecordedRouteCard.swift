@@ -15,11 +15,12 @@ struct RecordedRouteCard: View {
             case .idle, .loading:
                 ProgressView("Loading route…")
             case .loaded(.some(let route)):
-                RecordedRouteMap(route: route, formatSpeed: viewModel.formattedSpeed)
+                RecordedRouteMap(route: route, plannedRoute: viewModel.plannedRoute, formatSpeed: viewModel.formattedSpeed)
             case .loaded(.none):
                 Text("No recorded route available.")
                     .textStyle(.caption)
                     .foregroundStyle(Palette.inkMuted)
+                if let plan = viewModel.plannedRoute { PlannedRoutePreview(route: plan) }
             case .failed(let message):
                 Text(message)
                     .textStyle(.caption)

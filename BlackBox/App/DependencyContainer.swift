@@ -27,6 +27,8 @@ final class DependencyContainer {
     let database: DatabaseManagerProtocol
     let tripController: TripController
     let trackingTrip: TrackingTripController
+    let plannedAutomation: PlannedTripAutomation
+    private var activeVideoTrip: ActiveSessionViewModel?
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
     let speedService: SpeedServiceProtocol
@@ -62,9 +64,13 @@ final class DependencyContainer {
         self.database = database
         let tripController = TripController(database: database)
         self.tripController = tripController
-        self.trackingTrip = TrackingTripController(
+        let tracking = TrackingTripController(
             trips: tripController, database: database, location: locationService, speed: speedService, settings: appSettings
         )
+        self.trackingTrip = tracking
+        let automation = PlannedTripAutomation(database: database, tracking: tracking, trips: tripController)
+        self.plannedAutomation = automation
+        tracking.automation = automation
         self.cameraService = cameraService
         self.locationService = locationService
         self.speedService = speedService
@@ -126,6 +132,7 @@ final class DependencyContainer {
     }
 
     func makeActiveSessionViewModel() -> ActiveSessionViewModel {
+        if let activeVideoTrip { return activeVideoTrip }
         applySettings()
         return ActiveSessionViewModel(
             cameraService: cameraService,
@@ -136,6 +143,8 @@ final class DependencyContainer {
             storageService: storageService,
             database: database,
             tripController: tripController,
+            plannedAutomation: plannedAutomation,
+            retainWhileRecording: { [weak self] model in self?.activeVideoTrip = model },
             activeVideoCodec: activeVideoCodec,
             recordsAudio: appSettings.recordAudio,
             appSettings: appSettings

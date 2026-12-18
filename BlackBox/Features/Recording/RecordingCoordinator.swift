@@ -8,11 +8,22 @@ final class RecordingCoordinator {
     var mergeFlow: MergeFlowRequest?
 
     func startSession() {
-        path.append(.activeSession)
+        path.append(.activeSession(planID: nil, reason: .manual))
     }
 
     func showTrackingTrip() {
-        path.append(.trackingTrip)
+        path.append(.trackingTrip(planID: nil))
+    }
+
+    func showPlanner() {
+        path.append(.plannedTrip)
+    }
+
+    func startPlannedTrip(_ plan: PlannedTrip, reason: TripStartReason = .manual) {
+        switch plan.requestedMode {
+        case .video: path.append(.activeSession(planID: plan.id, reason: reason))
+        case .noMedia: path.append(.trackingTrip(planID: plan.id))
+        }
     }
 
     func showSessionDetail(sessionId: String) {

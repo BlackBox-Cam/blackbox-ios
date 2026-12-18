@@ -24,6 +24,7 @@ final class TrackingTripController {
     private(set) var gpsStatus: GPSStatus = .notSetUp
     private(set) var speedKmh: Double?
     private var trace: TripTraceRecorder?
+    @ObservationIgnored weak var automation: PlannedTripAutomation?
 
     private let trips: TripController
     private let database: DatabaseManagerProtocol
@@ -133,6 +134,16 @@ final class TrackingTripController {
             trips.activate(id: session.id)
             state = .recording
             startUpdates()
+            if let planID {
+                await automation?.didStart(
+                    planID: planID, sessionID: session.id, startedAt: session.startTime,
+                    isActive: { [weak self] in
+                        guard let self, self.sessionID == session.id else { return false }
+                        return self.state == .recording || self.state == .paused
+                    },
+                    stop: { [weak self] in await self?.stop(reason: .arrival) }
+                )
+            }
         } catch {
             logger.error("Could not start the GPS-only drive.")
             state = .startFailed
@@ -166,7 +177,7 @@ final class TrackingTripController {
         }
     }
 
-    func stop() async {
+    func stop(reason: TripStopReason = .manual) async {
         guard let sessionID, let session = trips.claimStop(id: sessionID) else { return }
         let stoppedAt = Date.now
         let wasRecording = state == .recording
@@ -187,7 +198,7 @@ final class TrackingTripController {
 
         var completed = session
         completed.status = "completed"
-        completed.stopReason = .manual
+        completed.stopReason = reason
         completed.endTime = max(stoppedAt, session.startTime)
         completed.lastRecordedAt = wasRecording ? stoppedAt : lastPauseAt
         completed.activeDurationSeconds = durationSeconds
@@ -198,6 +209,7 @@ final class TrackingTripController {
         completed.averageSpeedKmh = movingSpeedCount == 0 ? 0 : movingSpeedSum / Double(movingSpeedCount)
         speed.reset()
         unsavedSession = completed
+        await automation?.didStop(sessionID: sessionID)
         await saveCompletion()
     }
 

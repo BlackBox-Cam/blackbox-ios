@@ -10,6 +10,7 @@ struct LaunchView: View {
     /// The step under way, or `nil` when every step is done.
     let step: LaunchStep?
     let isFailed: Bool
+    var failureDetail: String? = nil
     let onRetry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -103,7 +104,7 @@ struct LaunchView: View {
                 .foregroundStyle(Palette.ink)
                 .padding(.top, Spacing.s6)
 
-            Text("Your drives are safe on this phone. Try again, and if it keeps happening, restart your phone.")
+            Text(failureDetail ?? "Your drives are safe on this phone. Try again, and if it keeps happening, restart your phone.")
                 .textStyle(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .lineSpacing(Spacing.s4)

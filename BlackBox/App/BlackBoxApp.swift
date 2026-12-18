@@ -11,7 +11,7 @@ import SwiftUI
 struct BlackBoxApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
-    @State private var launcher = AppLauncher()
+    private var launcher: AppLauncher { appDelegate.launcher }
 
     var body: some Scene {
         WindowGroup {
@@ -23,6 +23,7 @@ struct BlackBoxApp: App {
                     LaunchView(
                         step: launcher.currentStep,
                         isFailed: launcher.isFailed,
+                        failureDetail: launcher.failureDetail,
                         onRetry: { Task { await launcher.start() } }
                     )
                     .transition(.opacity)
