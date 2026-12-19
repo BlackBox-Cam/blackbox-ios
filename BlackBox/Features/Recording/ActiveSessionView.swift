@@ -137,7 +137,8 @@ struct ActiveSessionView: View {
 
             CameraPreviewRepresentable(
                 session: viewModel.captureSession,
-                cameraPosition: viewModel.cameraPosition
+                captureEngine: viewModel.captureEngine,
+                isSwitchingCamera: viewModel.isSwitchingCamera
             )
             .onTapGesture(count: 2) {
                 viewModel.toggleCamera()

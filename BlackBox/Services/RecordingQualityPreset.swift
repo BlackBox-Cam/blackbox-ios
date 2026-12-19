@@ -15,6 +15,10 @@ enum RecordingQualityPreset: String, CaseIterable, Sendable {
         }
     }
 
+    nonisolated var landscapeDimensions: (width: Int, height: Int) {
+        self == .high ? (1920, 1080) : (1280, 720)
+    }
+
     /// Expected source frame rate for encoder configuration.
     nonisolated var frameRate: Int {
         switch self {

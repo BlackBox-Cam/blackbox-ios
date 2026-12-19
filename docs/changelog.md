@@ -6,6 +6,15 @@ All notable changes to this project will be documented in this file.
 
 - Kept Appearance options on one line and added a stacked layout or menu when the Settings row is too narrow.
 
+## 2026-12-19 — Camera switch stabilization
+
+- Kept the live preview layer attached through camera changes and deferred preview rotation updates until the switch settled.
+
+## 2026-12-19 — Front-camera recording geometry
+
+- Applied AVFoundation’s horizon-level rotation to the active preview lens and requested landscape framing on cameras that support dynamic aspect ratios.
+- Applied the front lens’s horizon-level capture angle before composing footage and telemetry into the landscape writer canvas.
+
 ## 2026-12-19 — Burned-in video overlay layout
 
 - Moved capture telemetry into two bottom-corner plates. Time and speed sit on the left. Place and coordinates sit on the right when enabled.

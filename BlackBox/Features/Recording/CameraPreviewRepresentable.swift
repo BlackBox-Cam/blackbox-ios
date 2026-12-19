@@ -3,26 +3,35 @@ import SwiftUI
 
 struct CameraPreviewRepresentable: UIViewRepresentable {
     let session: AVCaptureSession
-    let cameraPosition: AVCaptureDevice.Position
+    let captureEngine: CaptureEngine
+    let isSwitchingCamera: Bool
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
+        view.captureEngine = captureEngine
+        view.isSwitchingCamera = isSwitchingCamera
         view.previewLayer.videoGravity = .resizeAspectFill
         view.previewLayer.session = session
+        view.updatePreviewOrientationIfNeeded()
         return view
     }
 
     func updateUIView(_ uiView: PreviewView, context: Context) {
+        uiView.isSwitchingCamera = isSwitchingCamera
+        guard !isSwitchingCamera else { return }
         if uiView.previewLayer.session !== session {
             uiView.previewLayer.session = session
         }
-        uiView.cameraPosition = cameraPosition
+        uiView.captureEngine = captureEngine
         uiView.updatePreviewOrientationIfNeeded()
     }
 }
 
 final class PreviewView: UIView {
-    var cameraPosition: AVCaptureDevice.Position = .back
+    var captureEngine: CaptureEngine?
+    var isSwitchingCamera = false
+    private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
+    private var rotationObservation: NSKeyValueObservation?
 
     override class var layerClass: AnyClass { AVCaptureVideoPreviewLayer.self }
 
@@ -45,24 +54,30 @@ final class PreviewView: UIView {
     }
 
     func updatePreviewOrientationIfNeeded() {
-        guard let connection = previewLayer.connection else { return }
-        guard let interfaceOrientation = window?.windowScene?.interfaceOrientation else { return }
+        guard !isSwitchingCamera, captureEngine?.cameraSwitchInProgress != true,
+              let connection = previewLayer.connection else { return }
+        let device = connection.inputPorts
+            .first { $0.mediaType == .video }
+            .flatMap { ($0.input as? AVCaptureDeviceInput)?.device }
 
-        let rotationAngle = rotationAngle(for: interfaceOrientation)
-        guard connection.isVideoRotationAngleSupported(rotationAngle) else { return }
-        guard connection.videoRotationAngle != rotationAngle else { return }
-
-        connection.videoRotationAngle = rotationAngle
-    }
-
-    private func rotationAngle(for interfaceOrientation: UIInterfaceOrientation) -> CGFloat {
-        switch interfaceOrientation {
-        case .portrait, .portraitUpsideDown, .landscapeLeft, .unknown:
-            cameraPosition == .front ? 0 : 180
-        case .landscapeRight:
-            cameraPosition == .front ? 180 : 0
-        @unknown default:
-            cameraPosition == .front ? 0 : 180
+        if let device, rotationCoordinator?.device !== device {
+            rotationObservation = nil
+            let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: previewLayer)
+            rotationCoordinator = coordinator
+            rotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelPreview, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor [weak self] in
+                    self?.updatePreviewOrientationIfNeeded()
+                }
+            }
+        } else if device == nil {
+            rotationObservation = nil
+            rotationCoordinator = nil
         }
+
+        let angle = rotationCoordinator?.videoRotationAngleForHorizonLevelPreview
+            ?? captureEngine?.previewVideoRotation
+        guard let angle, connection.isVideoRotationAngleSupported(angle),
+              connection.videoRotationAngle != angle else { return }
+        connection.videoRotationAngle = angle
     }
 }

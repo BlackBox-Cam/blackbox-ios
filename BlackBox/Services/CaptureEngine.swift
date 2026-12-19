@@ -26,7 +26,10 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var audioOutput: AVCaptureAudioDataOutput?
     nonisolated(unsafe) private var videoOutput: AVCaptureVideoDataOutput?
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
-    nonisolated(unsafe) private var desiredVideoRotationAngle: CGFloat = 90
+    // The coordinator and its observation are replaced and read on sessionQueue.
+    nonisolated(unsafe) private var frontCaptureRotation: AVCaptureDevice.RotationCoordinator?
+    nonisolated(unsafe) private var frontCaptureRotationObservation: NSKeyValueObservation?
+    nonisolated(unsafe) private var preferredBackCameraRotation: CGFloat = 0
     nonisolated(unsafe) private var hudOverlayRenderer: HUDOverlayRenderer?
     nonisolated(unsafe) private var configuredRecordingPreset: RecordingQualityPreset = .compact
     nonisolated(unsafe) private var thermalThrottleFormat: AVCaptureDevice.Format?
@@ -35,10 +38,13 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var thermalThrottleRecordingPreset: RecordingQualityPreset?
     nonisolated private let overlayIncomplete = Mutex(false)
     nonisolated private let hud = Mutex(VideoHUDSnapshot())
+    nonisolated private let appliedVideoRotation = Mutex<CGFloat>(0)
+    nonisolated var previewVideoRotation: CGFloat { appliedVideoRotation.withLock { $0 } }
     nonisolated private let captureClock = Mutex<CMClock?>(nil)
 
     nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
+    nonisolated var cameraSwitchInProgress: Bool { isSwitchingCamera.withLock { $0 } }
     nonisolated private let isRotatingChunk = Mutex<Bool>(false)
     nonisolated private let isThermallyThrottled = Mutex<Bool>(false)
     nonisolated private let isReconfiguringCaptureFormat = Mutex<Bool>(false)
@@ -240,29 +246,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
     nonisolated func currentVideoDimensions(completion: @escaping @Sendable (_ width: Int, _ height: Int) -> Void) {
         sessionQueue.async { [self] in
-            guard let formatDescription = videoInput?.device.activeFormat.formatDescription else {
-                completion(1920, 1080)
-                return
-            }
-
-            let dimensions = CMVideoFormatDescriptionGetDimensions(formatDescription)
-            let width = Int(dimensions.width)
-            let height = Int(dimensions.height)
-
-            guard let angle = videoConnection?.videoRotationAngle else {
-                completion(width, height)
-                return
-            }
-
-            let normalized = abs(angle).truncatingRemainder(dividingBy: 360)
-            let epsilon: CGFloat = 0.5
-            let shouldSwap = abs(normalized - 90) < epsilon || abs(normalized - 270) < epsilon
-
-            if shouldSwap {
-                completion(min(width, height), max(width, height))
-            } else {
-                completion(max(width, height), min(width, height))
-            }
+            let preset: RecordingQualityPreset = isThermallyThrottled.withLock { $0 } ? .compact : configuredRecordingPreset
+            let dimensions = preset.landscapeDimensions
+            completion(dimensions.width, dimensions.height)
         }
     }
 
@@ -277,6 +263,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 let hasVideo = videoInput != nil || configureVideo(defaultPosition: defaultPosition, preset: preset)
                 let hasAudio = hasVideo && configureAudio(enabled: withAudio)
                 captureSession.commitConfiguration()
+                applyPreferredVideoRotation()
                 captureClock.withLock { $0 = captureSession.synchronizationClock }
                 continuation.resume(returning: (hasVideo, hasAudio))
             }
@@ -304,6 +291,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         captureSession.addInput(input)
         let output = AVCaptureVideoDataOutput()
         output.alwaysDiscardsLateVideoFrames = true
+        output.automaticallyConfiguresOutputBufferDimensions = false
+        output.deliversPreviewSizedOutputBuffers = false
         output.videoSettings = [
             kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA
         ]
@@ -320,11 +309,6 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         hudOverlayRenderer = HUDOverlayRenderer()
         currentPosition = defaultPosition
         configuredRecordingPreset = preset
-
-        if let connection = videoConnection,
-           connection.isVideoRotationAngleSupported(desiredVideoRotationAngle) {
-            connection.videoRotationAngle = desiredVideoRotationAngle
-        }
 
         do {
             try camera.lockForConfiguration()
@@ -385,27 +369,38 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     }
 
     nonisolated func toggleCamera(completion: @escaping @Sendable (AVCaptureDevice.Position) -> Void) {
+        isSwitchingCamera.withLock { $0 = true }
         sessionQueue.async { [self] in
             let newPosition: AVCaptureDevice.Position = (currentPosition == .back) ? .front : .back
 
             guard let newCamera = Self.preferredVideoDevice(for: newPosition),
                   let newInput = try? AVCaptureDeviceInput(device: newCamera)
             else {
+                isSwitchingCamera.withLock { $0 = false }
+                completion(currentPosition)
                 return
             }
 
-            isSwitchingCamera.withLock { $0 = true }
-
             captureSession.beginConfiguration()
-            if let oldInput = videoInput {
-                captureSession.removeInput(oldInput)
-            }
+            let oldInput = videoInput
+            if let oldInput { captureSession.removeInput(oldInput) }
 
-            if captureSession.canAddInput(newInput) {
-                captureSession.addInput(newInput)
-                videoInput = newInput
-                currentPosition = newPosition
+            guard captureSession.canAddInput(newInput) else {
+                if let oldInput, captureSession.canAddInput(oldInput) {
+                    captureSession.addInput(oldInput)
+                } else {
+                    videoInput = nil
+                }
+                captureSession.commitConfiguration()
+                applyPreferredVideoRotation()
+                captureClock.withLock { $0 = captureSession.synchronizationClock }
+                isSwitchingCamera.withLock { $0 = false }
+                completion(currentPosition)
+                return
             }
+            captureSession.addInput(newInput)
+            videoInput = newInput
+            currentPosition = newPosition
 
             do {
                 try newCamera.lockForConfiguration()
@@ -424,23 +419,15 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 )
             }
 
-            // Refresh the video connection (it may change after swapping inputs) and re-apply the desired rotation
-            // before committing configuration. This avoids a brief period of mis-rotated frames.
-            videoConnection = videoOutput?.connection(with: .video)
-            if let connection = videoConnection,
-               connection.isVideoRotationAngleSupported(desiredVideoRotationAngle)
-            {
-                connection.videoRotationAngle = desiredVideoRotationAngle
-            }
-
             captureSession.commitConfiguration()
+            applyPreferredVideoRotation()
             captureClock.withLock { $0 = captureSession.synchronizationClock }
 
             // Leave a short guard window to drop transient frames delivered during reconfiguration.
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
                 isSwitchingCamera.withLock { $0 = false }
+                completion(currentPosition)
             }
-            completion(currentPosition)
         }
     }
 
@@ -474,6 +461,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            applyPreferredVideoRotation()
             captureClock.withLock { $0 = captureSession.synchronizationClock }
         }
     }
@@ -552,6 +540,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
 
             captureSession.commitConfiguration()
+            applyPreferredVideoRotation()
             captureClock.withLock { $0 = captureSession.synchronizationClock }
             sessionQueue.asyncAfter(deadline: .now() + 0.25) { [self] in
                 isReconfiguringCaptureFormat.withLock { $0 = false }
@@ -560,13 +549,68 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
     }
 
-    nonisolated func setVideoRotationAngle(_ angle: CGFloat) {
+    nonisolated func setPreferredBackCameraRotation(_ angle: CGFloat) {
         sessionQueue.async { [self] in
-            desiredVideoRotationAngle = angle
-            guard let connection = videoConnection else { return }
-            guard connection.isVideoRotationAngleSupported(angle) else { return }
-            connection.videoRotationAngle = angle
+            preferredBackCameraRotation = angle
+            applyPreferredVideoRotation()
         }
+    }
+
+    /// Reacquire the output connection after AVFoundation commits its configuration.
+    nonisolated private func applyPreferredVideoRotation() {
+        videoConnection = videoOutput?.connection(with: .video)
+        guard let videoConnection, let device = videoInput?.device else { return }
+        let nativeSize = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        // A dynamic aspect-ratio change takes effect on a later frame. Base rotation on
+        // the requested landscape geometry so a pending portrait frame cannot flip the angle.
+        let portraitNativeFormat = !supportsLandscapeAspectRatio(device) && nativeSize.height > nativeSize.width
+        updateFrontCaptureRotation(for: device)
+        let angle = frontCaptureRotation.map {
+            Self.supportedCaptureAngle($0.videoRotationAngleForHorizonLevelCapture, on: videoConnection)
+        } ?? Self.recordingRotation(
+            backCameraAngle: preferredBackCameraRotation, position: currentPosition,
+            portraitNativeFormat: portraitNativeFormat
+        )
+        if videoConnection.videoRotationAngle != angle, videoConnection.isVideoRotationAngleSupported(angle) {
+            videoConnection.videoRotationAngle = angle
+        }
+        appliedVideoRotation.withLock { $0 = videoConnection.videoRotationAngle }
+    }
+
+    nonisolated private func updateFrontCaptureRotation(for device: AVCaptureDevice) {
+        guard device.position == .front else {
+            frontCaptureRotationObservation = nil
+            frontCaptureRotation = nil
+            return
+        }
+        guard frontCaptureRotation?.device !== device else { return }
+        let coordinator = AVCaptureDevice.RotationCoordinator(device: device, previewLayer: nil)
+        frontCaptureRotation = coordinator
+        frontCaptureRotationObservation = coordinator.observe(\.videoRotationAngleForHorizonLevelCapture, options: [.new]) { [weak self] _, _ in
+            guard let self else { return }
+            self.sessionQueue.async { [weak self] in
+                self?.applyPreferredVideoRotation()
+            }
+        }
+    }
+
+    nonisolated private static func supportedCaptureAngle(_ angle: CGFloat, on connection: AVCaptureConnection) -> CGFloat {
+        // Keep minor changes in handset tilt from reconfiguring the video output.
+        let quarterTurn = nearestQuarterTurn(angle)
+        return connection.isVideoRotationAngleSupported(quarterTurn) ? quarterTurn : angle
+    }
+
+    nonisolated static func nearestQuarterTurn(_ angle: CGFloat) -> CGFloat {
+        let snapped = (angle / 90).rounded() * 90
+        return (snapped.truncatingRemainder(dividingBy: 360) + 360).truncatingRemainder(dividingBy: 360)
+    }
+
+    nonisolated static func recordingRotation(
+        backCameraAngle: CGFloat, position: AVCaptureDevice.Position, portraitNativeFormat: Bool = false
+    ) -> CGFloat {
+        let cameraOffset: CGFloat = position == .front ? 180 : 0
+        let nativeOffset: CGFloat = portraitNativeFormat ? 90 : 0
+        return (backCameraAngle + cameraOffset + nativeOffset).truncatingRemainder(dividingBy: 360)
     }
 
     nonisolated private static func preferredVideoDevice(
@@ -654,6 +698,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             device.activeFormat = format
         }
 
+        applyLandscapeAspectRatio(to: device)
+
         let desiredFrameRate = Double(preset.frameRate)
         let desiredDuration = CMTime(value: 1, timescale: CMTimeScale(preset.frameRate))
         let supportsDesiredRate = device.activeFormat.videoSupportedFrameRateRanges.contains { range in
@@ -667,6 +713,20 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             logger.warning(
                 "Active format does not support target frame rate \(preset.frameRate, privacy: .public) for preset \(preset.rawValue, privacy: .public)"
             )
+        }
+    }
+
+    nonisolated private func supportsLandscapeAspectRatio(_ device: AVCaptureDevice) -> Bool {
+        if #available(iOS 26, *), device.position == .front {
+            return device.activeFormat.supportedDynamicAspectRatios.contains(.ratio16x9)
+        }
+        return false
+    }
+
+    /// Some front cameras can deliver portrait frames without changing their active format.
+    nonisolated private func applyLandscapeAspectRatio(to device: AVCaptureDevice) {
+        if #available(iOS 26, *), supportsLandscapeAspectRatio(device), device.dynamicAspectRatio != .ratio16x9 {
+            device.setDynamicAspectRatio(.ratio16x9, completionHandler: nil)
         }
     }
 
@@ -689,6 +749,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
 
         if exactFormatStillAvailable {
             device.activeFormat = format
+            applyLandscapeAspectRatio(to: device)
             device.activeVideoMinFrameDuration = minFrameDuration
             device.activeVideoMaxFrameDuration = maxFrameDuration
             logger.info(
@@ -709,22 +770,12 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         for device: AVCaptureDevice,
         preset: RecordingQualityPreset
     ) -> AVCaptureDevice.Format? {
-        let targetWidth: Int32
-        let targetHeight: Int32
-
-        switch preset {
-        case .high:
-            targetWidth = 1920
-            targetHeight = 1080
-        case .standard, .compact:
-            targetWidth = 1280
-            targetHeight = 720
-        }
+        let target = preset.landscapeDimensions
 
         let desiredFrameRate = Double(preset.frameRate)
         return device.formats.first { format in
             let dimensions = CMVideoFormatDescriptionGetDimensions(format.formatDescription)
-            guard dimensions.width == targetWidth, dimensions.height == targetHeight else {
+            guard dimensions.width == target.width, dimensions.height == target.height else {
                 return false
             }
 
@@ -758,7 +809,10 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
                 guard offset.isFinite, abs(offset) <= 30 else { return nil }
                 return Date.now.addingTimeInterval(offset)
             }
-            if let processed = hudOverlayRenderer?.render(sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime) {
+            if let processed = hudOverlayRenderer?.render(
+                sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime,
+                outputWidth: engine.videoDimensions.width, outputHeight: engine.videoDimensions.height
+            ) {
                 engine.appendVideoSample(processed)
             } else {
                 overlayIncomplete.withLock { $0 = true }

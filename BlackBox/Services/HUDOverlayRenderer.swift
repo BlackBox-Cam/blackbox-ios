@@ -45,14 +45,15 @@ final class HUDOverlayRenderer: @unchecked Sendable {
         self.ciContext = ciContext
     }
 
-    nonisolated func render(sampleBuffer: CMSampleBuffer, snapshot: VideoHUDSnapshot, captureTime: Date?) -> CMSampleBuffer? {
+    nonisolated func render(
+        sampleBuffer: CMSampleBuffer, snapshot: VideoHUDSnapshot, captureTime: Date?,
+        outputWidth width: Int, outputHeight height: Int
+    ) -> CMSampleBuffer? {
 #if DEBUG
         let perfStart = CFAbsoluteTimeGetCurrent()
 #endif
         guard let imageBuffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return nil }
 
-        let width = CVPixelBufferGetWidth(imageBuffer)
-        let height = CVPixelBufferGetHeight(imageBuffer)
         ensurePixelBufferPool(width: width, height: height)
 
         guard let pixelBufferPool else {
@@ -78,7 +79,7 @@ final class HUDOverlayRenderer: @unchecked Sendable {
             return nil
         }
 
-        let sourceImage = CIImage(cvPixelBuffer: imageBuffer)
+        let sourceImage = Self.aspectFill(CIImage(cvPixelBuffer: imageBuffer), width: width, height: height)
         let composed = overlayImage
             .composited(over: sourceImage)
 
@@ -112,6 +113,16 @@ final class HUDOverlayRenderer: @unchecked Sendable {
 }
 
 extension HUDOverlayRenderer {
+    nonisolated static func aspectFill(_ image: CIImage, width: Int, height: Int) -> CIImage {
+        let canvas = CGRect(x: 0, y: 0, width: width, height: height)
+        guard image.extent != canvas else { return image }
+        let scale = max(canvas.width / image.extent.width, canvas.height / image.extent.height)
+        let scaled = image.transformed(by: CGAffineTransform(scaleX: scale, y: scale))
+        return scaled.transformed(by: CGAffineTransform(
+            translationX: canvas.midX - scaled.extent.midX, y: canvas.midY - scaled.extent.midY
+        )).cropped(to: canvas)
+    }
+
     nonisolated func overlayImageIfNeeded(
         timestamp: String, speed: String, location: VideoHUDSnapshot.Location?,
         canvasWidth: Int, canvasHeight: Int

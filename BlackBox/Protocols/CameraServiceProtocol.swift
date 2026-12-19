@@ -3,6 +3,7 @@ internal import AVFoundation
 @MainActor
 protocol CameraServiceProtocol {
     var isRunning: Bool { get }
+    var isSwitchingCamera: Bool { get }
     var currentPosition: AVCaptureDevice.Position { get }
     var availableZoomFactors: [CGFloat] { get }
     var currentZoomFactor: CGFloat { get }

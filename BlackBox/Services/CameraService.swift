@@ -27,6 +27,7 @@ final class CameraService: CameraServiceProtocol {
     }
 
     private(set) var isRunning: Bool = false
+    private(set) var isSwitchingCamera = false
     private(set) var currentPosition: AVCaptureDevice.Position
     private(set) var recordingPreset: RecordingQualityPreset
     private(set) var availableZoomFactors: [CGFloat] = CameraZoomState.fallback.availableFactors
@@ -117,11 +118,15 @@ final class CameraService: CameraServiceProtocol {
     }
 
     func toggleCamera() {
+        guard isRunning, !isSwitchingCamera else { return }
+        isSwitchingCamera = true
         engine.toggleCamera { [weak self] newPosition in
             Task { @MainActor in
-                self?.currentPosition = newPosition
+                guard let self else { return }
+                self.currentPosition = newPosition
+                self.isSwitchingCamera = false
                 Defaults.saveDefaultCameraPosition(newPosition)
-                self?.refreshZoomState()
+                self.refreshZoomState()
             }
         }
     }

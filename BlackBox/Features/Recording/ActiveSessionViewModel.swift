@@ -131,6 +131,9 @@ final class ActiveSessionViewModel {
         cameraService.engine.captureSession
     }
 
+    var captureEngine: CaptureEngine { cameraService.engine }
+    var isSwitchingCamera: Bool { cameraService.isSwitchingCamera }
+
     var cameraPosition: AVCaptureDevice.Position {
         cameraService.currentPosition
     }
@@ -359,12 +362,7 @@ final class ActiveSessionViewModel {
     }
 
     func toggleCamera() {
-        let nextPosition: AVCaptureDevice.Position =
-            cameraService.currentPosition == .front ? .back : .front
         cameraService.toggleCamera()
-        cameraService.engine.setVideoRotationAngle(
-            currentCaptureVideoRotationAngle(for: nextPosition)
-        )
     }
 
     func toggleMute() {
@@ -623,9 +621,7 @@ final class ActiveSessionViewModel {
             )
             .replacing(":", with: "-")
 
-        cameraService.engine.setVideoRotationAngle(
-            currentCaptureVideoRotationAngle()
-        )
+        cameraService.engine.setPreferredBackCameraRotation(UIDevice.current.orientation == .landscapeRight ? 180 : 0)
         let dimensions = await captureVideoDimensions()
         guard !Task.isCancelled, UIApplication.shared.applicationState != .background else { return false }
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
@@ -992,23 +988,6 @@ final class ActiveSessionViewModel {
             cameraService.engine.currentVideoDimensions { width, height in
                 continuation.resume(returning: (width, height))
             }
-        }
-    }
-
-    private func currentCaptureVideoRotationAngle() -> CGFloat {
-        currentCaptureVideoRotationAngle(for: cameraService.currentPosition)
-    }
-
-    private func currentCaptureVideoRotationAngle(
-        for cameraPosition: AVCaptureDevice.Position
-    ) -> CGFloat {
-        return switch UIDevice.current.orientation {
-        case .portrait, .portraitUpsideDown, .faceUp, .faceDown, .landscapeLeft, .unknown:
-            cameraPosition == .front ? 180 : 0
-        case .landscapeRight:
-            cameraPosition == .front ? 0 : 180
-        @unknown default:
-            cameraPosition == .front ? 180 : 0
         }
     }
 

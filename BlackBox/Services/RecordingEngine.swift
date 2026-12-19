@@ -36,6 +36,7 @@ final class RecordingEngine: @unchecked Sendable {
     nonisolated(unsafe) private var videoWriterInput: AVAssetWriterInput?
     nonisolated(unsafe) private var audioWriterInput: AVAssetWriterInput?
     nonisolated(unsafe) private var sessionStartTime: CMTime?
+    nonisolated(unsafe) private(set) var videoDimensions = (width: 0, height: 0)
     nonisolated(unsafe) private var currentChunkURL: URL?
     nonisolated(unsafe) private var lastAppendedAudioEndTime: CMTime?
 
@@ -55,6 +56,7 @@ final class RecordingEngine: @unchecked Sendable {
         audioBitRate: Int
     ) throws {
         currentChunkURL = outputURL
+        videoDimensions = (width, height)
 
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
         writer.movieFragmentInterval = .invalid
@@ -65,6 +67,7 @@ final class RecordingEngine: @unchecked Sendable {
             AVVideoCodecKey: codec,
             AVVideoWidthKey: width,
             AVVideoHeightKey: height,
+            AVVideoScalingModeKey: AVVideoScalingModeResizeAspect,
             AVVideoCompressionPropertiesKey: [
                 AVVideoAverageBitRateKey: averageVideoBitRate,
                 kVTCompressionPropertyKey_DataRateLimits as String: [maxBytesPerSecond, 1],
