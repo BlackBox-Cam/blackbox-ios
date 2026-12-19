@@ -1,14 +1,17 @@
 import SwiftUI
-internal import AVFoundation
 
 struct HomeView: View {
     @State private var viewModel: HomeViewModel
+    @State private var mode: TripRecordingMode = .video
     let settings: AppSettings
     let sessionLibraryRefreshController: SessionLibraryRefreshController
     let onStartRecording: () -> Void
     let onTrackDrive: () -> Void
     let onPlanDrive: () -> Void
-    let hasActiveTrackingDrive: Bool
+    let tracking: TrackingTripController?
+    let planner: PlannedTripViewModel?
+    let onStartPlan: (PlannedTrip) -> Void
+    let onEditPlan: (PlannedTrip) -> Void
     let onOpenLastSession: (String) -> Void
 
     init(
@@ -18,7 +21,10 @@ struct HomeView: View {
         onStartRecording: @escaping () -> Void,
         onTrackDrive: @escaping () -> Void,
         onPlanDrive: @escaping () -> Void,
-        hasActiveTrackingDrive: Bool = false,
+        tracking: TrackingTripController? = nil,
+        planner: PlannedTripViewModel? = nil,
+        onStartPlan: @escaping (PlannedTrip) -> Void = { _ in },
+        onEditPlan: @escaping (PlannedTrip) -> Void = { _ in },
         onOpenLastSession: @escaping (String) -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
@@ -27,7 +33,10 @@ struct HomeView: View {
         self.onStartRecording = onStartRecording
         self.onTrackDrive = onTrackDrive
         self.onPlanDrive = onPlanDrive
-        self.hasActiveTrackingDrive = hasActiveTrackingDrive
+        self.tracking = tracking
+        self.planner = planner
+        self.onStartPlan = onStartPlan
+        self.onEditPlan = onEditPlan
         self.onOpenLastSession = onOpenLastSession
     }
 
@@ -41,19 +50,29 @@ struct HomeView: View {
                     GPSStatusChip(status: viewModel.gpsStatus)
                 }
 
-                StartRecordingCard(setupChips: setupChips, onStart: onStartRecording)
-                    .disabled(hasActiveTrackingDrive)
+                if let tracking, tracking.ownsDrive {
+                    HomeRunningTripCard(tracking: tracking, onOpen: onTrackDrive)
+                } else {
+                    StartRecordingCard(mode: $mode, onStart: mode == .video ? onStartRecording : onTrackDrive)
 
-                Button(
-                    hasActiveTrackingDrive ? "Open GPS-only drive" : "Start GPS-only drive",
-                    systemImage: Icon.gps.systemName,
-                    action: onTrackDrive
-                )
-                .buttonStyle(.blackBox(.secondary))
+                    if let planner, case .armed(let plan) = planner.state {
+                        HomeArmedTripCard(
+                            plan: plan,
+                            isSaving: planner.isSaving,
+                            onStart: { onStartPlan(plan) },
+                            onEdit: { onEditPlan(plan) },
+                            onCancel: { Task { await planner.disarm(plan, edit: false) } }
+                        )
+                    } else {
+                        HomePlanLink(onOpen: onPlanDrive)
+                    }
 
-                Button("Plan a drive", systemImage: "map", action: onPlanDrive)
-                    .buttonStyle(.blackBox(.secondary))
-                    .disabled(hasActiveTrackingDrive)
+                    if let message = planner?.message {
+                        Text(message)
+                            .textStyle(.caption)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
 
                 if let thermalWarningState = viewModel.activeThermalWarningState {
                     ThermalWarningBanner(
@@ -139,15 +158,6 @@ struct HomeView: View {
 }
 
 private extension HomeView {
-    /// The current recording setup, as Home's chips state it.
-    var setupChips: [String] {
-        [
-            DisplayFormatting.qualitySummary(settings.recordingPreset),
-            settings.defaultCameraPosition == .front ? "Front camera" : "Rear camera",
-            settings.recordAudio ? "Audio on" : "Audio off"
-        ]
-    }
-
     /// "About 55 hours of recording left", from the space left under the storage limit.
     var recordingTimeLeft: String? {
         guard let capBytes = viewModel.storageCapBytes else { return nil }

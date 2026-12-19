@@ -2,6 +2,13 @@ import SwiftUI
 import UIKit
 
 struct SessionHistoryView: View {
+    private enum Filter: String, CaseIterable {
+        case all = "All"
+        case video = "Video"
+        case trip = "Trip only"
+    }
+
+    @State private var filter: Filter = .all
     @State private var viewModel: SessionHistoryViewModel
     @State private var selectedSessionIDs: Set<String> = []
     @State private var editMode: EditMode = .inactive
@@ -17,6 +24,28 @@ struct SessionHistoryView: View {
         _viewModel = State(wrappedValue: viewModel)
         self.settings = settings
         self.onOpenSession = onOpenSession
+    }
+
+    private struct HistoryModeFilters: View {
+        @Binding var selection: Filter
+
+        var body: some View {
+            HStack(spacing: Spacing.s8) {
+                ForEach(Filter.allCases, id: \.self) { filter in
+                    Button(filter.rawValue) { selection = filter }
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(selection == filter ? Palette.accent : Palette.inkMuted)
+                        .padding(.horizontal, Spacing.s14)
+                        .frame(minHeight: 44)
+                        .background(selection == filter ? Palette.accentSoft : Palette.surfaceRaised, in: .capsule)
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(selection == filter ? .isSelected : [])
+                }
+                Spacer(minLength: 0)
+            }
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Filter drives")
+        }
     }
 
     var body: some View {
@@ -53,7 +82,14 @@ struct SessionHistoryView: View {
                         description: Text("Record your first drive to see it here.")
                     )
                 } else {
-                    sessionsList
+                    HistoryModeFilters(selection: $filter)
+                        .disabled(editMode.isEditing)
+                        .padding(.horizontal, Spacing.s20)
+                    if filteredDays.isEmpty {
+                        ContentUnavailableView("No matching drives", systemImage: Icon.history.systemName)
+                    } else {
+                        sessionsList
+                    }
                 }
             case .failed(let message):
                 ContentUnavailableView(
@@ -120,9 +156,17 @@ private extension SessionHistoryView {
         return "Delete \(count.formatted(.number)) \(count == 1 ? "drive" : "drives")"
     }
 
+    var filteredDays: [SessionDayGroup] {
+        guard filter != .all, case .loaded(let sessions) = viewModel.sessions else {
+            return viewModel.sessionDays
+        }
+        let mode: TripRecordingMode = filter == .video ? .video : .noMedia
+        return SessionDayGroup.grouping(sessions.filter { $0.recordingMode == mode })
+    }
+
     var sessionsList: some View {
         List(selection: $selectedSessionIDs) {
-            ForEach(viewModel.sessionDays) { group in
+            ForEach(filteredDays) { group in
                 Section {
                     ForEach(group.sessions) { session in
                         HistorySessionRow(
@@ -181,7 +225,7 @@ private struct HistorySessionRow: View {
         MediaRow(
             title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(seconds: session.duration()))",
             subtitle: "\(DisplayFormatting.distance(for: session)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
-            value: session.recordingMode == .noMedia ? "GPS only" : DisplayFormatting.fileSize(session.totalFileSizeBytes),
+            value: session.recordingMode == .noMedia ? "Trip only" : DisplayFormatting.fileSize(session.totalFileSizeBytes),
             thumbnail: thumbnail,
             isSelected: isSelected
         )

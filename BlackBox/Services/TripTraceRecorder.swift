@@ -14,6 +14,7 @@ final class TripTraceRecorder {
     private let database: DatabaseManagerProtocol
     private let logger = Logger(subsystem: "blackbox", category: "trip-trace")
     private var sampler: TripTraceSampler
+    private(set) var displayFixes: [TripTraceFix]?
     private var buffer: [TripTraceFix] = []
     private var pendingBatch: TripTraceBatch?
     private var sequence = 0
@@ -29,9 +30,10 @@ final class TripTraceRecorder {
     @ObservationIgnored private var timerTask: Task<Void, Never>?
     @ObservationIgnored private var flushTask: Task<Void, Never>?
 
-    init(sessionID: String, startedAt: Date, database: DatabaseManagerProtocol) {
+    init(sessionID: String, startedAt: Date, database: DatabaseManagerProtocol, showsLiveRoute: Bool = false) {
         self.sessionID = sessionID
         self.database = database
+        displayFixes = showsLiveRoute ? [] : nil
         sampler = TripTraceSampler(startingAt: startedAt)
     }
 
@@ -119,6 +121,10 @@ final class TripTraceRecorder {
         }
         buffer.append(sample)
         liveDistance.append(sample)
+        if let count = displayFixes?.count {
+            if count == 240 { displayFixes?.removeFirst() }
+            displayFixes?.append(sample)
+        }
         return true
     }
 

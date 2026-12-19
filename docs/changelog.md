@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-19 — Phase 2 screen design
+
+- Updated Home, planning, GPS-only recording, History, Settings, and sharing using the exported Phase 2 layouts and existing BlackBox components.
+- Added an in-memory live route preview for GPS-only recording.
+
 ## 2026-12-18 — Phase 2 M6 regression suite
 
 - Added a shared Swift Testing target for trace payload compatibility, checkpoint authentication, measured distance, arrival dwell, and capture-time HUD selection.

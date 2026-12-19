@@ -17,20 +17,39 @@ struct PlannedEndpointPicker: View {
 
     var body: some View {
         NavigationStack {
-            Form {
-                Section {
-                    TextField("Search for a place", text: $query)
-                        .submitLabel(.search)
-                    ForEach(results, id: \.self) { endpoint in
-                        Button(endpoint.name) { select(endpoint) }
+            ScrollView {
+                VStack(alignment: .leading, spacing: Spacing.s14) {
+                    HStack(spacing: Spacing.s10) {
+                        Image(systemName: "magnifyingglass")
+                            .foregroundStyle(Palette.inkMuted)
+                            .accessibilityHidden(true)
+                        TextField("Search for a place", text: $query)
+                            .submitLabel(.search)
+                            .textStyle(.bodyStrong)
                     }
-                }
+                    .cardStyle()
 
-                Section {
+                    if !results.isEmpty {
+                        VStack(alignment: .leading, spacing: Spacing.s8) {
+                            ForEach(results, id: \.self) { endpoint in
+                                Button { select(endpoint) } label: {
+                                    Label(endpoint.name, systemImage: "mappin")
+                                        .textStyle(.bodyStrong)
+                                        .foregroundStyle(Palette.ink)
+                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
+                                        .contentShape(.rect)
+                                }
+                                .buttonStyle(.plain)
+                            }
+                        }
+                        .cardStyle()
+                    }
+
                     MapReader { proxy in
                         Map(position: $position, interactionModes: [.pan, .zoom]) {
                             if let selected {
                                 Marker(selected.name, coordinate: coordinate(for: selected))
+                                    .tint(Palette.accent)
                             }
                         }
                         .simultaneousGesture(SpatialTapGesture().onEnded { tap in
@@ -39,20 +58,29 @@ struct PlannedEndpointPicker: View {
                         })
                     }
                     .frame(height: 240)
+                    .clipShape(.rect(cornerRadius: Radius.xl))
                     .accessibilityLabel("Endpoint map")
-                    Button("Use current location", systemImage: "location") { locationRequest += 1 }
+
+                    Button("Use current location", systemImage: Icon.gps.systemName) { locationRequest += 1 }
+                        .buttonStyle(.blackBox(.secondary))
                         .disabled(isLocating)
                     if let selected {
                         LabeledContent("Selected", value: selected.name)
+                            .textStyle(.bodyStrong)
+                            .cardStyle()
                     }
                     if let message {
-                        Text(message)
-                            .foregroundStyle(.secondary)
+                        NoticeBanner(icon: .info, title: "Place search", message: message)
                     }
-                } footer: {
-                    Text("Tap the map to drop a pin.")
+
+                    Text("Tap the map to drop a pin. Searching sends what you type to Apple Maps.")
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.inkMuted)
                 }
+                .padding(.horizontal, Spacing.s20)
+                .padding(.vertical, Spacing.s12)
             }
+            .screenBackground()
             .navigationTitle(title)
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
@@ -85,7 +113,9 @@ struct PlannedEndpointPicker: View {
         guard term.count >= 2 else { return }
         do {
             try await Task.sleep(for: .milliseconds(300))
-            results = try await PlannedEndpointLookup.search(term, near: position.region)
+            let matches = try await PlannedEndpointLookup.search(term, near: position.region)
+            try Task.checkCancellation()
+            results = matches
             message = results.isEmpty ? "No places found. You can drop a pin on the map." : nil
         } catch {
             guard !Task.isCancelled else { return }

@@ -3,7 +3,20 @@ import SwiftUI
 struct HomeTabView: View {
     @State private var coordinator = RecordingCoordinator()
     @State private var shareErrorMessage: String?
+    @State private var confirmsVideoLocation = false
+    @State private var videoPlanToStart: PlannedTrip?
+    @AppStorage("hasAcknowledgedVideoLocation") private var hasAcknowledgedVideoLocation = false
+    @State private var planner: PlannedTripViewModel
     let container: DependencyContainer
+
+    init(container: DependencyContainer) {
+        self.container = container
+        _planner = State(initialValue: PlannedTripViewModel(
+            database: container.database,
+            automation: container.plannedAutomation,
+            location: container.locationService
+        ))
+    }
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
@@ -11,17 +24,28 @@ struct HomeTabView: View {
                 viewModel: container.makeHomeViewModel(),
                 settings: container.appSettings,
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
-                onStartRecording: { coordinator.startSession() },
+                onStartRecording: { requestVideoStart() },
                 onTrackDrive: {
                     container.trackingTrip.prepareNewDrive()
                     coordinator.showTrackingTrip()
                 },
                 onPlanDrive: { coordinator.showPlanner() },
-                hasActiveTrackingDrive: container.trackingTrip.ownsDrive,
+                tracking: container.trackingTrip,
+                planner: planner,
+                onStartPlan: startPlan,
+                onEditPlan: { plan in
+                    Task {
+                        await planner.disarm(plan, edit: true)
+                        if case .editing = planner.state { coordinator.showPlanner() }
+                    }
+                },
                 onOpenLastSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }
             )
+                .task(id: coordinator.path.isEmpty && !container.trackingTrip.ownsDrive) {
+                    if coordinator.path.isEmpty, !container.trackingTrip.ownsDrive { await planner.load() }
+                }
                 .task(id: container.plannedAutomation.pendingVideoPlan?.id) {
                     if let plan = await container.plannedAutomation.takeVideoRequest() {
                         coordinator.startPlannedTrip(plan, reason: .automatic)
@@ -45,10 +69,7 @@ struct HomeTabView: View {
                             coordinator.showSummary(sessionId: sessionId)
                         }
                     case .plannedTrip:
-                        PlannedTripView(viewModel: PlannedTripViewModel(database: container.database, automation: container.plannedAutomation, location: container.locationService)) { plan in
-                            container.trackingTrip.prepareNewDrive()
-                            coordinator.startPlannedTrip(plan)
-                        }
+                        PlannedTripView(viewModel: planner, onStart: startPlan)
                     case .sessionDetail(let sessionId):
                         SessionDetailView(
                             viewModel: container.makeSessionDetailViewModel(sessionId: sessionId),
@@ -162,6 +183,17 @@ struct HomeTabView: View {
                 )
             }
         }
+        .alert("Location on video", isPresented: $confirmsVideoLocation) {
+            Button("Continue") {
+                hasAcknowledgedVideoLocation = true
+                let plan = videoPlanToStart
+                videoPlanToStart = nil
+                requestVideoStart(plan)
+            }
+            Button("Not now", role: .cancel) { videoPlanToStart = nil }
+        } message: {
+            Text("BlackBox adds place names and coordinates to new videos when GPS is available. They stay visible when you share or export, and Apple location services may receive coordinates for place lookup.")
+        }
         .alert("Share Failed", isPresented: shareErrorIsPresented) {
             Button("OK", role: .cancel) {
                 shareErrorMessage = nil
@@ -173,6 +205,28 @@ struct HomeTabView: View {
 }
 
 private extension HomeTabView {
+    func startPlan(_ plan: PlannedTrip) {
+        container.trackingTrip.prepareNewDrive()
+        if plan.requestedMode == .video {
+            requestVideoStart(plan)
+        } else {
+            coordinator.startPlannedTrip(plan)
+        }
+    }
+
+    func requestVideoStart(_ plan: PlannedTrip? = nil) {
+        guard hasAcknowledgedVideoLocation else {
+            videoPlanToStart = plan
+            confirmsVideoLocation = true
+            return
+        }
+        if let plan {
+            coordinator.startPlannedTrip(plan)
+        } else {
+            coordinator.startSession()
+        }
+    }
+
     var shareErrorIsPresented: Binding<Bool> {
         Binding(
             get: { shareErrorMessage != nil },

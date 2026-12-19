@@ -326,3 +326,10 @@ The local GRDB harness verified exact round trips, invalid payload rejection, an
 ## Phase 2 M6 — Automated regressions
 
 The shared BlackBox scheme runs the app-hosted BlackBoxTests Swift Testing suite. It covers legacy encrypted trace payload compatibility at the decoder, binary validation, checkpoint authentication, measured distance across pauses and GPS gaps, arrival dwell, and capture-time HUD fix selection. Run the suite on an iPhone simulator through Product → Test in Xcode.
+
+
+## Phase 2 — Exported screen design
+
+Home uses the existing Start control with an explicit Video or Trip only selector. It displays an armed plan and exposes the existing Start, Edit, and Cancel commands. An active trip can be reopened directly. The planner uses the shared palette, cards, mode selector, and arm confirmation. History filters by recording mode while preserving selection and deletion, and the share sheet calls out location baked into the video. Home explains the overlay before the first manual video start. Settings groups location access, storage, and route service information.
+
+The tracking screen displays a recent live route and the existing Pause, Resume, and Stop actions. Its map reads at most 240 accepted points in memory, splits the path at recording pauses and GPS gaps, and leaves the complete saved route available in drive review.

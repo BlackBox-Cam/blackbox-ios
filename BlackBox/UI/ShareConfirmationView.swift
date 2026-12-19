@@ -92,9 +92,11 @@ struct ShareConfirmationView: View {
                     .foregroundStyle(Palette.inkMuted)
                     .lineSpacing(3)
 
-                Text("Location shown on the video is included when you share or export it.")
-                    .textStyle(.caption)
-                    .foregroundStyle(Palette.inkMuted)
+                NoticeBanner(
+                    icon: .gps,
+                    title: "Location on video",
+                    message: "Any place names and coordinates shown on the video are included when you share or export it."
+                )
 
                 VStack(spacing: Spacing.s10) {
                     Button("Share…", systemImage: Icon.share.systemName, action: onShare)

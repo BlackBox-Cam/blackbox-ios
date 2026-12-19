@@ -66,6 +66,7 @@ final class TrackingTripController {
     }
 
     var authorizationStatus: CLAuthorizationStatus { location.authorizationStatus }
+    var displayFixes: [TripTraceFix] { trace?.displayFixes ?? [] }
     var formattedSpeed: String { speedKmh.map { settings.formatSpeed($0) } ?? "Unavailable" }
     var formattedDistance: String { DisplayFormatting.distance(trace?.distance ?? .unavailable) }
     var formattedDuration: String {
@@ -127,7 +128,7 @@ final class TrackingTripController {
             movingSpeedCount = 0
             beginSpan(at: session.startTime)
 
-            let recorder = TripTraceRecorder(sessionID: session.id, startedAt: session.startTime, database: database)
+            let recorder = TripTraceRecorder(sessionID: session.id, startedAt: session.startTime, database: database, showsLiveRoute: true)
             trace = recorder
             recorder.start(updates: location.traceLocations())
             location.startUpdating()

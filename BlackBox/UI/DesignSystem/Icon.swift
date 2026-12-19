@@ -16,6 +16,7 @@ enum Icon: String {
     case pause = "pause.fill"
     case resume = "record.circle"
     case cameraSwitch = "arrow.triangle.2.circlepath.camera"
+    case route = "point.topleft.down.to.point.bottomright.curvepath"
     case gps = "location"
     case gpsOff = "location.slash"
     case thermometer = "thermometer.medium"

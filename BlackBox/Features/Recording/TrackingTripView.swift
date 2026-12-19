@@ -11,8 +11,6 @@ struct TrackingTripView: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.s16) {
-                GPSStatusChip(status: controller.gpsStatus)
-
                 switch controller.state {
                 case .idle, .starting:
                     ProgressView("Starting GPS-only drive…")
@@ -63,19 +61,25 @@ private struct TrackingTripMetrics: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s16) {
-            Text(title)
-                .textStyle(.titleLarge)
-                .accessibilityAddTraits(.isHeader)
+            LiveTrackingMap(fixes: controller.displayFixes)
+                .frame(minHeight: 280)
+                .overlay(alignment: .top) {
+                    HStack {
+                        Text("\(title)  \(controller.formattedDuration)")
+                            .textStyle(.numericLabel)
+                            .foregroundStyle(Palette.onHud)
+                            .padding(Spacing.s10)
+                            .background(Palette.hud, in: .capsule)
+                        Spacer()
+                        GPSStatusChip(status: controller.gpsStatus)
+                    }
+                    .padding(Spacing.s12)
+                }
+                .clipShape(.rect(cornerRadius: Radius.xxl))
 
-            Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
-                GridRow {
-                    SessionSummaryMetricCard(title: "Current speed", value: controller.formattedSpeed)
-                    SessionSummaryMetricCard(title: "Duration", value: controller.formattedDuration)
-                }
-                GridRow {
-                    SessionSummaryMetricCard(title: "Distance", value: controller.formattedDistance)
-                        .gridCellColumns(2)
-                }
+            ViewThatFits(in: .horizontal) {
+                HStack(alignment: .center, spacing: Spacing.s14) { liveMetrics }
+                VStack(alignment: .leading, spacing: Spacing.s14) { liveMetrics }
             }
 
             switch controller.state {
@@ -85,14 +89,12 @@ private struct TrackingTripMetrics: View {
                 }
                 .buttonStyle(.blackBox(.secondary))
 
-                Button("Stop and save", systemImage: "stop.fill") {
-                    Task { await controller.stop() }
-                }
-                .buttonStyle(.blackBox(.primary))
-
-                Text("Tracking can be interrupted if iOS limits background location.")
+                Label("Trip only · No camera or microphone", systemImage: "video.slash")
                     .textStyle(.caption)
                     .foregroundStyle(Palette.inkMuted)
+                    .frame(maxWidth: .infinity)
+                    .padding(Spacing.s12)
+                    .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.md))
             case .stopping:
                 ProgressView("Saving drive…")
             case .saveFailed:
@@ -106,11 +108,41 @@ private struct TrackingTripMetrics: View {
             }
         }
     }
-    private var title: LocalizedStringKey {
+    @ViewBuilder private var liveMetrics: some View {
+        VStack(alignment: .leading, spacing: Spacing.s6) {
+            Text(controller.formattedSpeed)
+                .textStyle(.progressFigure)
+                .foregroundStyle(Palette.ink)
+                .accessibilityLabel("Speed: \(controller.formattedSpeed)")
+            Text("Driven \(controller.formattedDistance)")
+                .textStyle(.caption)
+                .foregroundStyle(Palette.inkMuted)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+
+        if controller.state == .recording || controller.state == .paused {
+            Button {
+                Task { await controller.stop() }
+            } label: {
+                VStack(spacing: Spacing.s4) {
+                    Image(systemName: "stop.fill")
+                        .font(.title2)
+                        .foregroundStyle(Palette.onRecord)
+                        .frame(width: Metrics.stop, height: Metrics.stop)
+                        .background(Palette.recordFill, in: .circle)
+                    Text("Stop").textStyle(.label).foregroundStyle(Palette.ink)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop and save trip")
+        }
+    }
+
+    private var title: String {
         switch controller.state {
         case .paused: "Paused"
         case .stopping, .saveFailed: "Drive ended"
-        default: "GPS tracking"
+        default: "TRIP"
         }
     }
 

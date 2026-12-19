@@ -1,6 +1,9 @@
 import SwiftUI
+import UIKit
 
 struct SettingsView: View {
+    @Environment(\.openURL) private var openURL
+    @State private var showsLocationServices = false
     @State private var viewModel: SettingsViewModel
     @AppStorage("recordingResolution") private var recordingResolution = RecordingQualityPreset.compact.rawValue
     @AppStorage("speedUnit") private var speedUnit = SpeedUnit.kilometersPerHour.rawValue
@@ -56,6 +59,37 @@ struct SettingsView: View {
                         Toggle("Record audio", isOn: $recordAudio)
                             .toggleStyle(.blackBox)
                             .labelsHidden()
+                    }
+                }
+
+                SettingsGroup(title: "Location and trips") {
+                    SettingsRow(
+                        label: "Location on video",
+                        detail: "Place names and coordinates are included in new videos when available."
+                    ) {
+                        Image(systemName: Icon.gps.systemName)
+                            .foregroundStyle(Palette.accent)
+                            .accessibilityHidden(true)
+                    }
+
+                    SettingsRow(label: "Location access", detail: "Needed for speed, distance and routes") {
+                        Button("Manage") {
+                            if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+                        }
+                        .buttonStyle(.blackBox(.pill))
+                        .accessibilityLabel("Manage location access")
+                    }
+
+                    SettingsRow(label: "Map and route services", detail: "What’s sent for maps, routes and place names") {
+                        Button("Details") { showsLocationServices = true }
+                            .buttonStyle(.blackBox(.pill))
+                            .accessibilityLabel("Map and route service details")
+                    }
+
+                    SettingsRow(label: "Location history", detail: "Saved GPS points and routes stay on this phone") {
+                        Image(systemName: "lock")
+                            .foregroundStyle(Palette.accent)
+                            .accessibilityHidden(true)
                     }
                 }
 
@@ -142,6 +176,11 @@ struct SettingsView: View {
         .screenBackground()
         .task(id: viewModel.libraryRevision) {
             await viewModel.loadStorage()
+        }
+        .alert("Map and route services", isPresented: $showsLocationServices) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text("Apple provides maps, place search, and place names. If you request a planned route preview, BlackBox sends the start and destination coordinates to the routing service.")
         }
         .alert(
             oldDrivesAlertTitle,
