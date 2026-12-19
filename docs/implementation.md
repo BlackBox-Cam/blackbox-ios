@@ -333,3 +333,10 @@ The shared BlackBox scheme runs the app-hosted BlackBoxTests Swift Testing suite
 Home uses the existing Start control with an explicit Video or Trip only selector. It displays an armed plan and exposes the existing Start, Edit, and Cancel commands. An active trip can be reopened directly. The planner uses the shared palette, cards, mode selector, and arm confirmation. History filters by recording mode while preserving selection and deletion, and the share sheet calls out location baked into the video. Home explains the overlay before the first manual video start. Settings groups location access, storage, and route service information.
 
 The tracking screen displays a recent live route and the existing Pause, Resume, and Stop actions. Its map reads at most 240 accepted points in memory, splits the path at recording pauses and GPS gaps, and leaves the complete saved route available in drive review.
+
+The five first-run screens introduce recording modes, permission choices, and the video location preference. Onboarding and Settings share the preference. When disabled for a new recording, route tracking continues and the video renderer draws only time and speed. A completed video stores the preference for its share disclosure. Older recordings and clips of uncertain provenance show a conditional disclosure.
+
+Summary and Drive Detail share a route-first layout with separate recorded and planned distances, GPS coverage, and automatic trip events. Map previews open the inspectable route and its offline diagram. Recording details and speed charts remain available below the primary metrics.
+
+
+The burned-in video renderer uses the exported overlay’s bottom-left time and speed plate and bottom-right location plate. It uses the bundled Space Grotesk and Inter faces, cardinal coordinates, and muted unavailable states. The location plate stays hidden when disabled, and a stale fix contributes its age with no coordinates. Both plates are constrained independently so long place names cannot collide with telemetry in portrait.

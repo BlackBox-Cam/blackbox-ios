@@ -60,7 +60,7 @@ struct RecordedRouteMap: View {
                         MapPolyline(coordinates: plannedRoute.points.map {
                             CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
                         })
-                        .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
+                        .stroke(Palette.part2, style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
                     }
                     ForEach(route.sections) { section in
                         if section.coordinates.count > 1 {

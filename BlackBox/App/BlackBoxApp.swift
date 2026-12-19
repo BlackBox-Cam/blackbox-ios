@@ -11,14 +11,22 @@ import SwiftUI
 struct BlackBoxApp: App {
     @UIApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
     @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
+    @AppStorage("hasCompletedFirstRun") private var hasCompletedFirstRun = false
     private var launcher: AppLauncher { appDelegate.launcher }
 
     var body: some Scene {
         WindowGroup {
             ZStack {
                 if let container = launcher.container {
-                    MainTabView(container: container)
+                    if hasCompletedFirstRun {
+                        MainTabView(container: container)
+                            .transition(.opacity)
+                    } else {
+                        FirstRunView(locationService: container.locationService) {
+                            hasCompletedFirstRun = true
+                        }
                         .transition(.opacity)
+                    }
                 } else {
                     LaunchView(
                         step: launcher.currentStep,

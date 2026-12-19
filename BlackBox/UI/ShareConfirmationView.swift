@@ -5,6 +5,7 @@ struct ShareConfirmationItem: Identifiable, Hashable {
     let fileName: String
     let durationSeconds: Double
     let fileSizeBytes: Int64
+    var videoLocationEnabled: Bool?
 
     var id: String {
         switch source {
@@ -94,8 +95,10 @@ struct ShareConfirmationView: View {
 
                 NoticeBanner(
                     icon: .gps,
-                    title: "Location on video",
-                    message: "Any place names and coordinates shown on the video are included when you share or export it."
+                    title: item.videoLocationEnabled == false ? "Location was off" : "Location on video",
+                    message: item.videoLocationEnabled == false
+                        ? "This recording was made with the location overlay off."
+                        : "Any place names and coordinates shown on the video are included when you share or export it."
                 )
 
                 VStack(spacing: Spacing.s10) {

@@ -526,6 +526,7 @@ final class ActiveSessionViewModel {
 
         cameraService.stop()
         let overlayIncomplete = cameraService.engine.videoOverlayIncomplete
+        let videoLocationEnabled = videoLocationOverlay != nil
         videoLocationOverlay = nil
         cameraService.engine.resetHUD()
         locationService.stopUpdating()
@@ -554,6 +555,7 @@ final class ActiveSessionViewModel {
         completed.stopReason = reason
         completed.traceIncomplete = traceResult?.incomplete
         completed.videoOverlayIncomplete = overlayIncomplete
+        completed.videoLocationEnabled = videoLocationEnabled
         completed.activeDurationSeconds = activeDurationSeconds
         completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
         completed.topSpeedKmh = speedService.topSpeedKmh
@@ -629,7 +631,8 @@ final class ActiveSessionViewModel {
         lastConfiguredResolution = "\(dimensions.width)x\(dimensions.height)"
         let outputURL = makeChunkOutputURL(index: chunkIndex)
 
-        cameraService.engine.resetHUD()
+        let showsLocation = appSettings.showsLocationOnVideo
+        cameraService.engine.resetHUD(showsLocation: showsLocation)
         let engine = await startRecordingEngine(
             outputURL: outputURL,
             width: dimensions.width,
@@ -642,7 +645,7 @@ final class ActiveSessionViewModel {
         }
 
         recordingEngine = engine
-        videoLocationOverlay = VideoLocationOverlay(engine: cameraService.engine)
+        videoLocationOverlay = showsLocation ? VideoLocationOverlay(engine: cameraService.engine) : nil
 
         tripController.activate(id: session.id)
         let traceRecorder = TripTraceRecorder(sessionID: session.id, startedAt: .now, database: database)

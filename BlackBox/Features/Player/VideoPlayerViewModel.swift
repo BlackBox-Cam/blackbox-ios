@@ -397,7 +397,8 @@ final class VideoPlayerViewModel {
                 source: .session(loadedSession.id),
                 fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
                 durationSeconds: durationSeconds,
-                fileSizeBytes: loadedSession.totalFileSizeBytes
+                fileSizeBytes: loadedSession.totalFileSizeBytes,
+                videoLocationEnabled: loadedSession.videoLocationEnabled
             )
         case .clip:
             guard case .loaded(let loadedClip) = clip else {

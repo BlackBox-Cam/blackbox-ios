@@ -65,6 +65,9 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 if !sessionColumns.contains("lastRecordedAt") {
                     table.add(column: "lastRecordedAt", .datetime)
                 }
+                if !sessionColumns.contains("videoLocationEnabled") {
+                    table.add(column: "videoLocationEnabled", .boolean)
+                }
                 if !sessionColumns.contains("videoOverlayIncomplete") {
                     table.add(column: "videoOverlayIncomplete", .boolean)
                 }

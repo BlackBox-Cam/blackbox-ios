@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-19 — Burned-in video overlay layout
+
+- Moved capture telemetry into two bottom-corner plates. Time and speed sit on the left. Place and coordinates sit on the right when enabled.
+- Matched the design’s unavailable-place and GPS-loss states, including last-fix age after signal loss.
+
+## 2026-12-19 — Phase 2 onboarding and drive review
+
+- Added first-run setup and the location-on-video preference in Settings. New recordings honor the preference while preserving time, speed, and route tracking.
+- Added route-first Summary and Drive Detail layouts with GPS coverage, planned distance, and automatic trip events.
+
 ## 2026-12-19 — Phase 2 screen design
 
 - Updated Home, planning, GPS-only recording, History, Settings, and sharing using the exported Phase 2 layouts and existing BlackBox components.

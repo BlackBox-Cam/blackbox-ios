@@ -1,3 +1,4 @@
+import CoreImage
 import Foundation
 import Testing
 @testable import BlackBox
@@ -46,12 +47,41 @@ struct TripEvidenceTests {
         var hud = VideoHUDSnapshot()
         hud.record(.init(timestamp: date, coordinates: "First", place: "Accra", placeResolvedAt: date.addingTimeInterval(2)))
         hud.record(.init(timestamp: date.addingTimeInterval(4), coordinates: "Second"))
-        #expect(hud.locationLines(at: date.addingTimeInterval(-1)).coordinates == "GPS unavailable")
-        #expect(hud.locationLines(at: date).place == "Place unavailable")
-        #expect(hud.locationLines(at: date.addingTimeInterval(3)).place == "Accra")
-        #expect(hud.locationLines(at: date.addingTimeInterval(4)).coordinates == "Second")
-        #expect(hud.locationLines(at: date.addingTimeInterval(4)).place == "Place unavailable")
-        #expect(hud.locationLines(at: date.addingTimeInterval(15)).coordinates == "GPS unavailable")
+        #expect(hud.location(at: date.addingTimeInterval(-1)) == .unavailable(lastFixSecondsAgo: nil))
+        #expect(hud.location(at: date) == .unnamed(coordinates: "First"))
+        #expect(hud.location(at: date.addingTimeInterval(3)) == .known(place: "Accra", coordinates: "First"))
+        #expect(hud.location(at: date.addingTimeInterval(4)) == .unnamed(coordinates: "Second"))
+        #expect(hud.location(at: date.addingTimeInterval(14)) == .unnamed(coordinates: "Second"))
+        #expect(hud.location(at: date.addingTimeInterval(15)) == .unavailable(lastFixSecondsAgo: 11))
+    }
+
+    @Test(arguments: [[1920, 1080], [1080, 1920], [1280, 720]])
+    func videoOverlayAnchorsThePlatesToTheBottomCorners(dimensions: [Int]) throws {
+        let renderer = HUDOverlayRenderer()
+        let width = dimensions[0]
+        let height = dimensions[1]
+        let inset = (16 * max(2.0 / 3.0, Double(min(width, height)) / 1080)).rounded(.up)
+        var hud = VideoHUDSnapshot(showsLocation: false, speed: "52 km/h")
+        hud.record(.init(timestamp: date, coordinates: "5.5613° N, 0.1792° W", place: "Ring Road East, Osu", placeResolvedAt: date))
+
+        #expect(hud.location(at: date) == nil)
+        let telemetry = try #require(renderer.overlayImageIfNeeded(
+            timestamp: "16 DEC 2026 08:36:51", speed: hud.speed, location: hud.location(at: date),
+            canvasWidth: width, canvasHeight: height
+        ))
+        #expect(abs(Double(telemetry.extent.minX) - inset) < 0.5)
+        #expect(abs(Double(telemetry.extent.minY) - inset) < 0.5)
+        #expect(telemetry.extent.maxX < Double(width) / 2)
+
+        hud.showsLocation = true
+        let bothPlates = try #require(renderer.overlayImageIfNeeded(
+            timestamp: "16 DEC 2026 08:36:51", speed: hud.speed, location: hud.location(at: date),
+            canvasWidth: width, canvasHeight: height
+        ))
+        #expect(abs(Double(bothPlates.extent.minX) - inset) < 0.5)
+        #expect(abs(Double(bothPlates.extent.minY) - inset) < 0.5)
+        #expect(abs(Double(bothPlates.extent.maxX) - (Double(width) - inset)) < 0.5)
+        #expect(bothPlates.extent.maxY == telemetry.extent.maxY)
     }
 
     private func fix(_ seconds: TimeInterval, latitude: Double, boundary: TripTraceFix.Boundary? = nil) -> TripTraceFix {

@@ -66,11 +66,15 @@ final class VideoLocationOverlay {
 
     private func publish(_ location: CLLocation, place: Place?) {
         let style = FloatingPointFormatStyle<Double>.number.locale(Locale(identifier: "en_US_POSIX"))
-            .grouping(.never).precision(.fractionLength(5))
+            .grouping(.never).precision(.fractionLength(4))
         let coordinate = location.coordinate
+        let latitude = abs(coordinate.latitude).formatted(style)
+        let longitude = abs(coordinate.longitude).formatted(style)
+        let northSouth = coordinate.latitude < 0 ? "S" : "N"
+        let eastWest = coordinate.longitude < 0 ? "W" : "E"
         engine.setHUDLocation(VideoHUDSnapshot.Fix(
             timestamp: location.timestamp,
-            coordinates: "Lat \(coordinate.latitude.formatted(style))  Lon \(coordinate.longitude.formatted(style))",
+            coordinates: "\(latitude)° \(northSouth), \(longitude)° \(eastWest)",
             place: place?.name, placeResolvedAt: place?.resolvedAt
         ))
     }

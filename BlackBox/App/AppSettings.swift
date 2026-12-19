@@ -8,6 +8,10 @@ final class AppSettings {
     private(set) var recordingResolution: String = RecordingQualityPreset.compact.rawValue
     private(set) var speedUnit: String = "kmh"
     private(set) var defaultCamera: String = CameraSelection.back.rawValue
+    static let videoLocationKey = "showsLocationOnVideo"
+
+    var showsLocationOnVideo: Bool { defaults.object(forKey: Self.videoLocationKey) as? Bool ?? true }
+
     private(set) var recordAudio: Bool = true
     private(set) var storageCapGB: Int = 20
     private(set) var autoCleanup: Bool = true

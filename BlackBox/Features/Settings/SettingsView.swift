@@ -8,6 +8,7 @@ struct SettingsView: View {
     @AppStorage("recordingResolution") private var recordingResolution = RecordingQualityPreset.compact.rawValue
     @AppStorage("speedUnit") private var speedUnit = SpeedUnit.kilometersPerHour.rawValue
     @AppStorage("blackbox.defaultCameraPosition") private var defaultCamera = CameraSelection.back.rawValue
+    @AppStorage(AppSettings.videoLocationKey) private var showsLocationOnVideo = true
     @AppStorage("recordAudio") private var recordAudio = true
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
@@ -65,11 +66,11 @@ struct SettingsView: View {
                 SettingsGroup(title: "Location and trips") {
                     SettingsRow(
                         label: "Location on video",
-                        detail: "Place names and coordinates are included in new videos when available."
+                        detail: "Place names and coordinates in the picture of new videos"
                     ) {
-                        Image(systemName: Icon.gps.systemName)
-                            .foregroundStyle(Palette.accent)
-                            .accessibilityHidden(true)
+                        Toggle("Location on video", isOn: $showsLocationOnVideo)
+                            .toggleStyle(.blackBox)
+                            .labelsHidden()
                     }
 
                     SettingsRow(label: "Location access", detail: "Needed for speed, distance and routes") {

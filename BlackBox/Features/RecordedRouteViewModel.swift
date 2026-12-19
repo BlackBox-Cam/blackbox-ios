@@ -4,7 +4,8 @@ import Observation
 @MainActor
 @Observable
 final class RecordedRouteViewModel {
-    private(set) var plannedRoute: PlannedRoute?
+    private(set) var plan: PlannedTrip?
+    var plannedRoute: PlannedRoute? { plan?.route }
     private(set) var route: Loadable<RecordedRoute?> = .idle
 
     private let database: DatabaseManagerProtocol
@@ -22,8 +23,8 @@ final class RecordedRouteViewModel {
         loadRevision += 1
         let revision = loadRevision
         route = .loading
-        plannedRoute = nil
-        async let plan = database.fetchPlan(sessionID: session.id)
+        plan = nil
+        async let fetchedPlan = database.fetchPlan(sessionID: session.id)
 
         do {
             let loaded = try await loader.load(session)
@@ -33,15 +34,15 @@ final class RecordedRouteViewModel {
             guard !Task.isCancelled, revision == loadRevision else { return }
             route = .failed("The recorded route could not be loaded.")
         }
-        let routePreview = try? await plan?.route
+        let loadedPlan = try? await fetchedPlan
         guard !Task.isCancelled, revision == loadRevision else { return }
-        plannedRoute = routePreview
+        plan = loadedPlan
     }
 
     func invalidate() {
         loadRevision += 1
         route = .idle
-        plannedRoute = nil
+        plan = nil
     }
 
     func formattedSpeed(_ speedKmh: Double?) -> String {

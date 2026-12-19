@@ -65,40 +65,36 @@ struct SessionSummaryView: View {
     private func summaryContent(_ session: Session) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.s14) {
-                DriveSavedHeader(
-                    timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
+                DriveReviewHeader(session: session, isSummary: true)
+                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
+                DrivenDistanceCard(
+                    session: session,
+                    value: viewModel.formattedDistance,
+                    plan: viewModel.recordedRoute.plan
                 )
-
-                if let speedChartData = viewModel.speedChartData {
-                    SpeedChartCard(data: speedChartData)
-                }
 
                 Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
                     GridRow {
                         SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
-                        SessionSummaryMetricCard(title: "Distance", value: viewModel.formattedDistance)
-                    }
-                    GridRow {
                         SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
                         SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
                     }
-                    GridRow {
-                        SessionSummaryMetricCard(title: "Location points", value: viewModel.formattedLocationPointCount)
-                        if session.recordingMode == .noMedia {
-                            SessionSummaryMetricCard(title: "Recording mode", value: "GPS only")
-                        } else {
-                            SessionSummaryMetricCard(title: "File size", value: viewModel.formattedFileSize)
-                        }
+                }
+
+                DriveReviewNotices(session: session)
+
+                DisclosureGroup("Recording details") {
+                    LabeledContent("Location points", value: viewModel.formattedLocationPointCount)
+                    if session.recordingMode == .video {
+                        LabeledContent("File size", value: viewModel.formattedFileSize)
                     }
                 }
+                .textStyle(.body)
+                .cardStyle()
 
-                if session.videoOverlayIncomplete == true {
-                    Text("Some video frames were saved without the recording overlay.")
-                        .font(.caption)
-                        .foregroundStyle(Palette.inkMuted)
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
                 }
-
-                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)

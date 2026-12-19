@@ -1,6 +1,5 @@
 internal import AVFoundation
 import CoreImage
-import CoreImage.CIFilterBuiltins
 import CoreGraphics
 import CoreText
 import OSLog
@@ -19,7 +18,7 @@ final class HUDOverlayRenderer: @unchecked Sendable {
     nonisolated(unsafe) private var pixelBufferPoolHeight: Int = 0
     nonisolated(unsafe) private var cachedTimestampSecond: Int64?
     nonisolated(unsafe) private var cachedTimestampText: String?
-    nonisolated(unsafe) private var cachedOverlayKey: String?
+    nonisolated(unsafe) private var cachedOverlayKey: OverlayKey?
     nonisolated(unsafe) private var cachedOverlayImage: CIImage?
     nonisolated private let logger = Logger(subsystem: "blackbox", category: "hud-overlay")
     nonisolated(unsafe) private var hasLoggedFirstSuccess: Bool = false
@@ -27,6 +26,20 @@ final class HUDOverlayRenderer: @unchecked Sendable {
 #if DEBUG
     nonisolated(unsafe) private var hasLoggedPerfWarning: Bool = false
 #endif
+
+    private nonisolated struct OverlayKey: Equatable {
+        let timestamp: String
+        let speed: String
+        let location: VideoHUDSnapshot.Location?
+        let width: Int
+        let height: Int
+    }
+
+    private nonisolated struct PlateLine {
+        let text: String
+        let font: String
+        var muted = false
+    }
 
     nonisolated init(ciContext: CIContext = CIContext(options: nil)) {
         self.ciContext = ciContext
@@ -54,9 +67,10 @@ final class HUDOverlayRenderer: @unchecked Sendable {
         }
 
         let timestampText = timestampText(at: captureTime ?? .now)
-        let location = snapshot.locationLines(at: captureTime)
         guard let overlayImage = overlayImageIfNeeded(
-            lines: [timestampText, snapshot.speed, location.place, location.coordinates],
+            timestamp: timestampText,
+            speed: snapshot.speed,
+            location: snapshot.location(at: captureTime),
             canvasWidth: width,
             canvasHeight: height
         ) else {
@@ -97,23 +111,124 @@ final class HUDOverlayRenderer: @unchecked Sendable {
     }
 }
 
-private extension HUDOverlayRenderer {
-    nonisolated static let timestampStyle = Date.FormatStyle.dateTime
-        .year()
-        .month()
-        .day()
-        .hour()
-        .minute()
-        .second()
+extension HUDOverlayRenderer {
+    nonisolated func overlayImageIfNeeded(
+        timestamp: String, speed: String, location: VideoHUDSnapshot.Location?,
+        canvasWidth: Int, canvasHeight: Int
+    ) -> CIImage? {
+        let key = OverlayKey(timestamp: timestamp, speed: speed, location: location, width: canvasWidth, height: canvasHeight)
+        if cachedOverlayKey == key, let cachedOverlayImage { return cachedOverlayImage }
 
+        let scale = max(2.0 / 3.0, CGFloat(min(canvasWidth, canvasHeight)) / 1080)
+        let inset = ceil(16 * scale)
+        let contentWidth = CGFloat(canvasWidth) - 2 * inset
+        let plateWidth = location == nil ? contentWidth : floor((contentWidth - inset) / 2)
+        guard let telemetry = makePlate(
+            [
+                PlateLine(text: timestamp, font: FontName.numericSemiBold),
+                PlateLine(text: speed, font: FontName.numericSemiBold)
+            ],
+            scale: scale, maximumWidth: plateWidth, rightAligned: false
+        ), telemetry.extent.height + 2 * inset <= CGFloat(canvasHeight) else { return nil }
+
+        var image = telemetry.transformed(by: CGAffineTransform(translationX: inset, y: inset))
+        if let location {
+            guard let plate = makePlate(
+                locationLines(location), scale: scale, maximumWidth: plateWidth, rightAligned: true
+            ), plate.extent.height + 2 * inset <= CGFloat(canvasHeight) else { return nil }
+            let x = CGFloat(canvasWidth) - inset - plate.extent.width
+            image = plate.transformed(by: CGAffineTransform(translationX: x, y: inset)).composited(over: image)
+        }
+        cachedOverlayKey = key
+        cachedOverlayImage = image
+        return image
+    }
+
+    private nonisolated func locationLines(_ location: VideoHUDSnapshot.Location) -> [PlateLine] {
+        switch location {
+        case .known(let place, let coordinates):
+            [
+                PlateLine(text: place, font: FontName.sansSemiBold),
+                PlateLine(text: coordinates, font: FontName.numericSemiBold)
+            ]
+        case .unnamed(let coordinates):
+            [
+                PlateLine(text: "Place name unavailable", font: FontName.sansMedium, muted: true),
+                PlateLine(text: coordinates, font: FontName.numericSemiBold)
+            ]
+        case .unavailable(let age):
+            [
+                PlateLine(text: "Location unavailable", font: FontName.sansMedium, muted: true),
+                PlateLine(
+                    text: age.map { "GPS lost · last fix \($0) s ago" } ?? "GPS unavailable",
+                    font: FontName.numericMedium,
+                    muted: true
+                )
+            ]
+        }
+    }
+
+    private nonisolated func makePlate(
+        _ lines: [PlateLine], scale: CGFloat, maximumWidth: CGFloat, rightAligned: Bool
+    ) -> CIImage? {
+        let horizontalPadding = ceil(10 * scale)
+        let verticalPadding = ceil(7 * scale)
+        let lineHeight = ceil(18 * 1.3 * scale)
+        let availableWidth = maximumWidth - horizontalPadding * 2
+        guard availableWidth > 0 else { return nil }
+
+        let rows = lines.map { row -> (line: CTLine, width: CGFloat) in
+            let ink = row.muted
+                ? CGColor(red: 198.0 / 255, green: 201.0 / 255, blue: 204.0 / 255, alpha: 1)
+                : CGColor(gray: 1, alpha: 1)
+            let attributes: [NSAttributedString.Key: Any] = [
+                NSAttributedString.Key(kCTFontAttributeName as String): CTFontCreateWithName(row.font as CFString, 18 * scale, nil),
+                NSAttributedString.Key(kCTForegroundColorAttributeName as String): ink
+            ]
+            let original = CTLineCreateWithAttributedString(NSAttributedString(string: row.text, attributes: attributes))
+            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
+            let line = CTLineCreateTruncatedLine(original, Double(availableWidth), .end, ellipsis) ?? original
+            return (line, min(CGFloat(CTLineGetTypographicBounds(line, nil, nil, nil)), availableWidth))
+        }
+
+        let width = Int(ceil((rows.map(\.width).max() ?? 0) + 2 * horizontalPadding))
+        let height = Int(lineHeight * CGFloat(rows.count) + 2 * verticalPadding)
+        guard let context = CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(),
+            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
+        ) else { return nil }
+
+        let bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        context.setFillColor(CGColor(red: 10.0 / 255, green: 12.0 / 255, blue: 14.0 / 255, alpha: 0.72))
+        context.addPath(CGPath(roundedRect: bounds, cornerWidth: 6 * scale, cornerHeight: 6 * scale, transform: nil))
+        context.fillPath()
+        context.textMatrix = .identity
+
+        for (index, row) in rows.enumerated() {
+            let x = rightAligned ? CGFloat(width) - horizontalPadding - row.width : horizontalPadding
+            let baseline = CGFloat(height) - verticalPadding - lineHeight * CGFloat(index + 1) + 5 * scale
+            context.textPosition = CGPoint(x: x, y: baseline)
+            CTLineDraw(row.line, context)
+        }
+        return context.makeImage().map { CIImage(cgImage: $0) }
+    }
+}
+
+private extension HUDOverlayRenderer {
     nonisolated func timestampText(at date: Date) -> String {
         let epochSecond = Int64(date.timeIntervalSince1970)
         if cachedTimestampSecond == epochSecond, let cachedTimestampText {
             return cachedTimestampText
         }
 
-        let timestampText = Date(timeIntervalSince1970: TimeInterval(epochSecond))
-            .formatted(Self.timestampStyle)
+        let format = Date.VerbatimFormatStyle(
+            format: "\(day: .twoDigits) \(month: .abbreviated) \(year: .defaultDigits) \(hour: .twoDigits(clock: .twentyFourHour, hourCycle: .zeroBased)):\(minute: .twoDigits):\(second: .twoDigits)",
+            locale: Locale(identifier: "en_GB"),
+            timeZone: .current,
+            calendar: Calendar(identifier: .gregorian)
+        )
+        let timestampText = date.formatted(format).uppercased()
         cachedTimestampSecond = epochSecond
         cachedTimestampText = timestampText
         return timestampText
@@ -142,70 +257,6 @@ private extension HUDOverlayRenderer {
         pixelBufferPool = pool
         pixelBufferPoolWidth = width
         pixelBufferPoolHeight = height
-    }
-
-    nonisolated func overlayImageIfNeeded(lines: [String], canvasWidth: Int, canvasHeight: Int) -> CIImage? {
-        let key = lines.joined(separator: "\n") + "|\(canvasWidth)x\(canvasHeight)"
-        if cachedOverlayKey == key, let cachedOverlayImage { return cachedOverlayImage }
-
-        let scale = max(0.75, min(CGFloat(canvasWidth) / 1280, CGFloat(canvasHeight) / 720))
-        let margin = 16 * scale
-        guard let overlay = makeOverlayCIImage(lines: lines, scale: scale, maximumWidth: CGFloat(canvasWidth) - 2 * margin)
-        else { return nil }
-
-        let y = CGFloat(canvasHeight) - overlay.extent.height - margin
-        guard y >= 0 else { return nil }
-        let positioned = overlay.transformed(by: CGAffineTransform(translationX: margin, y: y))
-        cachedOverlayKey = key
-        cachedOverlayImage = positioned
-        return positioned
-    }
-
-    nonisolated func makeOverlayCIImage(lines: [String], scale: CGFloat, maximumWidth: CGFloat) -> CIImage? {
-        let horizontalPadding = ceil(12 * scale)
-        let verticalPadding = ceil(10 * scale)
-        let spacing = ceil(5 * scale)
-        let availableWidth = maximumWidth - horizontalPadding * 2
-        guard availableWidth > 0 else { return nil }
-        let white = CGColor(gray: 1, alpha: 1)
-
-        let rows = lines.enumerated().map { index, text -> (line: CTLine, ascent: CGFloat, descent: CGFloat, width: CGFloat) in
-            let bold = index == 1
-            let font = CTFontCreateWithName((bold ? "Menlo-Bold" : "Menlo") as CFString, (bold ? 22 : 20) * scale, nil)
-            let attributes: [NSAttributedString.Key: Any] = [
-                NSAttributedString.Key(kCTFontAttributeName as String): font,
-                NSAttributedString.Key(kCTForegroundColorAttributeName as String): white
-            ]
-            let original = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attributes))
-            let ellipsis = CTLineCreateWithAttributedString(NSAttributedString(string: "…", attributes: attributes))
-            let line = CTLineCreateTruncatedLine(original, Double(availableWidth), .end, ellipsis) ?? original
-            var ascent: CGFloat = 0
-            var descent: CGFloat = 0
-            let width = CTLineGetTypographicBounds(line, &ascent, &descent, nil)
-            return (line, ascent, descent, min(CGFloat(width), availableWidth))
-        }
-        let width = Int(ceil((rows.map { $0.width }.max() ?? 0) + 2 * horizontalPadding))
-        let height = Int(ceil(rows.reduce(0) { $0 + $1.ascent + $1.descent } + spacing * CGFloat(rows.count - 1) + 2 * verticalPadding))
-        guard let context = CGContext(
-            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
-            space: CGColorSpaceCreateDeviceRGB(),
-            bitmapInfo: CGBitmapInfo.byteOrder32Little.rawValue | CGImageAlphaInfo.premultipliedFirst.rawValue
-        ) else { return nil }
-
-        let rect = CGRect(x: 0, y: 0, width: width, height: height)
-        context.setFillColor(CGColor(gray: 0, alpha: 0.72))
-        context.addPath(CGPath(roundedRect: rect, cornerWidth: 10 * scale, cornerHeight: 10 * scale, transform: nil))
-        context.fillPath()
-        context.textMatrix = .identity
-
-        var y = CGFloat(height) - verticalPadding
-        for row in rows {
-            y -= row.ascent
-            context.textPosition = CGPoint(x: horizontalPadding, y: y)
-            CTLineDraw(row.line, context)
-            y -= row.descent + spacing
-        }
-        return context.makeImage().map { CIImage(cgImage: $0) }
     }
 
     nonisolated func makeVideoSampleBufferCopy(original: CMSampleBuffer, with pixelBuffer: CVPixelBuffer) -> CMSampleBuffer? {

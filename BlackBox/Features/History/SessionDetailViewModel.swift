@@ -121,7 +121,8 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
             source: .session(loadedSession.id),
             fileName: "Session-\(loadedSession.startTime.formatted(date: .numeric, time: .omitted)).mp4",
             durationSeconds: loadedSession.duration(),
-            fileSizeBytes: loadedSession.totalFileSizeBytes
+            fileSizeBytes: loadedSession.totalFileSizeBytes,
+            videoLocationEnabled: loadedSession.videoLocationEnabled
         )
     }
 

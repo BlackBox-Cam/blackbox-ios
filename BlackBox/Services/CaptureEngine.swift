@@ -71,8 +71,8 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         hud.withLock { $0.clearLocation() }
     }
 
-    nonisolated func resetHUD() {
-        hud.withLock { $0 = VideoHUDSnapshot() }
+    nonisolated func resetHUD(showsLocation: Bool = true) {
+        hud.withLock { $0 = VideoHUDSnapshot(showsLocation: showsLocation) }
         overlayIncomplete.withLock { $0 = false }
     }
 

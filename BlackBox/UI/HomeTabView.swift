@@ -215,7 +215,7 @@ private extension HomeTabView {
     }
 
     func requestVideoStart(_ plan: PlannedTrip? = nil) {
-        guard hasAcknowledgedVideoLocation else {
+        guard hasAcknowledgedVideoLocation || !container.appSettings.showsLocationOnVideo else {
             videoPlanToStart = plan
             confirmsVideoLocation = true
             return

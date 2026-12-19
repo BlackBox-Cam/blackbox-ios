@@ -131,7 +131,7 @@ enum Typography: CaseIterable {
 }
 
 /// PostScript names of the fonts bundled in `Resources/Fonts` and listed under `UIAppFonts`.
-enum FontName {
+nonisolated enum FontName {
     static let sansMedium = "Inter-Medium"
     static let sansSemiBold = "Inter-SemiBold"
     static let sansBold = "Inter-Bold"

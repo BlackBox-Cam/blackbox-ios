@@ -889,3 +889,7 @@ BlackBox/
 | 11 | GRDB.swift over SwiftData | SQLite gives full control over schema, queries, and migration. SwiftData's CloudKit constraints (no unique attributes, all optionals) are too restrictive. |
 | 12 | Dark mode default | Dashcam use in vehicles benefits from reduced glare. Light mode available as a toggle. |
 | 13 | Recording screen locked to landscape (`OrientationLock` + app delegate), rest of the app free | The phone sits sideways in a mount and BlackBox records landscape video; one layout to maintain. SwiftUI has no per-screen orientation API, so the app delegate reports a mask the screen sets on appear and resets on disappear. |
+
+### Phase 2 video location preference
+
+The recording view model reads the preference before opening the video writer, passes it to the capture HUD snapshot, and starts the place lookup service only when requested. Completed sessions store the nullable videoLocationEnabled field for sharing disclosure. Existing sessions retain unknown status.

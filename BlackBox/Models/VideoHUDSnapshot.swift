@@ -8,6 +8,7 @@ nonisolated struct VideoHUDSnapshot: Sendable {
         var placeResolvedAt: Date?
     }
 
+    var showsLocation = true
     var speed = "0 km/h"
     private(set) var fixes: [Fix] = []
 
@@ -23,13 +24,22 @@ nonisolated struct VideoHUDSnapshot: Sendable {
 
     mutating func clearLocation() { fixes.removeAll(keepingCapacity: true) }
 
-    func locationLines(at captureTime: Date?) -> (place: String, coordinates: String) {
-        guard let captureTime,
-              let fix = fixes.last(where: { $0.timestamp <= captureTime }),
-              captureTime.timeIntervalSince(fix.timestamp) <= 10 else {
-            return ("Place unavailable", "GPS unavailable")
+    enum Location: Equatable {
+        case known(place: String, coordinates: String)
+        case unnamed(coordinates: String)
+        case unavailable(lastFixSecondsAgo: Int?)
+    }
+
+    func location(at captureTime: Date?) -> Location? {
+        guard showsLocation else { return nil }
+        guard let captureTime, let fix = fixes.last(where: { $0.timestamp <= captureTime }) else {
+            return .unavailable(lastFixSecondsAgo: nil)
         }
-        let place = fix.placeResolvedAt.map { $0 <= captureTime } == true ? fix.place : nil
-        return (place ?? "Place unavailable", fix.coordinates)
+        let age = captureTime.timeIntervalSince(fix.timestamp)
+        guard age <= 10 else { return .unavailable(lastFixSecondsAgo: Int(age)) }
+        if let place = fix.place, let resolvedAt = fix.placeResolvedAt, resolvedAt <= captureTime {
+            return .known(place: place, coordinates: fix.coordinates)
+        }
+        return .unnamed(coordinates: fix.coordinates)
     }
 }
