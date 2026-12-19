@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-19 — Appearance selector layout
+
+- Kept Appearance options on one line and added a stacked layout or menu when the Settings row is too narrow.
+
 ## 2026-12-19 — Burned-in video overlay layout
 
 - Moved capture telemetry into two bottom-corner plates. Time and speed sit on the left. Place and coordinates sit on the right when enabled.

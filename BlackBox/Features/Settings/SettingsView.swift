@@ -105,15 +105,7 @@ struct SettingsView: View {
                         )
                     }
 
-                    SettingsRow(label: "Appearance") {
-                        ChoiceSegmentedControl(
-                            accessibilityLabel: "Appearance",
-                            options: ["dark", "light", "system"],
-                            selection: $appearance,
-                            density: .compact,
-                            title: { Self.appearanceTitle(for: $0) }
-                        )
-                    }
+                    AppearanceSettingsRow(selection: $appearance)
                 }
 
                 SettingsGroup(title: "Storage") {
@@ -214,6 +206,50 @@ struct SettingsView: View {
     }
 }
 
+private struct AppearanceSettingsRow: View {
+    @Binding var selection: String
+
+    private let options = ["dark", "light", "system"]
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            SettingsRow(label: "Appearance") {
+                segments
+            }
+            SettingsRow(label: "Appearance", stacksControl: true) {
+                segments
+            }
+            SettingsRow(label: "Appearance", stacksControl: true) {
+                SettingsMenuValue(
+                    accessibilityLabel: "Appearance",
+                    options: options,
+                    selection: $selection,
+                    title: title
+                )
+            }
+        }
+    }
+
+    private var segments: some View {
+        ChoiceSegmentedControl(
+            accessibilityLabel: "Appearance",
+            options: options,
+            selection: $selection,
+            density: .compact,
+            title: title
+        )
+        .fixedSize(horizontal: true, vertical: false)
+    }
+
+    private func title(for option: String) -> String {
+        switch option {
+        case "dark": "Dark"
+        case "light": "Light"
+        default: "System"
+        }
+    }
+}
+
 #Preview {
     NavigationStack {
         SettingsView(viewModel: try! DependencyContainer().makeSettingsViewModel())
@@ -257,14 +293,6 @@ private extension SettingsView {
                 }
             }
         )
-    }
-
-    static func appearanceTitle(for appearance: String) -> String {
-        switch appearance {
-        case "light": "Light"
-        case "dark": "Dark"
-        default: "System"
-        }
     }
 
     /// "1080p · 30 fps", explaining the chosen quality in the row's second line.
