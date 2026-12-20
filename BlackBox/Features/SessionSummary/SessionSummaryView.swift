@@ -58,8 +58,8 @@ struct SessionSummaryView: View {
         }
     }
 
-    /// Phase 1 and Phase 2 merged: the outcome header, then the speed chart, the route, the
-    /// distance driven, three figures, notices and recording details.
+    /// Phase 1 and Phase 2 merged: the outcome header, then the shared review cards, which end
+    /// with the speed chart.
     private func summaryContent(_ session: Session) -> some View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.s12) {
@@ -75,36 +75,18 @@ struct SessionSummaryView: View {
                     timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
                 )
 
-                if let speedChartData = viewModel.speedChartData {
-                    SpeedChartCard(data: speedChartData)
-                }
-
-                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute, showsRoute: $showsRoute)
-
-                DrivenDistanceCard(
+                DriveReviewCards(
                     session: session,
-                    value: viewModel.formattedDistance,
-                    plan: viewModel.recordedRoute.plan
+                    route: viewModel.recordedRoute,
+                    showsRoute: $showsRoute,
+                    distance: viewModel.formattedDistance,
+                    duration: viewModel.formattedDuration,
+                    averageSpeed: viewModel.formattedAverageSpeed,
+                    topSpeed: viewModel.formattedTopSpeed,
+                    locationPoints: viewModel.formattedLocationPointCount,
+                    fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
+                    speedChartData: viewModel.speedChartData
                 )
-
-                Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
-                    GridRow {
-                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration, size: .regular)
-                        SessionSummaryMetricCard(title: "Average", value: viewModel.formattedAverageSpeed, size: .regular)
-                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed, size: .regular)
-                    }
-                }
-
-                DriveReviewNotices(session: session, plan: viewModel.recordedRoute.plan)
-
-                DisclosureGroup("Recording details") {
-                    LabeledContent("Location points", value: viewModel.formattedLocationPointCount)
-                    if session.recordingMode == .video {
-                        LabeledContent("File size", value: viewModel.formattedFileSize)
-                    }
-                }
-                .textStyle(.body)
-                .cardStyle()
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)

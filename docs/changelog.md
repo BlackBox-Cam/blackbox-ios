@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Summary and drive detail cards
+
+- Summary and History's drive detail now show the same cards: route, distance driven, Duration / Average / Top speed, then Location points and File size as tiles (Phase 1's recording details; trips show Location points only), notices, and the speed chart last.
+- Drive detail follows the design's header: a round back button, "Today, 07:42", and "Trip only · planned trip · 07:42 – 08:08".
+- Trips in History end with View route and Delete trip. Video drives keep Play video, Share, Merge and Delete drive.
+
 ## 2026-12-20 — Trip recording screen fixes
 
 - The trip screen's bottom panel keeps its designed height, so the live map fills the screen above it. Before, the panel grew to cover half the screen.
