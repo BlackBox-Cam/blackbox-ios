@@ -11,6 +11,7 @@ nonisolated struct OSRMRouteClient: Sendable {
             }
             let geometry: Geometry
             let distance: Double
+            let duration: Double?
         }
         let code: String
         let routes: [Route]?
@@ -72,6 +73,7 @@ nonisolated struct OSRMRouteClient: Sendable {
             else { throw RouteError.invalidResponse }
             return PlannedRoute.Point(latitude: coordinate[1], longitude: coordinate[0])
         }
-        return PlannedRoute(points: points, distanceMetres: route.distance, graphVersion: response.data_version)
+        let duration = route.duration.flatMap { $0.isFinite && $0 >= 0 ? $0 : nil }
+        return PlannedRoute(points: points, distanceMetres: route.distance, graphVersion: response.data_version, durationSeconds: duration)
     }
 }

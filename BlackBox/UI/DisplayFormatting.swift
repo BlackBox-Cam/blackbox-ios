@@ -15,6 +15,14 @@ enum DisplayFormatting {
         return (metres.formatted(.number.precision(.fractionLength(0))), "m")
     }
 
+    /// A rough driving time for a route preview: "about 24 min", "about 1 h 5 min".
+    static func approximateDriveTime(seconds: Double) -> String {
+        let minutes = max(1, Int((seconds / 60).rounded()))
+        guard minutes >= 60 else { return "about \(minutes) min" }
+        let remainder = minutes % 60
+        return remainder == 0 ? "about \(minutes / 60) h" : "about \(minutes / 60) h \(remainder) min"
+    }
+
     static func distance(_ metres: Double) -> String {
         if metres >= 1_000 {
             return "\((metres / 1_000).formatted(.number.precision(.fractionLength(1)))) km"

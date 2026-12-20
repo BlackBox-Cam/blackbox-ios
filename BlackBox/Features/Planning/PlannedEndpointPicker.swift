@@ -1,143 +1,274 @@
 import MapKit
 import SwiftUI
 
+/// Choose a start or end on the map: search, tap to drop a pin, or use the current location.
+/// Search being unavailable never blocks the choice; a pin or the current location still works.
 struct PlannedEndpointPicker: View {
-    let title: String
+    let kind: PlanEndpointKind
     let initialEndpoint: PlannedTrip.Endpoint?
     let onConfirm: (PlannedTrip.Endpoint) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var query = ""
-    @State private var results: [PlannedTrip.Endpoint] = []
+    @State private var results: [PlaceSearchResult] = []
     @State private var selected: PlannedTrip.Endpoint?
     @State private var position: MapCameraPosition = .automatic
-    @State private var message: String?
-    @State private var locationRequest = 0
+    @State private var searchUnavailable = false
+    @State private var locationFailed = false
     @State private var isLocating = false
+    @FocusState private var searchFocused: Bool
 
     var body: some View {
-        NavigationStack {
-            ScrollView {
-                VStack(alignment: .leading, spacing: Spacing.s14) {
-                    HStack(spacing: Spacing.s10) {
-                        Image(systemName: "magnifyingglass")
-                            .foregroundStyle(Palette.inkMuted)
-                            .accessibilityHidden(true)
-                        TextField("Search for a place", text: $query)
-                            .submitLabel(.search)
-                            .textStyle(.bodyStrong)
-                    }
-                    .cardStyle()
+        VStack(spacing: 0) {
+            header
+            searchArea
+            map
+            footer
+        }
+        .background(Palette.surfaceRaised)
+        .presentationDetents([.large])
+        .presentationCornerRadius(Radius.xxl)
+        .presentationBackground(Palette.surfaceRaised)
+        .task {
+            if selected == nil, let initialEndpoint { select(initialEndpoint) }
+        }
+        .task(id: query) { await search(query) }
+    }
 
-                    if !results.isEmpty {
-                        VStack(alignment: .leading, spacing: Spacing.s8) {
-                            ForEach(results, id: \.self) { endpoint in
-                                Button { select(endpoint) } label: {
-                                    Label(endpoint.name, systemImage: "mappin")
-                                        .textStyle(.bodyStrong)
-                                        .foregroundStyle(Palette.ink)
-                                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
-                                        .contentShape(.rect)
-                                }
-                                .buttonStyle(.plain)
-                            }
-                        }
-                        .cardStyle()
-                    }
+    // MARK: Header
 
-                    MapReader { proxy in
-                        Map(position: $position, interactionModes: [.pan, .zoom]) {
-                            if let selected {
-                                Marker(selected.name, coordinate: coordinate(for: selected))
-                                    .tint(Palette.accent)
-                            }
-                        }
-                        .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                            guard let coordinate = proxy.convert(tap.location, from: .local) else { return }
-                            selected = endpoint(at: coordinate, named: "Dropped pin")
-                        })
-                    }
-                    .frame(height: 240)
-                    .clipShape(.rect(cornerRadius: Radius.xl))
-                    .accessibilityLabel("Endpoint map")
-
-                    Button("Use current location", systemImage: Icon.gps.systemName) { locationRequest += 1 }
-                        .buttonStyle(.blackBox(.secondary))
-                        .disabled(isLocating)
-                    if let selected {
-                        LabeledContent("Selected", value: selected.name)
-                            .textStyle(.bodyStrong)
-                            .cardStyle()
-                    }
-                    if let message {
-                        NoticeBanner(icon: .info, title: "Place search", message: message)
-                    }
-
-                    Text("Tap the map to drop a pin. Searching sends what you type to Apple Maps.")
-                        .textStyle(.caption)
-                        .foregroundStyle(Palette.inkMuted)
+    private var header: some View {
+        ZStack {
+            Text(kind.pickerTitle)
+                .textStyle(.navTitle)
+                .foregroundStyle(Palette.ink)
+                .accessibilityAddTraits(.isHeader)
+            HStack {
+                Button("Cancel") { dismiss() }
+                    .textStyle(.button, weight: .medium)
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(minHeight: Metrics.touch)
+                    .contentShape(.rect)
+                    .buttonStyle(.plain)
+                Spacer()
+                Button("Confirm") {
+                    guard let selected else { return }
+                    onConfirm(selected)
+                    dismiss()
                 }
-                .padding(.horizontal, Spacing.s20)
-                .padding(.vertical, Spacing.s12)
-            }
-            .screenBackground()
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
-                }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Confirm") {
-                        guard let selected else { return }
-                        onConfirm(selected)
-                        dismiss()
-                    }
-                    .disabled(selected == nil)
-                }
-            }
-            .task {
-                if selected == nil, let initialEndpoint { select(initialEndpoint) }
-            }
-            .task(id: query) { await search(query) }
-            .task(id: locationRequest) {
-                guard locationRequest > 0 else { return }
-                await locate()
+                .textStyle(.button)
+                .foregroundStyle(selected == nil ? Palette.inkMuted : Palette.accent)
+                .frame(minHeight: Metrics.touch)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+                .disabled(selected == nil)
             }
         }
+        .padding(.top, Spacing.s8)
+        .padding(.horizontal, Spacing.s16)
+        .padding(.bottom, Spacing.s4)
     }
+
+    // MARK: Search
+
+    private var searchArea: some View {
+        VStack(alignment: .leading, spacing: Spacing.s10) {
+            HStack(spacing: Spacing.s10) {
+                Image(systemName: "magnifyingglass")
+                    .foregroundStyle(Palette.inkMuted)
+                    .accessibilityHidden(true)
+                TextField("Search for a place", text: $query)
+                    .textStyle(.bodyStrong, weight: .medium)
+                    .foregroundStyle(Palette.ink)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .focused($searchFocused)
+            }
+            .padding(.horizontal, Spacing.s14)
+            .frame(height: 46)
+            .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
+
+            if searchUnavailable {
+                HStack(alignment: .top, spacing: Spacing.s10) {
+                    Image(systemName: Icon.warning.systemName)
+                        .foregroundStyle(Palette.warning)
+                        .accessibilityHidden(true)
+                    Text("\(Text("Search is unavailable.").fontWeight(.bold).foregroundStyle(Palette.warning)) You can still drop a pin on the map or use your current location.")
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.ink)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .padding(.vertical, Spacing.s10)
+                .padding(.horizontal, Spacing.s12)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .background(Palette.warningSoft, in: .rect(cornerRadius: Radius.md))
+                .accessibilityElement(children: .combine)
+            }
+
+            if !results.isEmpty {
+                VStack(spacing: 0) {
+                    ForEach(Array(results.prefix(4).enumerated()), id: \.element.id) { index, result in
+                        if index > 0 {
+                            Rectangle().fill(Palette.line).frame(height: 1)
+                        }
+                        Button { select(result.endpoint) } label: {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(result.endpoint.name)
+                                    .textStyle(.bodyStrong)
+                                    .foregroundStyle(Palette.ink)
+                                if let area = result.area {
+                                    Text(area)
+                                        .textStyle(.label, weight: .medium)
+                                        .foregroundStyle(Palette.inkMuted)
+                                }
+                            }
+                            .frame(maxWidth: .infinity, minHeight: 52, alignment: .leading)
+                            .padding(.horizontal, Spacing.s14)
+                            .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .background(Palette.surface, in: .rect(cornerRadius: Radius.md))
+            }
+        }
+        .padding(.horizontal, Spacing.s16)
+        .padding(.bottom, Spacing.s12)
+    }
+
+    // MARK: Map
+
+    private var map: some View {
+        MapReader { proxy in
+            Map(position: $position, interactionModes: [.pan, .zoom]) {
+                if let selected {
+                    Annotation(selected.name, coordinate: coordinate(for: selected), anchor: .bottom) {
+                        VStack(spacing: 2) {
+                            Text(selected.name)
+                                .textStyle(.label, weight: .bold)
+                                .foregroundStyle(Palette.ink)
+                                .lineLimit(1)
+                                .padding(.vertical, Spacing.s6)
+                                .padding(.horizontal, Spacing.s10)
+                                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.sm))
+                                .shadow(color: .black.opacity(0.25), radius: 3, y: 2)
+                            Image(systemName: "mappin")
+                                .font(.system(size: 30, weight: .bold))
+                                .foregroundStyle(kind == .start ? Palette.accent : Palette.ink)
+                        }
+                        .accessibilityHidden(true)
+                    }
+                    .annotationTitles(.hidden)
+                }
+            }
+            .mapStyle(.standard(pointsOfInterest: .excludingAll))
+            .mapControlVisibility(.hidden)
+            .simultaneousGesture(SpatialTapGesture().onEnded { tap in
+                guard let coordinate = proxy.convert(tap.location, from: .local) else { return }
+                searchFocused = false
+                selected = PlannedTrip.Endpoint(latitude: coordinate.latitude, longitude: coordinate.longitude, name: "Dropped pin")
+            })
+        }
+        .overlay(alignment: .topLeading) {
+            Text("Tap the map to drop a pin")
+                .textStyle(.label)
+                .foregroundStyle(Palette.onHud)
+                .padding(.vertical, 7)
+                .padding(.horizontal, 11)
+                .background(Palette.hud, in: .capsule)
+                .padding(.leading, Spacing.s16)
+                .padding(.top, Spacing.s12)
+                .allowsHitTesting(false)
+        }
+        .frame(maxHeight: .infinity)
+        .accessibilityLabel("Map. Tap to drop a pin.")
+    }
+
+    // MARK: Footer
+
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: Spacing.s12) {
+            if let selected {
+                HStack(spacing: Spacing.s12) {
+                    Group {
+                        if kind == .start {
+                            Circle().strokeBorder(Palette.accent, lineWidth: 4)
+                        } else {
+                            RoundedRectangle(cornerRadius: 4).strokeBorder(Palette.ink, lineWidth: 4)
+                        }
+                    }
+                    .frame(width: 14, height: 14)
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(selected.name)
+                            .textStyle(.bodyStrong)
+                            .foregroundStyle(Palette.ink)
+                        Text(Self.coordinateText(selected))
+                            .textStyle(.numericLabel)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+            } else if locationFailed {
+                Text("Current location is unavailable. Search for a place or drop a pin.")
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+
+            Button(isLocating ? "Locating…" : "Use current location", systemImage: Icon.gps.systemName) {
+                Task { await locate() }
+            }
+            .buttonStyle(.blackBox(.secondary))
+            .disabled(isLocating)
+        }
+        .padding(.top, Spacing.s14)
+        .padding(.horizontal, Spacing.s16)
+        .padding(.bottom, Spacing.s8)
+        .overlay(alignment: .top) {
+            Rectangle().fill(Palette.line).frame(height: 1)
+        }
+    }
+
+    // MARK: Actions
 
     private func search(_ query: String) async {
         results = []
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard term.count >= 2 else { return }
+        guard term.count >= 2 else {
+            searchUnavailable = false
+            return
+        }
         do {
             try await Task.sleep(for: .milliseconds(300))
             let matches = try await PlannedEndpointLookup.search(term, near: position.region)
             try Task.checkCancellation()
             results = matches
-            message = results.isEmpty ? "No places found. You can drop a pin on the map." : nil
+            searchUnavailable = false
         } catch {
             guard !Task.isCancelled else { return }
-            message = "Search is unavailable. You can still drop a pin."
+            searchUnavailable = true
         }
     }
 
     private func locate() async {
         isLocating = true
+        locationFailed = false
         defer { isLocating = false }
         let nearby = await PlannedEndpointLookup.currentLocation()
         guard !Task.isCancelled else { return }
         if let nearby {
             select(nearby)
         } else {
-            message = "Current location is unavailable. Choose a place or drop a pin."
+            locationFailed = true
         }
     }
 
     private func select(_ endpoint: PlannedTrip.Endpoint) {
         selected = endpoint
-        message = nil
+        results = []
+        searchFocused = false
+        locationFailed = false
         position = .region(MKCoordinateRegion(
             center: coordinate(for: endpoint),
             span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
@@ -148,7 +279,11 @@ struct PlannedEndpointPicker: View {
         CLLocationCoordinate2D(latitude: endpoint.latitude, longitude: endpoint.longitude)
     }
 
-    private func endpoint(at coordinate: CLLocationCoordinate2D, named name: String) -> PlannedTrip.Endpoint {
-        PlannedTrip.Endpoint(latitude: coordinate.latitude, longitude: coordinate.longitude, name: name)
+    /// "5.63720° N, 0.16500° W"
+    private static func coordinateText(_ endpoint: PlannedTrip.Endpoint) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(5))
+        let latitude = "\(abs(endpoint.latitude).formatted(format))° \(endpoint.latitude >= 0 ? "N" : "S")"
+        let longitude = "\(abs(endpoint.longitude).formatted(format))° \(endpoint.longitude >= 0 ? "E" : "W")"
+        return "\(latitude), \(longitude)"
     }
 }

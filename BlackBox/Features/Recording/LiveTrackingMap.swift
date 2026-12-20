@@ -16,7 +16,7 @@ struct LiveTrackingMap: View {
         Map(position: $position, interactionModes: [.pan, .zoom]) {
             if let route = plan?.route, route.points.count > 1 {
                 MapPolyline(coordinates: route.points.map { CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude) })
-                    .stroke(Palette.accent.opacity(0.55), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round, dash: [2, 8]))
+                    .stroke(Palette.part2.opacity(0.55), style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round, dash: [2, 8]))
             }
 
             ForEach(sections, id: \.first?.timestamp) { section in

@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Planning flow
+
+- Rebuilt the planner as two steps from the Phase 2 design. "Plan a trip" has inline start and end search, Swap, Current location, Drop a pin, and results with their area and distance from the other end. The route preview shows the map, the suggested distance and driving time, Record as, and "Start and stop automatically".
+- Arm trip with automatic start on shows "How this trip starts and stops" first. With it off the button reads "Save plan". Start now arms the plan and starts recording. Arming or saving returns to Home.
+- Restyled the endpoint picker sheet with a search-unavailable notice, a labelled pin, and the chosen place's coordinates.
+- Route previews keep the routing service's driving time. Plans saved earlier still open.
+- The Video / Trip only control now marks the selected option with a raised surface and ink text, on Home and in the planner.
+- Planned routes on the live trip map use the plan colour.
+
 ## 2026-12-20 — Trip-only recording screen and access dialogs
 
 - Rebuilt the trip-only recording screen to the Phase 2 design: a full-screen live map with the planned route, start, destination and current position; TRIP and GPS pills; a "To …" card with the distance left; a "Started automatically" banner; and a bottom panel with speed, top speed, distance and Stop.

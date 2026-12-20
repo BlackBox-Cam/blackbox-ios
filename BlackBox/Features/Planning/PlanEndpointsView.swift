@@ -1,0 +1,399 @@
+import MapKit
+import SwiftUI
+
+/// "Plan a trip": choose where it starts and ends. Each end is a search field; results list under
+/// the card, with their distance from the other end. Current location and Drop a pin fill whichever
+/// end is being edited.
+struct PlanEndpointsView: View {
+    @Bindable var viewModel: PlannedTripViewModel
+    let onBack: () -> Void
+    let onDropPin: (PlanEndpointKind) -> Void
+    let onPreview: () -> Void
+
+    @FocusState private var focused: PlanEndpointKind?
+    @State private var startText = ""
+    @State private var endText = ""
+    @State private var lastField: PlanEndpointKind = .start
+    @State private var results: [PlaceSearchResult] = []
+    @State private var searchOutcome: SearchOutcome = .none
+    @State private var isLocating = false
+    @State private var locationFailed = false
+
+    private enum SearchOutcome {
+        case none
+        case noMatches
+        case unavailable
+    }
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: Spacing.s14) {
+                header
+                endpointsCard
+                chips
+
+                if showsResults {
+                    resultsCard
+                } else if let notice {
+                    Text(notice)
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Text("Searching sends what you type to the map service. Your trips stay on this phone.")
+                    .textStyle(.label, weight: .medium)
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .padding(.horizontal, Spacing.s20)
+            .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
+        }
+        .scrollDismissesKeyboard(.interactively)
+        .safeAreaInset(edge: .bottom) {
+            Button("Preview route", action: onPreview)
+                .buttonStyle(.blackBox(.primary))
+                .disabled(viewModel.start == nil || viewModel.end == nil)
+                .padding(.horizontal, Spacing.s20)
+                .padding(.bottom, Spacing.s8)
+                .background(Palette.surface)
+        }
+        .screenBackground()
+        .onAppear {
+            startText = viewModel.start?.name ?? startText
+            endText = viewModel.end?.name ?? endText
+        }
+        .onChange(of: viewModel.start) { _, endpoint in
+            if let endpoint { startText = endpoint.name }
+        }
+        .onChange(of: viewModel.end) { _, endpoint in
+            if let endpoint { endText = endpoint.name }
+        }
+        .onChange(of: focused) { _, field in
+            if let field { lastField = field }
+        }
+        .task(id: SearchKey(field: focused, text: activeText)) {
+            await search()
+        }
+    }
+
+    // MARK: Header
+
+    private var header: some View {
+        HStack(spacing: Spacing.s4) {
+            Button("Back", systemImage: Icon.back.systemName, action: onBack)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: Metrics.touch, height: Metrics.touch)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Plan a trip")
+                    .textStyle(.title)
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Text("Choose where it starts and ends")
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+        .padding(.leading, -12)
+    }
+
+    // MARK: Endpoints
+
+    private var endpointsCard: some View {
+        VStack(spacing: 0) {
+            endpointRow(.start)
+            Rectangle()
+                .fill(Palette.line)
+                .frame(height: 1)
+                .padding(.leading, 32)
+            endpointRow(.end)
+        }
+        .padding(.vertical, 6)
+        .padding(.leading, Spacing.s14)
+        .padding(.trailing, 60)
+        .overlay(alignment: .topLeading) {
+            // The dotted line joining the start and end markers.
+            Path { path in
+                path.move(to: CGPoint(x: 1, y: 0))
+                path.addLine(to: CGPoint(x: 1, y: 36))
+            }
+            .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 2, dash: [2, 3]))
+            .frame(width: 2, height: 36)
+            .padding(.leading, 23)
+            .padding(.top, 38)
+            .accessibilityHidden(true)
+        }
+        .overlay(alignment: .trailing) {
+            Button("Swap start and end", systemImage: "arrow.up.arrow.down", action: swap)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: Metrics.touch, height: Metrics.touch)
+                .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
+                .buttonStyle(.plain)
+                .padding(.trailing, Spacing.s10)
+                .disabled(viewModel.start == nil && viewModel.end == nil && startText.isEmpty && endText.isEmpty)
+        }
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: 20))
+    }
+
+    private func endpointRow(_ kind: PlanEndpointKind) -> some View {
+        HStack(spacing: Spacing.s12) {
+            Group {
+                if kind == .start {
+                    RouteStartMarker(isPlanned: true)
+                } else {
+                    RouteEndMarker(isPlanned: true)
+                }
+            }
+            .frame(width: 20, height: 20)
+
+            VStack(alignment: .leading, spacing: 0) {
+                Text(kind.label)
+                    .textStyle(.tabLabel)
+                    .foregroundStyle(Palette.inkMuted)
+                    .accessibilityHidden(true)
+                TextField(kind.placeholder, text: text(for: kind))
+                    .textStyle(.bodyStrong)
+                    .foregroundStyle(Palette.ink)
+                    .focused($focused, equals: kind)
+                    .submitLabel(.search)
+                    .autocorrectionDisabled()
+                    .accessibilityLabel(kind == .start ? "Start point" : "End point")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if focused == kind, !currentText(kind).isEmpty {
+                Button(kind == .start ? "Clear start point" : "Clear end point", systemImage: Icon.close.systemName) {
+                    clear(kind)
+                }
+                .labelStyle(.iconOnly)
+                .font(.system(size: 12, weight: .bold))
+                .foregroundStyle(Palette.inkMuted)
+                .frame(width: 32, height: 32)
+                .background(Palette.surfaceControl, in: .circle)
+                .frame(width: Metrics.touch, height: Metrics.touch)
+                .contentShape(.rect)
+                .buttonStyle(.plain)
+            }
+        }
+        .frame(minHeight: 52)
+    }
+
+    // MARK: Chips
+
+    private var chips: some View {
+        HStack(spacing: Spacing.s10) {
+            chip(isLocating ? "Locating…" : "Current location", icon: Icon.gps.systemName) {
+                Task { await useCurrentLocation() }
+            }
+            .disabled(isLocating)
+
+            chip("Drop a pin", icon: "mappin") {
+                focused = nil
+                onDropPin(target)
+            }
+        }
+    }
+
+    private func chip(_ title: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Label(title, systemImage: icon)
+                .textStyle(.body, weight: .semibold)
+                .foregroundStyle(Palette.ink)
+                .frame(maxWidth: .infinity, minHeight: Metrics.touch)
+                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.md))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+    }
+
+    // MARK: Results
+
+    private var resultsCard: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Text("Results for “\(activeText.trimmingCharacters(in: .whitespaces))”")
+                .textStyle(.label)
+                .foregroundStyle(Palette.inkMuted)
+                .padding(.horizontal, Spacing.s14)
+                .padding(.top, Spacing.s12)
+                .padding(.bottom, Spacing.s8)
+
+            ForEach(Array(results.enumerated()), id: \.element.id) { index, result in
+                if index > 0 {
+                    Rectangle().fill(Palette.line).frame(height: 1)
+                }
+                Button { select(result) } label: {
+                    resultRow(result)
+                }
+                .buttonStyle(.plain)
+            }
+        }
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: 20))
+        .clipShape(.rect(cornerRadius: 20))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Search results")
+    }
+
+    private func resultRow(_ result: PlaceSearchResult) -> some View {
+        HStack(spacing: Spacing.s12) {
+            Image(systemName: "mappin")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.inkMuted)
+                .frame(width: 36, height: 36)
+                .background(Palette.surfaceControl, in: .circle)
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.endpoint.name)
+                    .textStyle(.bodyStrong)
+                    .foregroundStyle(Palette.ink)
+                if let area = result.area {
+                    Text(area)
+                        .textStyle(.label, weight: .medium)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if let distance = result.distanceMetres {
+                Text(DisplayFormatting.distance(distance))
+                    .textStyle(.numericLabel)
+                    .foregroundStyle(Palette.inkMuted)
+            }
+        }
+        .padding(.horizontal, Spacing.s14)
+        .frame(minHeight: 56)
+        .contentShape(.rect)
+        .accessibilityElement(children: .combine)
+    }
+
+    // MARK: State
+
+    private var activeText: String {
+        switch focused {
+        case .start: startText
+        case .end: endText
+        case nil: ""
+        }
+    }
+
+    /// The end that Current location and Drop a pin fill: the one being edited, else the first empty one.
+    private var target: PlanEndpointKind {
+        if let focused { return focused }
+        if viewModel.start == nil { return .start }
+        if viewModel.end == nil { return .end }
+        return lastField
+    }
+
+    private var showsResults: Bool {
+        focused != nil && !results.isEmpty
+    }
+
+    private var notice: String? {
+        if locationFailed { return "Current location is unavailable. Search for a place or drop a pin." }
+        guard focused != nil else { return nil }
+        switch searchOutcome {
+        case .none: return nil
+        case .noMatches: return "No places found. Try another name, or drop a pin."
+        case .unavailable: return "Search is unavailable. You can still drop a pin on the map or use your current location."
+        }
+    }
+
+    private func currentText(_ kind: PlanEndpointKind) -> String {
+        kind == .start ? startText : endText
+    }
+
+    private func endpoint(_ kind: PlanEndpointKind) -> PlannedTrip.Endpoint? {
+        kind == .start ? viewModel.start : viewModel.end
+    }
+
+    private func setEndpoint(_ endpoint: PlannedTrip.Endpoint?, for kind: PlanEndpointKind) {
+        switch kind {
+        case .start: viewModel.start = endpoint
+        case .end: viewModel.end = endpoint
+        }
+    }
+
+    /// Typing over a chosen place clears it, so Preview route only runs with places picked from results.
+    private func text(for kind: PlanEndpointKind) -> Binding<String> {
+        Binding(
+            get: { currentText(kind) },
+            set: { value in
+                if kind == .start { startText = value } else { endText = value }
+                if endpoint(kind)?.name != value { setEndpoint(nil, for: kind) }
+                locationFailed = false
+            }
+        )
+    }
+
+    private func clear(_ kind: PlanEndpointKind) {
+        if kind == .start { startText = "" } else { endText = "" }
+        setEndpoint(nil, for: kind)
+        results = []
+    }
+
+    private func swap() {
+        let previousStart = viewModel.start
+        viewModel.start = viewModel.end
+        viewModel.end = previousStart
+        (startText, endText) = (endText, startText)
+    }
+
+    private func select(_ result: PlaceSearchResult) {
+        let kind = focused ?? lastField
+        setEndpoint(result.endpoint, for: kind)
+        if kind == .start { startText = result.endpoint.name } else { endText = result.endpoint.name }
+        results = []
+        focused = kind == .start && viewModel.end == nil ? .end : nil
+    }
+
+    private func useCurrentLocation() async {
+        let kind = target
+        focused = nil
+        locationFailed = false
+        isLocating = true
+        defer { isLocating = false }
+        if let here = await PlannedEndpointLookup.currentLocation() {
+            setEndpoint(here, for: kind)
+        } else {
+            locationFailed = true
+        }
+    }
+
+    private func search() async {
+        results = []
+        searchOutcome = .none
+        guard let field = focused else { return }
+        let term = activeText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard term.count >= 2, term != endpoint(field)?.name else { return }
+        let other = field == .start ? viewModel.end : viewModel.start
+        do {
+            try await Task.sleep(for: .milliseconds(300))
+            let region = other.map {
+                MKCoordinateRegion(
+                    center: CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude),
+                    span: MKCoordinateSpan(latitudeDelta: 0.5, longitudeDelta: 0.5)
+                )
+            }
+            let matches = try await PlannedEndpointLookup.search(term, near: region, from: other)
+            try Task.checkCancellation()
+            results = matches
+            searchOutcome = matches.isEmpty ? .noMatches : .none
+        } catch {
+            guard !Task.isCancelled else { return }
+            searchOutcome = .unavailable
+        }
+    }
+}
+
+private struct SearchKey: Hashable {
+    let field: PlanEndpointKind?
+    let text: String
+}

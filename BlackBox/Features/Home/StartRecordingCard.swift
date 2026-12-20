@@ -27,10 +27,12 @@ struct StartRecordingCard: View {
 
 struct RecordingModeControl: View {
     @Binding var mode: TripRecordingMode
+    /// Home shows an icon beside each label; the planner's "Record as" shows labels only.
+    var showsIcons = true
 
     var body: some View {
         HStack(spacing: Spacing.s4) {
-            segment("Video", icon: "video", value: .video)
+            segment("Video", icon: Icon.camera.systemName, value: .video)
             segment("Trip only", icon: Icon.route.systemName, value: .noMedia)
         }
         .padding(Spacing.s4)
@@ -43,15 +45,32 @@ struct RecordingModeControl: View {
         Button {
             mode = value
         } label: {
-            Label(title, systemImage: icon)
-                .textStyle(.bodyStrong)
-                .foregroundStyle(mode == value ? Palette.accent : Palette.inkMuted)
-                .frame(maxWidth: .infinity, minHeight: 44)
-                .background(mode == value ? Palette.accentSoft : Color.clear, in: .rect(cornerRadius: Radius.sm))
-                .contentShape(.rect)
+            Group {
+                if showsIcons {
+                    Label(title, systemImage: icon)
+                        .labelStyle(SegmentLabelStyle())
+                } else {
+                    Text(title)
+                }
+            }
+            .textStyle(.body, weight: .semibold)
+            .foregroundStyle(mode == value ? Palette.ink : Palette.inkMuted)
+            .frame(maxWidth: .infinity, minHeight: Metrics.touch)
+            .background(mode == value ? Palette.surfaceRaised : Color.clear, in: .rect(cornerRadius: 11))
+            .contentShape(.rect)
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(mode == value ? .isSelected : [])
+    }
+}
+
+/// Icon and title 7pt apart, as the design's segments space them.
+private struct SegmentLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: 7) {
+            configuration.icon
+            configuration.title
+        }
     }
 }
 

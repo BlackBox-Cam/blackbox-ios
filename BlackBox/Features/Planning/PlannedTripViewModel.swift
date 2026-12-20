@@ -18,7 +18,8 @@ final class PlannedTripViewModel {
     var start: PlannedTrip.Endpoint? { didSet { preview = .idle } }
     var end: PlannedTrip.Endpoint? { didSet { preview = .idle } }
     var mode: TripRecordingMode = .video
-    var automatic = false
+    /// On by default, as the design shows it: the plan starts and stops by itself.
+    var automatic = true
 
     private let routing = OSRMRouteClient.configured()
     private var previewRevision = 0
@@ -59,12 +60,14 @@ final class PlannedTripViewModel {
             preview = .loaded(route)
         } catch {
             guard !Task.isCancelled, revision == previewRevision, self.start == start, self.end == end else { return }
-            preview = .failed("Route preview is unavailable. You can still arm this drive.")
+            preview = .failed("You can still arm or start this trip. Distance is measured as you drive.")
         }
     }
 
-    func arm() async {
-        guard case .editing = state, !isSaving, let start, let end else { return }
+    /// Saves the plan. Returns it, so Start now can begin recording straight away.
+    @discardableResult
+    func arm() async -> PlannedTrip? {
+        guard case .editing = state, !isSaving, let start, let end else { return nil }
         isSaving = true
         defer { isSaving = false }
         message = nil
@@ -75,8 +78,10 @@ final class PlannedTripViewModel {
             state = .armed(plan)
             if automatic { location?.requestPermission() }
             await automation?.restore()
+            return plan
         } catch {
             message = "Couldn't save the plan. Reopen the planner to check for an existing plan."
+            return nil
         }
     }
 
