@@ -13,7 +13,8 @@ struct TripControlPanel: View {
     }
 
     let phase: Phase
-    let speed: String
+    /// `nil` until GPS reports a speed; shown as a muted "--".
+    let speed: String?
     let unit: String
     let topSpeed: String
     let distance: String
@@ -40,7 +41,7 @@ struct TripControlPanel: View {
                 Label {
                     Text("Trip only · no camera or microphone")
                 } icon: {
-                    Image(systemName: Icon.cameraOff.systemName)
+                    Image(systemName: Icon.route.systemName)
                         .accessibilityHidden(true)
                 }
                 .textStyle(.caption)
@@ -54,6 +55,9 @@ struct TripControlPanel: View {
         .padding(.horizontal, Spacing.s24)
         .padding(.bottom, Spacing.s16)
         .frame(maxWidth: .infinity, minHeight: 228, alignment: .top)
+        // Keeps the panel at its own height (262pt with the Home indicator area) instead of
+        // sharing the screen's free space, so the map fills everything above it.
+        .fixedSize(horizontal: false, vertical: true)
         .background {
             UnevenRoundedRectangle(topLeadingRadius: Radius.xxl, topTrailingRadius: Radius.xxl)
                 .fill(Palette.surface)
@@ -65,10 +69,16 @@ struct TripControlPanel: View {
         HStack(alignment: .center, spacing: Spacing.s16) {
             VStack(alignment: .leading, spacing: Spacing.s6) {
                 HStack(alignment: .firstTextBaseline, spacing: Spacing.s6) {
-                    Text(speed)
-                        .textStyle(.speedHero)
-                        .foregroundStyle(Palette.ink)
-                        .contentTransition(.numericText())
+                    if let speed {
+                        Text(speed)
+                            .textStyle(.speedHero)
+                            .foregroundStyle(Palette.ink)
+                            .contentTransition(.numericText())
+                    } else {
+                        Text("--")
+                            .textStyle(.progressFigure)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
                     Text(unit)
                         .textStyle(.button, weight: .semibold)
                         .foregroundStyle(Palette.inkMuted)
@@ -81,7 +91,7 @@ struct TripControlPanel: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Speed \(speed) \(unit). Top speed \(topSpeed). Driven \(distance).")
+            .accessibilityLabel("\(speed.map { "Speed \($0) \(unit)" } ?? "Speed not known yet"). Top speed \(topSpeed). Driven \(distance).")
 
             StopButton(accessibilityLabel: "Stop and save trip", action: onStop)
         }

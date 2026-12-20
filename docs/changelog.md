@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Trip recording screen fixes
+
+- The trip screen's bottom panel keeps its designed height, so the live map fills the screen above it. Before, the panel grew to cover half the screen.
+- Before GPS reports a speed, the panel shows a muted "--" instead of a dash in the large speed font.
+- The "Trip only · no camera or microphone" note uses the route icon, as in the design.
+
 ## 2026-12-20 — Drive summary
 
 - Merged the Phase 1 and Phase 2 drive summary into one page. A chip shows the recording type ("Video drive", "Trip only", or "· planned trip"), and Done sits beside it. The header reads "Drive saved" or "Trip saved".

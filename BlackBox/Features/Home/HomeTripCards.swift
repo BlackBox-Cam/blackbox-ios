@@ -142,7 +142,7 @@ struct HomeRunningTripCard: View {
             }
 
             HStack(spacing: Spacing.s8) {
-                TripFigureTile(label: "Speed", value: tracking.speedValue, unit: tracking.speedUnitLabel)
+                TripFigureTile(label: "Speed", value: tracking.speedValue ?? "—", unit: tracking.speedUnitLabel)
                 TripFigureTile(label: "Driven", metres: tracking.drivenMetres)
                 if let left = tracking.remainingMetres {
                     TripFigureTile(label: "Left", metres: left)

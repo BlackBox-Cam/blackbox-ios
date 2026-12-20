@@ -80,7 +80,8 @@ final class TrackingTripController {
         return DisplayFormatting.distance(trace?.distance ?? .unavailable)
     }
     /// Speed as a bare number for the 76pt figure, with the unit separate.
-    var speedValue: String { speedKmh.map { settings.formatSpeedValue($0) } ?? "—" }
+    /// Current speed without its unit; `nil` until GPS reports one.
+    var speedValue: String? { speedKmh.map { settings.formatSpeedValue($0) } }
     var speedUnitLabel: String { settings.speedUnitLabel }
     var formattedTopSpeed: String { settings.formatSpeedValue(speed.topSpeedKmh) }
     /// Distance driven so far, for figures that split number and unit. `nil` while unmeasured.
