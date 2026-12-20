@@ -301,6 +301,8 @@ The planner follows the Phase 2 PlanTrip and PlanPreview designs as two steps in
 
 Editing an armed trip creates a draft and leaves its saved plan and automation active. Returning to Home discards the draft. Saving changes replaces the original armed plan in one database transaction, provided the original is still armed.
 
+Current-location and dropped-pin endpoints use Apple reverse geocoding for their display name. The original coordinates remain the routing coordinates. When lookup yields no usable name, the coordinate label keeps the endpoint usable offline.
+
 ## Phase 2 M4 — Routing and automatic transitions
 
 The planner requests an optional OSRM preview over HTTPS only after the driver selects Preview route. Configure the Xcode build setting `BLACKBOX_OSRM_BASE_URL` with the approved BlackBox routing endpoint. The checkout leaves the endpoint unset. The client caps response size and duration, blocks redirects, and stores a successful preview with its available graph version in the encrypted plan when armed. Deploying and validating the BlackBox Ghana routing service remains a release task. Its proxy must avoid storing request paths because those paths contain the selected coordinates.

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Name planned trip endpoints
+
+- Resolve current-location choices and dropped pins to place names. Use coordinates as the label when place lookup is unavailable.
+
 ## 2026-12-20 — Preserve armed trips while editing
 
 - Keep the saved plan armed until the driver explicitly saves changes or cancels it. Returning from the editor restores the saved plan.
