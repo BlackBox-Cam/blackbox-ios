@@ -11,7 +11,7 @@ struct LastDriveCard: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: Spacing.s12) {
-                RouteThumbnail(route: route, cornerRadius: 12)
+                RouteThumbnail(route: route, showsBasemap: session.recordingMode == .noMedia, cornerRadius: 12)
                     .frame(width: 84, height: 64)
 
                 VStack(alignment: .leading, spacing: 2) {

@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Map thumbnails for trip-only drives
+
+- Show an Apple Maps snapshot beneath recorded routes in trip-only thumbnails, with a route diagram when the basemap is unavailable.
+
 ## 2026-12-20 — Center the endpoint picker on current location
 
 - Open the map around the current location for a new pin. Keep an existing endpoint centered when editing.
