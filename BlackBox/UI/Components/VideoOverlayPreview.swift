@@ -49,7 +49,7 @@ struct VideoOverlayPreview: View {
 }
 
 /// The road narrowing towards the horizon, so the sample reads as a dashcam frame.
-private struct RoadShape: Shape {
+private nonisolated struct RoadShape: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
         path.move(to: CGPoint(x: rect.midX - rect.width * 0.04, y: rect.height * 0.42))
