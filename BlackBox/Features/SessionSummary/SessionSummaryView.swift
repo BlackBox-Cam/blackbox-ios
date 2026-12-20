@@ -3,6 +3,7 @@ import SwiftUI
 struct SessionSummaryView: View {
     @State private var viewModel: SessionSummaryViewModel
     @State private var showDeleteConfirmation = false
+    @State private var showsRoute = false
 
     let onPlay: () -> Void
     let onShare: (ShareConfirmationItem) -> Void
@@ -38,17 +39,12 @@ struct SessionSummaryView: View {
         }
         .screenBackground()
         .navigationBarBackButtonHidden()
+        .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
-        .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                Button("Done", action: onDismiss)
-                    .buttonStyle(.blackBox(.pill))
-            }
-        }
         .task {
             viewModel.onAppear()
         }
-        .alert("Delete this drive?", isPresented: $showDeleteConfirmation) {
+        .alert(isTrip ? "Delete this trip?" : "Delete this drive?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 Task {
                     if await viewModel.deleteSession() {
@@ -58,15 +54,33 @@ struct SessionSummaryView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("This permanently deletes the drive and its recorded data.")
+            Text(isTrip ? "This permanently deletes the trip and its route." : "This permanently deletes the drive and its recorded data.")
         }
     }
 
+    /// Phase 1 and Phase 2 merged: the outcome header, then the speed chart, the route, the
+    /// distance driven, three figures, notices and recording details.
     private func summaryContent(_ session: Session) -> some View {
         ScrollView {
-            VStack(alignment: .leading, spacing: Spacing.s14) {
-                DriveReviewHeader(session: session, isSummary: true)
-                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute)
+            VStack(alignment: .leading, spacing: Spacing.s12) {
+                HStack {
+                    StatusChip(text: modeChip(session))
+                    Spacer()
+                    Button("Done", action: onDismiss)
+                        .buttonStyle(.blackBox(.pill))
+                }
+
+                DriveSavedHeader(
+                    title: session.recordingMode == .video ? "Drive saved" : "Trip saved",
+                    timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
+                )
+
+                if let speedChartData = viewModel.speedChartData {
+                    SpeedChartCard(data: speedChartData)
+                }
+
+                RecordedRouteCard(session: session, viewModel: viewModel.recordedRoute, showsRoute: $showsRoute)
+
                 DrivenDistanceCard(
                     session: session,
                     value: viewModel.formattedDistance,
@@ -75,13 +89,13 @@ struct SessionSummaryView: View {
 
                 Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
                     GridRow {
-                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
-                        SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
-                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
+                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration, size: .regular)
+                        SessionSummaryMetricCard(title: "Average", value: viewModel.formattedAverageSpeed, size: .regular)
+                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed, size: .regular)
                     }
                 }
 
-                DriveReviewNotices(session: session)
+                DriveReviewNotices(session: session, plan: viewModel.recordedRoute.plan)
 
                 DisclosureGroup("Recording details") {
                     LabeledContent("Location points", value: viewModel.formattedLocationPointCount)
@@ -91,16 +105,25 @@ struct SessionSummaryView: View {
                 }
                 .textStyle(.body)
                 .cardStyle()
-
-                if let speedChartData = viewModel.speedChartData {
-                    SpeedChartCard(data: speedChartData)
-                }
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
+            .padding(.bottom, Spacing.s16)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(spacing: Spacing.s10) {
+            actions(session)
+                .padding(.horizontal, Spacing.s20)
+                .padding(.top, Spacing.s12)
+                .padding(.bottom, Spacing.s8)
+                .background(Palette.surface)
+        }
+    }
+
+    /// Video: Play video, then Share and Delete. Trip: View route, then Delete trip.
+    @ViewBuilder
+    private func actions(_ session: Session) -> some View {
+        VStack(spacing: Spacing.s10) {
+            if session.recordingMode == .video {
                 if viewModel.hasPlayableVideo {
                     Button("Play video", systemImage: Icon.play.systemName, action: onPlay)
                         .buttonStyle(.blackBox(.primary))
@@ -116,19 +139,38 @@ struct SessionSummaryView: View {
                         .accessibilityLabel("Share drive")
                     }
 
-                    Button("Delete", systemImage: Icon.trash.systemName) {
+                    Button("Delete") {
                         showDeleteConfirmation = true
                     }
                     .buttonStyle(.blackBox(.destructive))
                     .disabled(viewModel.isDeleting)
                     .accessibilityLabel("Delete drive")
                 }
+            } else {
+                if case .loaded(.some) = viewModel.recordedRoute.route {
+                    Button("View route") { showsRoute = true }
+                        .buttonStyle(.blackBox(.primary))
+                }
+
+                Button("Delete trip") {
+                    showDeleteConfirmation = true
+                }
+                .buttonStyle(.blackBox(.destructive))
+                .disabled(viewModel.isDeleting)
             }
-            .padding(.horizontal, Spacing.s20)
-            .padding(.top, Spacing.s12)
-            .padding(.bottom, Spacing.s8)
-            .background(Palette.surface)
         }
+    }
+
+    private var isTrip: Bool {
+        if case .loaded(let session) = viewModel.session { return session.recordingMode == .noMedia }
+        return false
+    }
+
+    /// "Video drive", "Video · planned trip", "Trip only", "Trip only · planned trip".
+    private func modeChip(_ session: Session) -> String {
+        let mode = session.recordingMode == .video ? "Video" : "Trip only"
+        if viewModel.recordedRoute.plan != nil { return "\(mode) · planned trip" }
+        return session.recordingMode == .video ? "Video drive" : "Trip only"
     }
 }
 

@@ -5,10 +5,12 @@ import SwiftUI
 struct SessionSummaryMetricCard: View {
     let title: String
     let value: String
+    /// The drive pages' three-across tiles use `.regular` (20pt), as the design sizes them.
+    var size: StatTile.Size = .large
 
     var body: some View {
         let parts = Self.split(value)
-        StatTile(label: title, value: parts.value, unit: parts.unit)
+        StatTile(label: title, value: parts.value, unit: parts.unit, size: size)
     }
 
     /// Splits a trailing unit off a formatted measurement. A value with no unit,

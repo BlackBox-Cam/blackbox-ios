@@ -110,13 +110,13 @@ private extension SessionDetailView {
 
                 Grid(horizontalSpacing: Spacing.s10, verticalSpacing: Spacing.s10) {
                     GridRow {
-                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration)
-                        SessionSummaryMetricCard(title: "Average speed", value: viewModel.formattedAverageSpeed)
-                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed)
+                        SessionSummaryMetricCard(title: "Duration", value: viewModel.formattedDuration, size: .regular)
+                        SessionSummaryMetricCard(title: "Average", value: viewModel.formattedAverageSpeed, size: .regular)
+                        SessionSummaryMetricCard(title: "Top speed", value: viewModel.formattedTopSpeed, size: .regular)
                     }
                 }
 
-                DriveReviewNotices(session: session)
+                DriveReviewNotices(session: session, plan: viewModel.recordedRoute.plan)
 
                 DisclosureGroup("Recording details") {
                     LabeledContent("Location points", value: viewModel.formattedLocationPointCount)

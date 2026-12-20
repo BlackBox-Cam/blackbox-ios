@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Drive summary
+
+- Merged the Phase 1 and Phase 2 drive summary into one page. A chip shows the recording type ("Video drive", "Trip only", or "· planned trip"), and Done sits beside it. The header reads "Drive saved" or "Trip saved".
+- The speed chart now sits at the top, followed by the route, distance driven, Duration / Average / Top speed, notices, and Recording details.
+- The route card has a "View route" pill. When GPS was too weak to draw a map, it says so and confirms the video and times are saved.
+- Distance driven notes partial or missing GPS, and shows the planned distance. Notices explain frames without an overlay, and show when a trip started automatically or stopped on arrival.
+- Trips end with View route and Delete trip. Video drives keep Play video, Share and Delete.
+
 ## 2026-12-20 — First run, permission screens and launch errors
 
 - First run follows the five-step design: welcome, camera and microphone (NEEDED / OPTIONAL), location (NEEDED / FOR PLANS), location on video with a live preview, and ready, with tips and Camera / Microphone / Location status.

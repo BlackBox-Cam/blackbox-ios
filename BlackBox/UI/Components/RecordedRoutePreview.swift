@@ -11,24 +11,27 @@ struct RecordedRoutePreview: View {
                 MapPolyline(coordinates: plannedRoute.points.map {
                     CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
                 })
-                .stroke(Palette.part2, style: StrokeStyle(lineWidth: 3, dash: [7, 5]))
+                .stroke(Palette.part2, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [2, 8]))
             }
 
             ForEach(route.sections) { section in
                 if section.coordinates.count > 1 {
                     MapPolyline(coordinates: section.coordinates)
-                        .stroke(Palette.accent, lineWidth: 4)
+                        .stroke(Palette.surfaceRaised, style: StrokeStyle(lineWidth: 8, lineCap: .round, lineJoin: .round))
+                    MapPolyline(coordinates: section.coordinates)
+                        .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
                 }
             }
 
             if let first = route.fixes.first {
-                Marker("Start", coordinate: first.coordinate).tint(Palette.accent)
+                Annotation("Start", coordinate: first.coordinate) { RouteStartMarker() }
             }
             if let last = route.fixes.last, last.id != route.fixes.first?.id {
-                Marker("End", coordinate: last.coordinate).tint(Palette.accent)
+                Annotation("End", coordinate: last.coordinate) { RouteEndMarker() }
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))
+        .mapControlVisibility(.hidden)
         .accessibilityLabel("Recorded route preview")
     }
 }
