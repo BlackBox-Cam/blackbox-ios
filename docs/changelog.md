@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Center the endpoint picker on current location
+
+- Open the map around the current location for a new pin. Keep an existing endpoint centered when editing.
+
 ## 2026-12-20 — Name planned trip endpoints
 
 - Resolve current-location choices and dropped pins to place names. Use coordinates as the label when place lookup is unavailable.

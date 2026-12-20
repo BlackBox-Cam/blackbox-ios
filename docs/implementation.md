@@ -301,7 +301,7 @@ The planner follows the Phase 2 PlanTrip and PlanPreview designs as two steps in
 
 Editing an armed trip creates a draft and leaves its saved plan and automation active. Returning to Home discards the draft. Saving changes replaces the original armed plan in one database transaction, provided the original is still armed.
 
-Current-location and dropped-pin endpoints use Apple reverse geocoding for their display name. The original coordinates remain the routing coordinates. When lookup yields no usable name, the coordinate label keeps the endpoint usable offline.
+Current-location and dropped-pin endpoints use Apple reverse geocoding for their display name. The original coordinates remain the routing coordinates. When lookup yields no usable name, the coordinate label keeps the endpoint usable offline. The pin picker centers on the first fresh current-location fix for a new endpoint, unless the driver has already moved the map or chosen a point. Existing endpoints open centered on their saved coordinates.
 
 ## Phase 2 M4 — Routing and automatic transitions
 

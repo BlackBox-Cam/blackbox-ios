@@ -50,7 +50,13 @@ enum PlannedEndpointLookup {
     }
 
     static func currentLocation() async -> PlannedTrip.Endpoint? {
-        let fix = await withTaskGroup(of: CLLocation?.self) { group in
+        guard let fix = await currentFix(), !Task.isCancelled else { return nil }
+        let resolved = await endpoint(at: fix)
+        return Task.isCancelled ? nil : resolved
+    }
+
+    static func currentFix() async -> CLLocation? {
+        await withTaskGroup(of: CLLocation?.self) { group in
             group.addTask {
                 do {
                     for try await update in CLLocationUpdate.liveUpdates() {
@@ -72,8 +78,5 @@ enum PlannedEndpointLookup {
             group.cancelAll()
             return first
         }
-        guard let fix, !Task.isCancelled else { return nil }
-        let resolved = await endpoint(at: fix)
-        return Task.isCancelled ? nil : resolved
     }
 }

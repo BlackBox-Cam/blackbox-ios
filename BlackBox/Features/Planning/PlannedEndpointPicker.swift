@@ -34,9 +34,7 @@ struct PlannedEndpointPicker: View {
         .presentationDetents([.large])
         .presentationCornerRadius(Radius.xxl)
         .presentationBackground(Palette.surfaceRaised)
-        .task {
-            if selected == nil, let initialEndpoint { select(initialEndpoint) }
-        }
+        .task { await positionMapOnOpen() }
         .task(id: query) { await search(query) }
         .task(id: locationRequest) {
             if let locationRequest { await resolve(locationRequest) }
@@ -250,6 +248,18 @@ struct PlannedEndpointPicker: View {
 
     // MARK: Actions
 
+    private func positionMapOnOpen() async {
+        guard selected == nil else { return }
+        if let initialEndpoint {
+            select(initialEndpoint)
+            return
+        }
+
+        guard let fix = await PlannedEndpointLookup.currentFix(), !Task.isCancelled,
+              selected == nil, locationRequest == nil, !position.positionedByUser else { return }
+        centerMap(on: fix.coordinate)
+    }
+
     private func search(_ query: String) async {
         results = []
         let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -295,8 +305,12 @@ struct PlannedEndpointPicker: View {
         searchFocused = false
         locationFailed = false
         guard recenters else { return }
+        centerMap(on: coordinate(for: endpoint))
+    }
+
+    private func centerMap(on coordinate: CLLocationCoordinate2D) {
         position = .region(MKCoordinateRegion(
-            center: coordinate(for: endpoint),
+            center: coordinate,
             span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
         ))
     }
