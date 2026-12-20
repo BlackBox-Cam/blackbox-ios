@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Preserve armed trips while editing
+
+- Keep the saved plan armed until the driver explicitly saves changes or cancels it. Returning from the editor restores the saved plan.
+
 ## 2026-12-20 — Full-screen route map
 
 - "View route" opens the route full screen, as in the design. It shows a back button, the drive's time with its mode and number of GPS points, and a key for Recorded, No GPS and Planned. Map / Route only and recenter sit above a bottom sheet.

@@ -44,12 +44,9 @@ struct PlannedTripView: View {
                         isSaving: viewModel.isSaving,
                         onStart: { onStart(plan) },
                         onEdit: {
-                            Task {
-                                await viewModel.disarm(plan, edit: true)
-                                step = .endpoints
-                            }
+                            if viewModel.beginEditing(plan) { step = .endpoints }
                         },
-                        onCancel: { Task { await viewModel.disarm(plan, edit: false) } }
+                        onCancel: { Task { await viewModel.disarm(plan) } }
                     )
                 }
             case .editing:

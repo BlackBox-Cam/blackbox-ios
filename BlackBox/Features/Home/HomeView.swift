@@ -61,7 +61,7 @@ struct HomeView: View {
                             isSaving: planner.isSaving,
                             onStart: { onStartPlan(plan) },
                             onEdit: { onEditPlan(plan) },
-                            onCancel: { Task { await planner.disarm(plan, edit: false) } }
+                            onCancel: { Task { await planner.disarm(plan) } }
                         )
                     } else {
                         HomePlanLink(onOpen: onPlanDrive)

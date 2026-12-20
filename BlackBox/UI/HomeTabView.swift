@@ -37,10 +37,7 @@ struct HomeTabView: View {
                 planner: planner,
                 onStartPlan: startPlan,
                 onEditPlan: { plan in
-                    Task {
-                        await planner.disarm(plan, edit: true)
-                        if case .editing = planner.state { coordinator.showPlanner() }
-                    }
+                    if planner.beginEditing(plan) { coordinator.showPlanner() }
                 },
                 onOpenLastSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)

@@ -8,6 +8,7 @@ protocol DatabaseManagerProtocol: Sendable {
     func fetchMostRecentSession() async throws -> Session?
 
     func armPlan(_ plan: PlannedTrip) async throws
+    func replaceArmedPlan(id: String, with plan: PlannedTrip) async throws -> Bool
     func fetchArmedPlan() async throws -> PlannedTrip?
     func fetchPlan(sessionID: String) async throws -> PlannedTrip?
     func cancelPlan(id: String) async throws -> Bool
