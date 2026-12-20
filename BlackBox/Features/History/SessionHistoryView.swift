@@ -39,25 +39,6 @@ struct SessionHistoryView: View {
     }
 
     var body: some View {
-            HStack(spacing: Spacing.s8) {
-                ForEach(Filter.allCases, id: \.self) { filter in
-                    Button(filter.rawValue) { selection = filter }
-                        .textStyle(.bodyStrong)
-                        .foregroundStyle(selection == filter ? Palette.accent : Palette.inkMuted)
-                        .padding(.horizontal, Spacing.s14)
-                        .frame(minHeight: 44)
-                        .background(selection == filter ? Palette.accentSoft : Palette.surfaceRaised, in: .capsule)
-                        .buttonStyle(.plain)
-                        .accessibilityAddTraits(selection == filter ? .isSelected : [])
-                }
-                Spacer(minLength: 0)
-            }
-            .accessibilityElement(children: .contain)
-            .accessibilityLabel("Filter drives")
-        }
-    }
-
-    var body: some View {
         VStack(spacing: Spacing.s8) {
             ScreenHeader(title: "History", subtitle: viewModel.librarySummary) {
                 if canEditSessions {
