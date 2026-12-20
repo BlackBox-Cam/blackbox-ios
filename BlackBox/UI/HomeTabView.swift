@@ -7,6 +7,9 @@ struct HomeTabView: View {
     @State private var shareErrorMessage: String?
     @State private var confirmsVideoLocation = false
     @State private var videoPlanToStart: PlannedTrip?
+    @State private var noticeHeight: CGFloat = 520
+    @State private var showsLocationPrimer = false
+    @State private var primerPlan: PlannedTrip?
     @State private var accessOff: AccessOffDialog.Kind?
     @AppStorage("hasAcknowledgedVideoLocation") private var hasAcknowledgedVideoLocation = false
     @State private var planner: PlannedTripViewModel
@@ -203,16 +206,37 @@ struct HomeTabView: View {
                 )
             }
         }
-        .alert("Location on video", isPresented: $confirmsVideoLocation) {
-            Button("Continue") {
-                hasAcknowledgedVideoLocation = true
-                let plan = videoPlanToStart
-                videoPlanToStart = nil
-                requestVideoStart(plan)
-            }
-            Button("Not now", role: .cancel) { videoPlanToStart = nil }
-        } message: {
-            Text("BlackBox adds place names and coordinates to new videos when GPS is available. They stay visible when you share or export, and Apple location services may receive coordinates for place lookup.")
+        .sheet(isPresented: $confirmsVideoLocation, onDismiss: { videoPlanToStart = nil }) {
+            LocationOnVideoNotice(
+                onStartRecording: {
+                    hasAcknowledgedVideoLocation = true
+                    let plan = videoPlanToStart
+                    confirmsVideoLocation = false
+                    requestVideoStart(plan)
+                },
+                onRecordTripOnly: {
+                    hasAcknowledgedVideoLocation = true
+                    confirmsVideoLocation = false
+                    startTripOnly()
+                }
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { noticeHeight = $0 }
+            .presentationDetents([.height(noticeHeight)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Radius.xxl)
+            .presentationBackground(Palette.surfaceRaised)
+        }
+        .fullScreenCover(isPresented: $showsLocationPrimer, onDismiss: { primerPlan = nil }) {
+            LocationPermissionPrimer(
+                onContinue: {
+                    let plan = primerPlan
+                    showsLocationPrimer = false
+                    container.locationService.requestPermission()
+                    beginTrip(plan, afterPrimer: true)
+                },
+                onNotNow: { showsLocationPrimer = false }
+            )
         }
         .alert("Share Failed", isPresented: shareErrorIsPresented) {
             Button("OK", role: .cancel) {
@@ -229,21 +253,33 @@ private extension HomeTabView {
         container.trackingTrip.prepareNewDrive()
         if plan.requestedMode == .video {
             requestVideoStart(plan)
-        } else if locationIsOff {
-            accessOff = .location
         } else {
-            coordinator.startPlannedTrip(plan)
+            beginTrip(plan)
         }
     }
 
-    /// A trip without video. With location off it can't record anything, so say so first.
     func startTripOnly() {
+        beginTrip(nil)
+    }
+
+    /// Every way into a trip without video. With location off it can't record anything, so say
+    /// so first; if location was never asked for, explain it before iOS asks.
+    func beginTrip(_ plan: PlannedTrip?, afterPrimer: Bool = false) {
         guard !locationIsOff else {
             accessOff = .location
             return
         }
+        guard afterPrimer || container.locationService.authorizationStatus != .notDetermined else {
+            primerPlan = plan
+            showsLocationPrimer = true
+            return
+        }
         container.trackingTrip.prepareNewDrive()
-        coordinator.showTrackingTrip()
+        if let plan {
+            coordinator.startPlannedTrip(plan)
+        } else {
+            coordinator.showTrackingTrip()
+        }
     }
 
     func requestVideoStart(_ plan: PlannedTrip? = nil) {

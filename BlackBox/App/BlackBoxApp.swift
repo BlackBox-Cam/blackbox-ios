@@ -31,7 +31,7 @@ struct BlackBoxApp: App {
                     LaunchView(
                         step: launcher.currentStep,
                         isFailed: launcher.isFailed,
-                        failureDetail: launcher.failureDetail,
+                        failure: launcher.failure,
                         onRetry: { Task { await launcher.start() } }
                     )
                     .transition(.opacity)

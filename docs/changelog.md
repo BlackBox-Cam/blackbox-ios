@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — First run, permission screens and launch errors
+
+- First run follows the five-step design: welcome, camera and microphone (NEEDED / OPTIONAL), location (NEEDED / FOR PLANS), location on video with a live preview, and ready, with tips and Camera / Microphone / Location status.
+- Added "Allow location access", shown before iOS asks when a trip starts.
+- "Your location will be on the video" replaces the alert before the first video recording. It offers "Record trip only instead".
+- Launch errors name the cause: "Unlock your iPhone to continue", or "Your saved locations can’t be opened" when the route key is missing.
+
 ## 2026-12-20 — Home, History and Share details
 
 - Home: the last-drive card shows a route thumbnail and one line of figures. The armed-plan card reads "Trip armed" or "Trip planned", with the design's copy and button weights. The running-trip card shows Speed, Driven and distance Left. The Storage card stays separate.

@@ -10,7 +10,7 @@ struct LaunchView: View {
     /// The step under way, or `nil` when every step is done.
     let step: LaunchStep?
     let isFailed: Bool
-    var failureDetail: String? = nil
+    var failure: LaunchFailure = .general
     let onRetry: () -> Void
 
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -92,19 +92,19 @@ struct LaunchView: View {
 
     private var failureMessage: some View {
         VStack(spacing: Spacing.s10) {
-            Image(systemName: Icon.alert.systemName)
+            Image(systemName: failure.systemImage)
                 .font(.system(size: 28, weight: .medium))
                 .foregroundStyle(Palette.warning)
                 .frame(width: 60, height: 60)
                 .background(Palette.warningSoft, in: .circle)
                 .accessibilityHidden(true)
 
-            Text("BlackBox couldn’t start")
+            Text(failure.title)
                 .textStyle(.headline)
                 .foregroundStyle(Palette.ink)
                 .padding(.top, Spacing.s6)
 
-            Text(failureDetail ?? "Your drives are safe on this phone. Try again, and if it keeps happening, restart your phone.")
+            Text(failure.message)
                 .textStyle(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .lineSpacing(Spacing.s4)
@@ -139,6 +139,14 @@ struct LaunchView: View {
 
 #Preview("Couldn't start") {
     LaunchView(step: nil, isFailed: true, onRetry: {})
+}
+
+#Preview("Phone locked") {
+    LaunchView(step: nil, isFailed: true, failure: .locked, onRetry: {})
+}
+
+#Preview("Key missing") {
+    LaunchView(step: nil, isFailed: true, failure: .keyMissing, onRetry: {})
 }
 
 #Preview("Light") {

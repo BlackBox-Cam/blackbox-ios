@@ -15,7 +15,7 @@ final class AppLauncher {
         case failed
     }
 
-    private(set) var failureDetail: String?
+    private(set) var failure: LaunchFailure = .general
     private(set) var state: State = .loading(.openingDrives)
 
     /// How long the loading screen stays up at least, so the logo finishes drawing
@@ -53,7 +53,7 @@ final class AppLauncher {
         let clock = ContinuousClock()
         let startedAt = clock.now
         state = .loading(.openingDrives)
-        failureDetail = nil
+        failure = .general
 
         do {
             let database = try await DatabaseManager.openForLaunch()
@@ -78,9 +78,9 @@ final class AppLauncher {
             logger.error("Launch failed: \(String(describing: error), privacy: .public)")
             switch error {
             case LocationEncryptionKeyStore.KeyError.missingKey, LocationEncryptionKeyStore.KeyError.invalidKeyData:
-                failureDetail = "The original location encryption key is unavailable. BlackBox kept the saved drive database."
+                failure = .keyMissing
             case LocationEncryptionKeyStore.KeyError.keychain(let status) where status == errSecInteractionNotAllowed:
-                failureDetail = "Unlock this iPhone, then try again to open your drives."
+                failure = .locked
             default:
                 break
             }
