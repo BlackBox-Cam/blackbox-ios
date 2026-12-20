@@ -8,6 +8,8 @@ final class HomeViewModel: ThermalWarningPresenting {
     private(set) var lastSession: Loadable<Session?> = .idle
     private(set) var totalStorageUsedBytes: Int64 = 0
     private(set) var storageWarningState: StorageWarningState = .ok
+    /// The last drive's route, for the card's thumbnail. `nil` until loaded, or without GPS.
+    private(set) var lastRoute: RecordedRoute?
 
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
@@ -15,6 +17,7 @@ final class HomeViewModel: ThermalWarningPresenting {
     private let locationService: LocationServiceProtocol
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
+    @ObservationIgnored private var lastRouteSessionID: String?
 
     init(
         database: DatabaseManagerProtocol,
@@ -99,12 +102,27 @@ final class HomeViewModel: ThermalWarningPresenting {
                 self.totalStorageUsedBytes = totalUsedBytes
                 self.storageWarningState = storageWarningState
                 lastSession = .loaded(session)
+                await loadLastRoute(for: session)
             } catch is CancellationError {
                 return
             } catch {
                 lastSession = .failed(error.localizedDescription)
             }
         }
+    }
+
+    /// Loads the thumbnail route once per drive; a failed load just leaves the placeholder.
+    private func loadLastRoute(for session: Session?) async {
+        guard session?.id != lastRouteSessionID else { return }
+        guard let session else {
+            lastRoute = nil
+            lastRouteSessionID = nil
+            return
+        }
+        let route = try? await RecordedRouteLoader(database: database).load(session)
+        guard !Task.isCancelled else { return }
+        lastRoute = route
+        lastRouteSessionID = session.id
     }
 
     private var isShowingLoadedState: Bool {

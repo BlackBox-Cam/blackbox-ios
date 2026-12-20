@@ -334,6 +334,8 @@ The shared BlackBox scheme runs the app-hosted BlackBoxTests Swift Testing suite
 
 ## Phase 2 — Exported screen design
 
+Home and History follow the Phase 2 P2Home and P2History designs, except that Home keeps its separate Storage card at the user's request. `RouteThumbnail` draws a recorded route, and any planned route, without map tiles, so list rows stay cheap. `HomeViewModel` loads the last drive's route once per drive for its card. `SessionHistoryViewModel.loadDetails(for:)` loads each row's plan, and for trips its route, as the row appears, and caches them by session. Rows show one note: GPS problems take precedence over "Planned". The share sheet's location notice depends on `videoLocationEnabled`; recordings that predate the setting are treated as showing location.
+
 Home uses the existing Start control with an explicit Video or Trip only selector. It displays an armed plan and exposes the existing Start, Edit, and Cancel commands. An active trip can be reopened directly. The planner uses the shared palette, cards, mode selector, and arm confirmation. History filters by recording mode while preserving selection and deletion, and the share sheet calls out location baked into the video. Home explains the overlay before the first manual video start. Settings groups location access, storage, and route service information.
 
 The tracking screen displays a recent live route and the existing Pause, Resume, and Stop actions. Its map reads at most 240 accepted points in memory, splits the path at recording pauses and GPS gaps, and leaves the complete saved route available in drive review.

@@ -7,7 +7,7 @@ struct StartRecordingCard: View {
     var body: some View {
         VStack(spacing: Spacing.s14) {
             RecordingModeControl(mode: $mode)
-            StartButton(label: mode == .video ? "Start recording" : "Start a trip", action: onStart)
+            StartButton(label: mode == .video ? "Start recording video" : "Start trip without video", action: onStart)
 
             VStack(spacing: 3) {
                 Text(mode == .video ? "Tap to start recording" : "Tap to start a trip")

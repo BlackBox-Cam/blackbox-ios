@@ -90,7 +90,7 @@ struct HomeView: View {
                         .frame(maxWidth: .infinity, minHeight: 120)
                 case .loaded(let session):
                     if let session {
-                        LastDriveCard(session: session, settings: settings) {
+                        LastDriveCard(session: session, route: viewModel.lastRoute, settings: settings) {
                             onOpenLastSession(session.id)
                         }
                     } else {

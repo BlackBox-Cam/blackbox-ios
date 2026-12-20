@@ -83,6 +83,11 @@ final class TrackingTripController {
     var speedValue: String { speedKmh.map { settings.formatSpeedValue($0) } ?? "—" }
     var speedUnitLabel: String { settings.speedUnitLabel }
     var formattedTopSpeed: String { settings.formatSpeedValue(speed.topSpeedKmh) }
+    /// Distance driven so far, for figures that split number and unit. `nil` while unmeasured.
+    var drivenMetres: Double? {
+        guard let driven = trace?.distance, driven.coverage != .unavailable else { return nil }
+        return driven.metres
+    }
     /// Planned route distance less the distance driven so far, as the design shows it
     /// ("2.4 km left"). `nil` without a route preview or a measured distance.
     var remainingMetres: Double? {

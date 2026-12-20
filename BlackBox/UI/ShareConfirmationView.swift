@@ -88,25 +88,21 @@ struct ShareConfirmationView: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                Text(note)
-                    .textStyle(.caption)
-                    .foregroundStyle(Palette.inkMuted)
-                    .lineSpacing(3)
+                locationNotice
 
-                NoticeBanner(
-                    icon: .gps,
-                    title: item.videoLocationEnabled == false ? "Location was off" : "Location on video",
-                    message: item.videoLocationEnabled == false
-                        ? "This recording was made with the location overlay off."
-                        : "Any place names and coordinates shown on the video are included when you share or export it."
-                )
+                if item.isLargeFileWarningRequired {
+                    Text("Large files may take a while to send over mobile data. \(isClip ? "Your clip stays in Clips." : "Your original recording stays on this phone.")")
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.inkMuted)
+                        .lineSpacing(3)
+                }
 
                 VStack(spacing: Spacing.s10) {
                     Button("Share…", systemImage: Icon.share.systemName, action: onShare)
                         .buttonStyle(.blackBox(.primary))
                         .accessibilityLabel("Share video")
 
-                    Button("Save to Files", systemImage: Icon.folder.systemName, action: onExport)
+                    Button("Save to Files", action: onExport)
                         .buttonStyle(.blackBox(.secondary))
                         .accessibilityLabel("Save video to Files")
                 }
@@ -138,13 +134,34 @@ struct ShareConfirmationView: View {
         isClip ? "Clip" : "Drive"
     }
 
-    private var note: String {
-        let original = isClip ? "Your clip stays in Clips." : "Your original recording stays on this phone."
-        if item.isLargeFileWarningRequired {
-            return "Large files may take a while to send over mobile data. \(original)"
+    /// Whether the picture carries place names and coordinates. Recordings made with
+    /// location on video off say so; everything else is treated as showing location.
+    @ViewBuilder
+    private var locationNotice: some View {
+        let showsLocation = item.videoLocationEnabled != false
+        HStack(alignment: .top, spacing: Spacing.s12) {
+            Image(systemName: showsLocation ? Icon.warning.systemName : Icon.gpsOff.systemName)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(showsLocation ? Palette.warning : Palette.inkMuted)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(showsLocation ? "This video shows where you were" : "No location on this video")
+                    .textStyle(.body, weight: .bold)
+                    .foregroundStyle(showsLocation ? Palette.warning : Palette.ink)
+                Text(showsLocation
+                     ? "Place names and coordinates are part of the picture. Anyone you send it to can see them, and shared copies stay with them."
+                     : "Location on video was off when it was recorded. The picture shows only the time and speed.")
+                    .textStyle(.caption)
+                    .foregroundStyle(showsLocation ? Palette.ink : Palette.inkMuted)
+                    .lineSpacing(3)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
         }
-
-        return original
+        .padding(.vertical, Spacing.s12)
+        .padding(.horizontal, Spacing.s14)
+        .background(showsLocation ? Palette.warningSoft : Palette.surfaceControl, in: .rect(cornerRadius: 16))
+        .accessibilityElement(children: .combine)
     }
 
     private var formattedDuration: String {

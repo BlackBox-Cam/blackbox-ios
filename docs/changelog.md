@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Home, History and Share details
+
+- Home: the last-drive card shows a route thumbnail and one line of figures. The armed-plan card reads "Trip armed" or "Trip planned", with the design's copy and button weights. The running-trip card shows Speed, Driven and distance Left. The Storage card stays separate.
+- History: the header counts trips, the filter is the segmented All / Video / Trip only control, and rows are tagged "Video" or "Trip only". Rows also note "Too few GPS points", "Partial GPS" or "Planned". Trip rows show their route, and planned trips show "Start → End".
+- Share: the location notice now reads "This video shows where you were" or "No location on this video".
+
 ## 2026-12-20 — Planning flow
 
 - Rebuilt the planner as two steps from the Phase 2 design. "Plan a trip" has inline start and end search, Swap, Current location, Drop a pin, and results with their area and distance from the other end. The route preview shows the map, the suggested distance and driving time, Record as, and "Start and stop automatically".

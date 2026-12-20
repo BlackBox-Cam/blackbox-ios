@@ -30,6 +30,15 @@ struct SessionHistoryView: View {
         @Binding var selection: Filter
 
         var body: some View {
+            ChoiceSegmentedControl(
+                accessibilityLabel: "Show",
+                options: Filter.allCases,
+                selection: $selection
+            ) { $0.rawValue }
+        }
+    }
+
+    var body: some View {
             HStack(spacing: Spacing.s8) {
                 ForEach(Filter.allCases, id: \.self) { filter in
                     Button(filter.rawValue) { selection = filter }
@@ -173,12 +182,14 @@ private extension SessionHistoryView {
                             session: session,
                             settings: settings,
                             thumbnail: viewModel.thumbnail(for: session.id),
+                            details: viewModel.details[session.id],
                             isSelected: selectedSessionIDs.contains(session.id)
                         )
                         .task(id: session.id) {
                             if session.recordingMode == .video {
                                 await viewModel.loadThumbnail(for: session.id)
                             }
+                            await viewModel.loadDetails(for: session)
                         }
                         .onTapGesture {
                             guard editMode != .active else { return }
@@ -214,22 +225,121 @@ private extension SessionHistoryView {
     }
 }
 
-/// One drive in History: "08:12 · 42 min", "28.4 km · avg 41 km/h" and its file size.
+/// One drive in History: "08:12 · 26 min", a distance line, its kind ("Video", "Trip only"), a note
+/// when GPS was short or the drive was planned, and a video's file size. Trips show their route.
 private struct HistorySessionRow: View {
     let session: Session
     let settings: AppSettings
     let thumbnail: UIImage?
+    let details: SessionHistoryViewModel.Details?
     let isSelected: Bool
 
+    private var isTrip: Bool { session.recordingMode == .noMedia }
+
     var body: some View {
-        MediaRow(
-            title: "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(seconds: session.duration()))",
-            subtitle: "\(DisplayFormatting.distance(for: session)) · avg \(settings.formatSpeed(session.averageSpeedKmh))",
-            value: session.recordingMode == .noMedia ? "Trip only" : DisplayFormatting.fileSize(session.totalFileSizeBytes),
-            thumbnail: thumbnail,
-            isSelected: isSelected
-        )
+        HStack(spacing: Spacing.s12) {
+            Group {
+                if isTrip {
+                    RouteThumbnail(route: details?.route, plannedRoute: details?.plan?.route)
+                } else {
+                    VideoThumbnail(image: thumbnail)
+                }
+            }
+            .frame(width: Metrics.thumbnailWidth, height: 52)
+
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .textStyle(.bodyStrong)
+                    .foregroundStyle(Palette.ink)
+                Text(subtitle)
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                HStack(spacing: Spacing.s6) {
+                    HistoryTag(text: isTrip ? "Trip only" : "Video", tone: isTrip ? .accent : .neutral)
+                    if let note {
+                        HistoryTag(text: note.text, tone: note.tone)
+                    }
+                }
+                .padding(.top, 3)
+            }
+            .lineLimit(1)
+            .frame(maxWidth: .infinity, alignment: .leading)
+
+            if !isTrip {
+                MediaRowValue(text: DisplayFormatting.fileSize(session.totalFileSizeBytes))
+            }
+        }
+        .padding(.vertical, Spacing.s10)
+        .padding(.leading, Spacing.s10)
+        .padding(.trailing, Spacing.s14)
+        .frame(minHeight: 72)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: Radius.lg)
+                    .strokeBorder(Palette.accent, lineWidth: 2)
+            }
+        }
+        .contentShape(.rect(cornerRadius: Radius.lg))
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the drive's details")
+    }
+
+    private var title: String {
+        "\(DisplayFormatting.timeOfDay(session.startTime)) · \(DisplayFormatting.shortDuration(seconds: session.duration()))"
+    }
+
+    private var subtitle: String {
+        guard session.distanceCoverage != .unavailable else { return "Distance unavailable" }
+        let distance = DisplayFormatting.distance(session.totalDistanceMetres)
+        if let plan = details?.plan {
+            return "\(plan.start.name) → \(plan.end.name) · \(distance)"
+        }
+        return "\(distance) · avg \(settings.formatSpeed(session.averageSpeedKmh))"
+    }
+
+    /// One note at most: GPS problems first, since they explain the figures, then "Planned".
+    private var note: (text: String, tone: HistoryTag.Tone)? {
+        if session.distanceCoverage == .unavailable { return ("Too few GPS points", .warning) }
+        if session.distanceCoverage == .partial || session.traceIncomplete == true { return ("Partial GPS", .warning) }
+        if details?.plan != nil { return ("Planned", .neutral) }
+        return nil
+    }
+}
+
+/// A small label on a History row: "Video", "Trip only", "Partial GPS".
+private struct HistoryTag: View {
+    enum Tone {
+        case neutral
+        case accent
+        case warning
+    }
+
+    let text: String
+    let tone: Tone
+
+    var body: some View {
+        Text(text)
+            .textStyle(.tabLabel, weight: .semibold)
+            .foregroundStyle(foreground)
+            .padding(.vertical, 3)
+            .padding(.horizontal, 7)
+            .background(background, in: .rect(cornerRadius: Radius.xs))
+    }
+
+    private var foreground: Color {
+        switch tone {
+        case .neutral: Palette.inkMuted
+        case .accent: Palette.accent
+        case .warning: Palette.warning
+        }
+    }
+
+    private var background: Color {
+        switch tone {
+        case .neutral: Palette.surfaceControl
+        case .accent: Palette.accentSoft
+        case .warning: Palette.warningSoft
+        }
     }
 }
