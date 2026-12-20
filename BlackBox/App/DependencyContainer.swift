@@ -62,7 +62,7 @@ final class DependencyContainer {
     ) {
         self.appSettings = appSettings
         self.database = database
-        let tripController = TripController(database: database)
+        let tripController = TripController(database: database, storageService: storageService)
         self.tripController = tripController
         let tracking = TrackingTripController(
             trips: tripController, database: database, location: locationService, speed: speedService, settings: appSettings

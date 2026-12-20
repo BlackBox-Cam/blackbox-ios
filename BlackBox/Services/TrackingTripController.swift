@@ -19,6 +19,7 @@ final class TrackingTripController {
         case startFailed
     }
 
+    private(set) var startFailureMessage: String?
     private(set) var state: State = .idle
     private(set) var elapsedSeconds = 0
     private(set) var gpsStatus: GPSStatus = .notSetUp
@@ -131,6 +132,7 @@ final class TrackingTripController {
             break
         }
 
+        startFailureMessage = nil
         state = .starting
         do {
             guard let session = try await trips.begin(mode: .noMedia, reason: reason, planID: planID) else {
@@ -177,6 +179,9 @@ final class TrackingTripController {
                     stop: { [weak self] in await self?.stop(reason: .arrival) }
                 )
             }
+        } catch let error as TripController.StartError {
+            startFailureMessage = error.localizedDescription
+            state = .startFailed
         } catch {
             logger.error("Could not start the GPS-only drive.")
             state = .startFailed

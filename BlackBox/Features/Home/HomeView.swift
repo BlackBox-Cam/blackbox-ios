@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct HomeView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: HomeViewModel
     @State private var mode: TripRecordingMode = .video
     let settings: AppSettings
@@ -50,10 +51,20 @@ struct HomeView: View {
                     GPSStatusChip(status: viewModel.gpsStatus)
                 }
 
+                if viewModel.recordingCapacity?.hasRecordingSpace == false {
+                    NoticeBanner(
+                        icon: .storage,
+                        title: "Recording unavailable",
+                        message: RecordingStorageCapacity.unavailableMessage,
+                        tone: .critical
+                    )
+                }
+
                 if let tracking, tracking.ownsDrive {
                     HomeRunningTripCard(tracking: tracking, onOpen: onTrackDrive)
                 } else {
                     StartRecordingCard(mode: $mode, onStart: mode == .video ? onStartRecording : onTrackDrive)
+                        .disabled(viewModel.recordingCapacity?.hasRecordingSpace == false)
 
                     if let planner, case .armed(let plan) = planner.state {
                         HomeArmedTripCard(
@@ -111,7 +122,8 @@ struct HomeView: View {
                     isWarning: viewModel.isStorageWarning
                 )
 
-                if viewModel.isStorageWarning, let remainingBytes = viewModel.remainingManagedBytes {
+                if viewModel.recordingCapacity?.hasRecordingSpace != false,
+                   viewModel.isStorageWarning, let remainingBytes = viewModel.remainingManagedBytes {
                     NoticeBanner(
                         icon: .storage,
                         title: "Storage almost full",
@@ -126,6 +138,9 @@ struct HomeView: View {
         .toolbar(.hidden, for: .navigationBar)
         .task {
             viewModel.onAppear()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { viewModel.refresh() }
         }
         .task(id: settings.revision) {
             viewModel.refresh()
@@ -160,8 +175,10 @@ struct HomeView: View {
 private extension HomeView {
     /// "About 55 hours of recording left", from the space left under the storage limit.
     var recordingTimeLeft: String? {
-        guard let capBytes = viewModel.storageCapBytes else { return nil }
-        let remainingBytes = max(0, capBytes - viewModel.totalStorageUsedBytes)
+        guard let capacity = viewModel.recordingCapacity else { return nil }
+        let remainingBytes = capacity.remainingBytes(
+            capGB: viewModel.storageCapGB ?? 0, usedBytes: viewModel.totalStorageUsedBytes
+        )
         return DisplayFormatting.recordingTimeLeft(bytes: remainingBytes, preset: settings.recordingPreset)
     }
 }

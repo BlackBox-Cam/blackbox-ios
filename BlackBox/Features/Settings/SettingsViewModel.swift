@@ -5,6 +5,7 @@ import Observation
 @Observable
 final class SettingsViewModel: ThermalWarningPresenting {
     /// Space used, split into drives and clips; `nil` until loaded or if it can't be read.
+    private(set) var recordingCapacity: RecordingStorageCapacity?
     private(set) var storageBreakdown: StorageBreakdown?
     /// The drives a chosen age would delete, awaiting confirmation. Empty `sessionIDs` means
     /// there was nothing that old.
@@ -42,7 +43,12 @@ final class SettingsViewModel: ThermalWarningPresenting {
     }
 
     func loadStorage() async {
-        storageBreakdown = try? await storageService.storageBreakdown()
+        async let breakdown = try? storageService.storageBreakdown()
+        let capacity = try? await storageService.recordingStorageCapacity()
+        let usage = await breakdown
+        guard !Task.isCancelled else { return }
+        recordingCapacity = capacity
+        storageBreakdown = usage
     }
 
     /// Finds finished drives that started before the cutoff, for the confirmation.

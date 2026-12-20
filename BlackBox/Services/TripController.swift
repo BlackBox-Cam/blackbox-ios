@@ -11,12 +11,20 @@ final class TripController {
         case finishing
     }
 
+    enum StartError: LocalizedError {
+        case deviceStorageUnavailable
+
+        var errorDescription: String? { RecordingStorageCapacity.unavailableMessage }
+    }
+
+    private let storageService: StorageServiceProtocol?
     private let database: DatabaseManagerProtocol
     private var state: State = .idle
     private var pendingWrite: Task<Void, Error>?
 
-    init(database: DatabaseManagerProtocol) {
+    init(database: DatabaseManagerProtocol, storageService: StorageServiceProtocol? = nil) {
         self.database = database
+        self.storageService = storageService
     }
 
     isolated deinit {
@@ -44,6 +52,12 @@ final class TripController {
         )
         state = .starting(session)
         do {
+            if let storageService,
+               let capacity = try? await storageService.recordingStorageCapacity(),
+               !capacity.hasRecordingSpace {
+                throw StartError.deviceStorageUnavailable
+            }
+            try Task.checkCancellation()
             if let planID {
                 guard try await database.claimPlan(id: planID, session: session) else {
                     state = .idle

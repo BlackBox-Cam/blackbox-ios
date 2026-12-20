@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Device-aware recording storage
+
+- Hide storage presets above available device space minus 5 GB and lower oversized caps automatically.
+- Keep the reserve even with No limit selected. Show an explanation and prevent new recordings when the device is at or below the reserve.
+
 ## 2026-12-20 — Map thumbnails for trip-only drives
 
 - Show an Apple Maps snapshot beneath recorded routes in trip-only thumbnails, with a route diagram when the basemap is unavailable.
