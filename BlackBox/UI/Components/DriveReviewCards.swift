@@ -18,7 +18,7 @@ struct DriveReviewCards: View {
 
     var body: some View {
         VStack(spacing: Spacing.s12) {
-            RecordedRouteCard(session: session, viewModel: route, showsRoute: $showsRoute)
+            RecordedRouteCard(session: session, viewModel: route, distance: distance, showsRoute: $showsRoute)
 
             DrivenDistanceCard(session: session, value: distance, plan: route.plan)
 

@@ -122,6 +122,19 @@ enum DisplayFormatting {
         date.formatted(date: .omitted, time: .shortened)
     }
 
+    /// Time of day with seconds, for a GPS point: "08:31:12" or "8:31:12 AM".
+    static func timeWithSeconds(_ date: Date) -> String {
+        date.formatted(date: .omitted, time: .standard)
+    }
+
+    /// "5.63720° N, 0.16500° W": five decimals and a hemisphere, as the design writes coordinates.
+    static func coordinate(latitude: Double, longitude: Double) -> String {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(5))
+        let northSouth = "\(abs(latitude).formatted(format))° \(latitude >= 0 ? "N" : "S")"
+        let eastWest = "\(abs(longitude).formatted(format))° \(longitude >= 0 ? "E" : "W")"
+        return "\(northSouth), \(eastWest)"
+    }
+
     /// Day label for grouping and subtitles: "Today", "Yesterday" or "16 Dec".
     static func dayLabel(_ date: Date, calendar: Calendar = .current) -> String {
         if calendar.isDateInToday(date) {

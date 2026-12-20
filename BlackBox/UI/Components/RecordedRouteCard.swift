@@ -6,6 +6,8 @@ import SwiftUI
 struct RecordedRouteCard: View {
     let session: Session
     let viewModel: RecordedRouteViewModel
+    /// Distance driven, for the full route's bottom sheet.
+    let distance: String
     /// Lets a button outside the card (a trip's "View route") open the full route too.
     var showsRoute: Binding<Bool>?
 
@@ -40,8 +42,15 @@ struct RecordedRouteCard: View {
                         .padding(.trailing, Spacing.s10)
                         .padding(.top, Spacing.s4)
                     }
-                    .sheet(isPresented: isShowingRoute) {
-                        routeSheet(route)
+                    .fullScreenCover(isPresented: isShowingRoute) {
+                        RouteMapScreen(
+                            session: session,
+                            route: route,
+                            plan: viewModel.plan,
+                            distance: distance,
+                            formatSpeed: viewModel.formattedSpeed,
+                            onClose: { isShowingRoute.wrappedValue = false }
+                        )
                     }
             case .loaded(.none):
                 noMap
@@ -80,22 +89,5 @@ struct RecordedRouteCard: View {
         .multilineTextAlignment(.center)
         .padding(.horizontal, 30)
         .accessibilityElement(children: .combine)
-    }
-
-    private func routeSheet(_ route: RecordedRoute) -> some View {
-        NavigationStack {
-            ScrollView {
-                RecordedRouteMap(route: route, plannedRoute: viewModel.plannedRoute, formatSpeed: viewModel.formattedSpeed)
-                    .padding(Spacing.s20)
-            }
-            .screenBackground()
-            .navigationTitle("Route")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { isShowingRoute.wrappedValue = false }
-                }
-            }
-        }
     }
 }

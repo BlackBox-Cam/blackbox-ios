@@ -281,9 +281,6 @@ struct PlannedEndpointPicker: View {
 
     /// "5.63720° N, 0.16500° W"
     private static func coordinateText(_ endpoint: PlannedTrip.Endpoint) -> String {
-        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(5))
-        let latitude = "\(abs(endpoint.latitude).formatted(format))° \(endpoint.latitude >= 0 ? "N" : "S")"
-        let longitude = "\(abs(endpoint.longitude).formatted(format))° \(endpoint.longitude >= 0 ? "E" : "W")"
-        return "\(latitude), \(longitude)"
+        DisplayFormatting.coordinate(latitude: endpoint.latitude, longitude: endpoint.longitude)
     }
 }

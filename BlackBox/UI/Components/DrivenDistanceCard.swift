@@ -64,7 +64,10 @@ struct DrivenDistanceCard: View {
         .accessibilityElement(children: .combine)
     }
 
-    private var badge: String? {
+    private var badge: String? { Self.badge(for: session) }
+
+    /// "Partial coverage" or "Too few GPS points"; also shown on the full route screen.
+    static func badge(for session: Session) -> String? {
         switch session.distanceCoverage {
         case .partial: "Partial coverage"
         case .unavailable: "Too few GPS points"

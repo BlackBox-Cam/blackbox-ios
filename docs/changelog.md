@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Full-screen route map
+
+- "View route" opens the route full screen, as in the design. It shows a back button, the drive's time with its mode and number of GPS points, and a key for Recorded, No GPS and Planned. Map / Route only and recenter sit above a bottom sheet.
+- The bottom sheet shows the distance driven with its coverage badge, a GPS point you can step through ("GPS point 132 of 214", time, speed and coordinates), and "Show planned route" for planned trips.
+- GPS gaps are drawn as dotted links. The chosen point is marked on the map with its time and speed.
+
 ## 2026-12-20 — Summary and drive detail cards
 
 - Summary and History's drive detail now show the same cards: route, distance driven, Duration / Average / Top speed, then Location points and File size as tiles (Phase 1's recording details; trips show Location points only), notices, and the speed chart last.
