@@ -1,3 +1,5 @@
+internal import AVFoundation
+import CoreLocation
 import SwiftUI
 
 struct HomeTabView: View {
@@ -5,6 +7,7 @@ struct HomeTabView: View {
     @State private var shareErrorMessage: String?
     @State private var confirmsVideoLocation = false
     @State private var videoPlanToStart: PlannedTrip?
+    @State private var accessOff: AccessOffDialog.Kind?
     @AppStorage("hasAcknowledgedVideoLocation") private var hasAcknowledgedVideoLocation = false
     @State private var planner: PlannedTripViewModel
     let container: DependencyContainer
@@ -25,10 +28,7 @@ struct HomeTabView: View {
                 settings: container.appSettings,
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
                 onStartRecording: { requestVideoStart() },
-                onTrackDrive: {
-                    container.trackingTrip.prepareNewDrive()
-                    coordinator.showTrackingTrip()
-                },
+                onTrackDrive: { startTripOnly() },
                 onPlanDrive: { coordinator.showPlanner() },
                 tracking: container.trackingTrip,
                 planner: planner,
@@ -139,6 +139,26 @@ struct HomeTabView: View {
                 }
             )
         }
+        .overlay {
+            if let accessOff {
+                ZStack {
+                    Palette.scrim
+                        .ignoresSafeArea()
+                        .onTapGesture { self.accessOff = nil }
+                        .accessibilityHidden(true)
+                    AccessOffDialog(
+                        kind: accessOff,
+                        onRecordTripOnly: {
+                            self.accessOff = nil
+                            startTripOnly()
+                        },
+                        onDismiss: { self.accessOff = nil }
+                    )
+                }
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeInOut(duration: 0.2), value: accessOff)
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
             case .trim(let sessionId):
@@ -209,12 +229,28 @@ private extension HomeTabView {
         container.trackingTrip.prepareNewDrive()
         if plan.requestedMode == .video {
             requestVideoStart(plan)
+        } else if locationIsOff {
+            accessOff = .location
         } else {
             coordinator.startPlannedTrip(plan)
         }
     }
 
+    /// A trip without video. With location off it can't record anything, so say so first.
+    func startTripOnly() {
+        guard !locationIsOff else {
+            accessOff = .location
+            return
+        }
+        container.trackingTrip.prepareNewDrive()
+        coordinator.showTrackingTrip()
+    }
+
     func requestVideoStart(_ plan: PlannedTrip? = nil) {
+        guard !cameraIsOff else {
+            accessOff = .camera
+            return
+        }
         guard hasAcknowledgedVideoLocation || !container.appSettings.showsLocationOnVideo else {
             videoPlanToStart = plan
             confirmsVideoLocation = true
@@ -225,6 +261,17 @@ private extension HomeTabView {
         } else {
             coordinator.startSession()
         }
+    }
+
+    /// Denied or restricted: only Settings can change it. Not yet asked counts as on, so the system can ask.
+    var cameraIsOff: Bool {
+        let status = AVCaptureDevice.authorizationStatus(for: .video)
+        return status == .denied || status == .restricted
+    }
+
+    var locationIsOff: Bool {
+        let status = container.locationService.authorizationStatus
+        return status == .denied || status == .restricted
     }
 
     var shareErrorIsPresented: Binding<Bool> {

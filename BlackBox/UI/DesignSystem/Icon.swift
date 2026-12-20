@@ -21,6 +21,12 @@ enum Icon: String {
     case gpsOff = "location.slash"
     case thermometer = "thermometer.medium"
     case storage = "internaldrive"
+    case camera = "video"
+    case cameraOff = "video.slash"
+
+    // Trips
+    case destination = "flag"
+    case autoStart = "bolt"
 
     // Editing and sharing
     case scissors = "scissors"

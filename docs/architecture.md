@@ -178,7 +178,7 @@ enum RecordingSheet: Identifiable {
 
 ### 2.4 Service Layer
 
-`DependencyContainer` owns a main-actor `TripController`. The controller claims the current trip and orders durable session writes independently of camera and navigation. The dependency container defers camera graph creation and the codec probe to the video flow. The capture service requests camera permission before configuring video and attaches microphone input only when audio is enabled and authorized. The active recording view model uses it for video. The app-owned GPS-only controller uses the same trip claims and trace capture along with the shared location and speed services. It can continue recording independently of the tracking screen.
+`DependencyContainer` owns a main-actor `TripController`. The controller claims the current trip and orders durable session writes independently of camera and navigation. The dependency container defers camera graph creation and the codec probe to the video flow. The capture service requests camera permission before configuring video and attaches microphone input only when audio is enabled and authorized. The active recording view model uses it for video. The app-owned GPS-only controller uses the same trip claims and trace capture along with the shared location and speed services. It can continue recording independently of the tracking screen. It also exposes the trip's plan, start reason and start time, so the tracking screen can show the destination, distance left and an automatic-start notice.
 
 Services are long-lived singleton-style objects. They outlive any individual screen. Each service exposes a protocol for testability and is created once in `DependencyContainer`.
 

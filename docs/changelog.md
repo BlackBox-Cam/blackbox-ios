@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-20 — Trip-only recording screen and access dialogs
+
+- Rebuilt the trip-only recording screen to the Phase 2 design: a full-screen live map with the planned route, start, destination and current position; TRIP and GPS pills; a "To …" card with the distance left; a "Started automatically" banner; and a bottom panel with speed, top speed, distance and Stop.
+- Removed Pause from trip-only drives. Video drives keep Pause.
+- Added "Saving trip…" and "Trip ended, not saved yet" states in the panel, with "Try saving again".
+- Added "Camera access is off" and "Location access is off" dialogs before a start. Camera off offers "Record trip only instead".
+- Shared the Stop control and route markers as design-system components.
+
 ## 2026-12-19 — Appearance selector layout
 
 - Kept Appearance options on one line and added a stacked layout or menu when the Settings row is too narrow.

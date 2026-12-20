@@ -23,6 +23,13 @@ final class TrackingTripController {
     private(set) var elapsedSeconds = 0
     private(set) var gpsStatus: GPSStatus = .notSetUp
     private(set) var speedKmh: Double?
+    /// The plan this trip follows, if any: its destination fills the screen's "To …" card.
+    private(set) var plan: PlannedTrip?
+    /// Manual or automatic, and when: an automatic start shows a banner on the trip screen.
+    private(set) var startReason: TripStartReason = .manual
+    private(set) var startedAt: Date?
+    /// The distance driven, kept after Stop so "Saving trip…" can still show it.
+    private(set) var endedDistance: String?
     private var trace: TripTraceRecorder?
     @ObservationIgnored weak var automation: PlannedTripAutomation?
 
@@ -68,7 +75,21 @@ final class TrackingTripController {
     var authorizationStatus: CLAuthorizationStatus { location.authorizationStatus }
     var displayFixes: [TripTraceFix] { trace?.displayFixes ?? [] }
     var formattedSpeed: String { speedKmh.map { settings.formatSpeed($0) } ?? "Unavailable" }
-    var formattedDistance: String { DisplayFormatting.distance(trace?.distance ?? .unavailable) }
+    var formattedDistance: String {
+        if let endedDistance, trace == nil { return endedDistance }
+        return DisplayFormatting.distance(trace?.distance ?? .unavailable)
+    }
+    /// Speed as a bare number for the 76pt figure, with the unit separate.
+    var speedValue: String { speedKmh.map { settings.formatSpeedValue($0) } ?? "—" }
+    var speedUnitLabel: String { settings.speedUnitLabel }
+    var formattedTopSpeed: String { settings.formatSpeedValue(speed.topSpeedKmh) }
+    /// Planned route distance less the distance driven so far, as the design shows it
+    /// ("2.4 km left"). `nil` without a route preview or a measured distance.
+    var remainingMetres: Double? {
+        guard let planned = plan?.route?.distanceMetres,
+              let driven = trace?.distance, driven.coverage != .unavailable else { return nil }
+        return max(0, planned - driven.metres)
+    }
     var formattedDuration: String {
         DisplayFormatting.sessionDuration(seconds: Double(elapsedSeconds), style: .paddedHours)
     }
@@ -116,6 +137,10 @@ final class TrackingTripController {
                 return
             }
             sessionID = session.id
+            self.startReason = reason
+            startedAt = session.startTime
+            endedDistance = nil
+            plan = nil
             speed.reset()
             elapsedSeconds = 0
             speedKmh = nil
@@ -136,6 +161,7 @@ final class TrackingTripController {
             state = .recording
             startUpdates()
             if let planID {
+                plan = try? await database.fetchPlan(sessionID: session.id)
                 await automation?.didStart(
                     planID: planID, sessionID: session.id, startedAt: session.startTime,
                     isActive: { [weak self] in
@@ -195,6 +221,7 @@ final class TrackingTripController {
         updateTask = nil
         if let finalFix { await saveCheckpoint(for: finalFix, sessionID: sessionID) }
         let route = await trace?.finish()
+        endedDistance = route.map { DisplayFormatting.distance($0.distance) }
         trace = nil
 
         var completed = session

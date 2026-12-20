@@ -23,23 +23,7 @@ struct RecordingControlRail: View {
             .accessibilityLabel(recordsAudio ? (isMuted ? "Unmute audio" : "Mute audio") : "Audio off")
             .sensoryFeedback(.selection, trigger: isMuted)
 
-            Button(action: onStop) {
-                VStack(spacing: Spacing.s6) {
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Palette.onRecord)
-                        .frame(width: 30, height: 30)
-                        .frame(width: Metrics.stop, height: Metrics.stop)
-                        .background(Palette.recordFill, in: .circle)
-
-                    Text("Stop")
-                        .textStyle(.label, weight: .bold)
-                        .foregroundStyle(Palette.ink)
-                }
-                .contentShape(.rect)
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Stop and save")
-            .accessibilityHint("Ends the drive. Stopping always saves it.")
+            StopButton(action: onStop)
 
             RecordingControlButton(
                 title: sessionState == .paused ? "Resume" : "Pause",
