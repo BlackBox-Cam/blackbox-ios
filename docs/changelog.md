@@ -6,6 +6,11 @@ All notable changes to this project will be documented in this file.
 
 - Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.
 
+## 2026-12-21 — Drag to inspect recorded GPS points
+
+- Drag the selected GPS marker in Map or Route only to read the time, speed, and coordinates of nearby recorded points.
+- Defer map projection until after annotation layout to avoid blocking the map during a drag.
+
 ## 2026-12-20 — Device-aware recording storage
 
 - Hide storage presets above available device space minus 5 GB and lower oversized caps automatically.

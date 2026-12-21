@@ -21,6 +21,9 @@ struct RouteMapScreen: View {
     @State private var showsPlanned = false
     @State private var position: MapCameraPosition?
     @State private var selectedID = 0
+    @State private var dragAnchor: RecordedRoute.Fix?
+    @State private var dragMarkerOffset = CGSize.zero
+    @GestureState private var dragTranslation: CGSize?
     @State private var sheetHeight: CGFloat = 276
 
     /// Room the back button, title and map key take at the top.
@@ -64,7 +67,10 @@ struct RouteMapScreen: View {
         case .map:
             map
         case .routeOnly:
-            RecordedRouteDiagram(route: route, plannedRoute: visiblePlannedRoute, selected: selectedFix)
+            RecordedRouteDiagram(
+                route: route, plannedRoute: visiblePlannedRoute, selected: selectedFix,
+                onSelect: { selectedID = $0.id }
+            )
                 .padding(.top, Self.topOverlayHeight + 60)
                 .padding(.bottom, sheetHeight + 70)
                 .padding(.horizontal, Spacing.s16)
@@ -106,11 +112,15 @@ struct RouteMapScreen: View {
                     }
                 }
                 if let selectedFix {
-                    Annotation("Selected GPS point", coordinate: selectedFix.coordinate, anchor: .bottom) {
+                    let anchor = dragAnchor ?? selectedFix
+                    Annotation("Selected GPS point", coordinate: anchor.coordinate, anchor: .bottom) {
                         SelectedPointMarker(
                             title: "\(DisplayFormatting.timeWithSeconds(selectedFix.timestamp)) · \(formatSpeed(selectedFix.speedKmh))",
                             detail: pointLabel
                         )
+                        .contentShape(.rect)
+                        .highPriorityGesture(pointDrag)
+                        .offset(dragMarkerOffset)
                     }
                 }
             }
@@ -123,6 +133,18 @@ struct RouteMapScreen: View {
                     selectFix(near: tap.location, proxy: proxy)
                 }
             )
+            .task(id: dragTranslation) {
+                guard let translation = dragTranslation else {
+                    dragAnchor = nil
+                    dragMarkerOffset = .zero
+                    return
+                }
+
+                // Query MapKit after the annotation's gesture and layout callbacks return.
+                await Task.yield()
+                guard !Task.isCancelled else { return }
+                updateDrag(translation, proxy: proxy)
+            }
             .accessibilityLabel("Recorded route map")
         }
     }
@@ -371,12 +393,35 @@ struct RouteMapScreen: View {
         return parts.joined(separator: " · ")
     }
 
+    private var pointDrag: some Gesture {
+        DragGesture(minimumDistance: 0, coordinateSpace: .global)
+            .updating($dragTranslation) { value, translation, _ in
+                translation = value.translation
+            }
+    }
+
+    private func updateDrag(_ translation: CGSize, proxy: MapProxy) {
+        guard let anchor = dragAnchor ?? selectedFix,
+              let origin = proxy.convert(anchor.coordinate, to: .local) else { return }
+        let target = CGPoint(x: origin.x + translation.width, y: origin.y + translation.height)
+        guard let match = fix(near: target, proxy: proxy), selectedID != match.fix.id else { return }
+        dragAnchor = anchor
+        dragMarkerOffset = CGSize(width: match.screenPoint.x - origin.x, height: match.screenPoint.y - origin.y)
+        selectedID = match.fix.id
+    }
+
     private func selectFix(near point: CGPoint, proxy: MapProxy) {
+        if let match = fix(near: point, proxy: proxy), selectedID != match.fix.id {
+            selectedID = match.fix.id
+        }
+    }
+
+    private func fix(near point: CGPoint, proxy: MapProxy) -> (fix: RecordedRoute.Fix, screenPoint: CGPoint)? {
         guard let coordinate = proxy.convert(point, from: .local),
               let fix = route.nearestFix(to: coordinate),
               let screenPoint = proxy.convert(fix.coordinate, to: .local),
-              hypot(point.x - screenPoint.x, point.y - screenPoint.y) <= 36 else { return }
-        selectedID = fix.id
+              hypot(point.x - screenPoint.x, point.y - screenPoint.y) <= 36 else { return nil }
+        return (fix, screenPoint)
     }
 
     private func step(to id: Int) {
