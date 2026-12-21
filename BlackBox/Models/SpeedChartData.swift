@@ -1,27 +1,26 @@
 import Foundation
 
-/// A drive's speed over time, in the user's speed unit, for the Speed over time chart.
-struct SpeedChartData: Equatable {
-    struct Sample: Identifiable, Equatable {
-        let time: Date
+/// Saved checkpoints and their speeds in the driver's configured unit.
+nonisolated struct SpeedChartData: Equatable, Sendable {
+    struct Sample: Identifiable, Equatable, Sendable {
+        let point: LocationPoint
         let speed: Double
 
-        var id: Date { time }
+        var id: String { point.id }
+        var time: Date { point.timestamp }
     }
 
-    /// Enough points for a smooth line on a phone; more only costs drawing time.
     static let maximumSampleCount = 240
 
     let samples: [Sample]
-    /// The fastest moment, kept exactly even when samples are averaged.
     let peak: Sample
     let averageSpeed: Double
-    let start: Date
-    let end: Date
     let unitLabel: String
 
-    /// Builds chart data from a drive's location points, or `nil` with fewer than two points.
-    /// Estimated points (dead reckoning between fixes) are kept so the line has no gaps.
+    var start: Date { samples[0].time }
+    var end: Date { samples[samples.count - 1].time }
+    var duration: TimeInterval { max(end.timeIntervalSince(start), 1) }
+
     static func make(
         from points: [LocationPoint],
         averageSpeedKmh: Double,
@@ -29,39 +28,58 @@ struct SpeedChartData: Equatable {
         unitLabel: String
     ) -> SpeedChartData? {
         let factor = usesMph ? 0.621371 : 1
-        let sorted = points.sorted { $0.timestamp < $1.timestamp }
-        guard sorted.count >= 2,
-              let first = sorted.first,
-              let last = sorted.last,
-              let fastest = sorted.max(by: { $0.speedKmh < $1.speedKmh })
-        else { return nil }
-
-        let peak = Sample(time: fastest.timestamp, speed: max(0, fastest.speedKmh) * factor)
-        var samples = bucketed(sorted, factor: factor)
-        if !samples.contains(peak) {
-            samples.removeAll { $0.time == peak.time }
-            let index = samples.firstIndex { $0.time > peak.time } ?? samples.endIndex
-            samples.insert(peak, at: index)
+        let samples = points.sorted { $0.timestamp < $1.timestamp }.map {
+            Sample(point: $0, speed: max(0, $0.speedKmh) * factor)
         }
+        guard samples.count >= 2, let peak = samples.max(by: { $0.speed < $1.speed }) else { return nil }
 
-        return SpeedChartData(
-            samples: samples,
-            peak: peak,
-            averageSpeed: averageSpeedKmh * factor,
-            start: first.timestamp,
-            end: last.timestamp,
-            unitLabel: unitLabel
-        )
+        return SpeedChartData(samples: samples, peak: peak, averageSpeed: averageSpeedKmh * factor, unitLabel: unitLabel)
     }
 
-    /// Averages runs of points down to `maximumSampleCount`; short drives keep every point.
-    private static func bucketed(_ points: [LocationPoint], factor: Double) -> [Sample] {
-        let bucketSize = max(1, Int((Double(points.count) / Double(maximumSampleCount)).rounded(.up)))
+    func window(zoom: Double, center: Date) -> ClosedRange<Date> {
+        let length = duration / max(1, zoom)
+        let offset = min(max(0, center.timeIntervalSince(start) - length / 2), duration - length)
+        let lower = start.addingTimeInterval(offset)
+        return lower...lower.addingTimeInterval(length)
+    }
 
-        return stride(from: 0, to: points.count, by: bucketSize).map { startIndex in
-            let bucket = points[startIndex..<min(startIndex + bucketSize, points.count)]
-            let averageKmh = bucket.reduce(0) { $0 + max(0, $1.speedKmh) } / Double(bucket.count)
-            return Sample(time: bucket[bucket.startIndex].timestamp, speed: averageKmh * factor)
+    func nearestIndex(to date: Date, in domain: ClosedRange<Date>) -> Int? {
+        let first = lowerBound(domain.lowerBound)
+        let end = lowerBound(domain.upperBound, afterMatches: true)
+        guard first < end else { return nil }
+        let right = min(max(first, lowerBound(date)), end - 1)
+        guard right > first else { return right }
+        let left = right - 1
+        return abs(samples[left].time.timeIntervalSince(date)) <= abs(samples[right].time.timeIntervalSince(date))
+            ? left : right
+    }
+
+    /// Keep original readings when thinning the line, and retain the selected point at any zoom.
+    func plottedSamples(in domain: ClosedRange<Date>, selectedIndex: Int?) -> [Sample] {
+        let first = max(0, lowerBound(domain.lowerBound) - 1)
+        let end = min(samples.count, lowerBound(domain.upperBound, afterMatches: true) + 1)
+        let strideLength = max(1, (end - first + Self.maximumSampleCount - 1) / Self.maximumSampleCount)
+        var indices = Set(stride(from: first, to: end, by: strideLength))
+        indices.insert(end - 1)
+        if let peakIndex = nearestIndex(to: peak.time, in: peak.time...peak.time), domain.contains(peak.time) {
+            indices.insert(peakIndex)
         }
+        if let selectedIndex, (first..<end).contains(selectedIndex) { indices.insert(selectedIndex) }
+        return indices.sorted().map { samples[$0] }
+    }
+
+    private func lowerBound(_ date: Date, afterMatches: Bool = false) -> Int {
+        var lower = 0
+        var upper = samples.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            let time = samples[middle].time
+            if time < date || (afterMatches && time == date) {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
     }
 }

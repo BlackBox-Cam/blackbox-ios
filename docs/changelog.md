@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-21 — Interactive speed chart
+
+- Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.
+
 ## 2026-12-20 — Device-aware recording storage
 
 - Hide storage presets above available device space minus 5 GB and lower oversized caps automatically.
