@@ -16,7 +16,7 @@ struct PlanEndpointsView: View {
     @State private var lastField: PlanEndpointKind = .start
     @State private var results: [PlaceSearchResult] = []
     @State private var searchOutcome: SearchOutcome = .none
-    @State private var isLocating = false
+    @State private var currentLocationTarget: PlanEndpointKind?
     @State private var locationFailed = false
 
     private enum SearchOutcome {
@@ -41,7 +41,7 @@ struct PlanEndpointsView: View {
                         .fixedSize(horizontal: false, vertical: true)
                 }
 
-                Text("Searching sends what you type to the map service. Your trips stay on this phone.")
+                Text("Apple Maps receives search terms and coordinates for place lookup. Your saved trips stay on this phone.")
                     .textStyle(.label, weight: .medium)
                     .foregroundStyle(Palette.inkMuted)
                     .fixedSize(horizontal: false, vertical: true)
@@ -54,7 +54,7 @@ struct PlanEndpointsView: View {
         .safeAreaInset(edge: .bottom) {
             Button("Preview route", action: onPreview)
                 .buttonStyle(.blackBox(.primary))
-                .disabled(viewModel.start == nil || viewModel.end == nil)
+                .disabled(currentLocationTarget != nil || viewModel.start == nil || viewModel.end == nil)
                 .padding(.horizontal, Spacing.s20)
                 .padding(.bottom, Spacing.s8)
                 .background(Palette.surface)
@@ -72,6 +72,9 @@ struct PlanEndpointsView: View {
         }
         .onChange(of: focused) { _, field in
             if let field { lastField = field }
+        }
+        .task(id: currentLocationTarget) {
+            if let currentLocationTarget { await useCurrentLocation(for: currentLocationTarget) }
         }
         .task(id: SearchKey(field: focused, text: activeText)) {
             await search()
@@ -190,12 +193,14 @@ struct PlanEndpointsView: View {
 
     private var chips: some View {
         HStack(spacing: Spacing.s10) {
-            chip(isLocating ? "Locating…" : "Current location", icon: Icon.gps.systemName) {
-                Task { await useCurrentLocation() }
+            chip(currentLocationTarget != nil ? "Locating…" : "Current location", icon: Icon.gps.systemName) {
+                currentLocationTarget = target
+                focused = nil
             }
-            .disabled(isLocating)
+            .disabled(currentLocationTarget != nil)
 
             chip("Drop a pin", icon: "mappin") {
+                currentLocationTarget = nil
                 focused = nil
                 onDropPin(target)
             }
@@ -315,6 +320,7 @@ struct PlanEndpointsView: View {
     }
 
     private func setEndpoint(_ endpoint: PlannedTrip.Endpoint?, for kind: PlanEndpointKind) {
+        if currentLocationTarget == kind { currentLocationTarget = nil }
         switch kind {
         case .start: viewModel.start = endpoint
         case .end: viewModel.end = endpoint
@@ -326,6 +332,7 @@ struct PlanEndpointsView: View {
         Binding(
             get: { currentText(kind) },
             set: { value in
+                if currentLocationTarget == kind { currentLocationTarget = nil }
                 if kind == .start { startText = value } else { endText = value }
                 if endpoint(kind)?.name != value { setEndpoint(nil, for: kind) }
                 locationFailed = false
@@ -340,6 +347,7 @@ struct PlanEndpointsView: View {
     }
 
     private func swap() {
+        currentLocationTarget = nil
         let previousStart = viewModel.start
         viewModel.start = viewModel.end
         viewModel.end = previousStart
@@ -354,13 +362,12 @@ struct PlanEndpointsView: View {
         focused = kind == .start && viewModel.end == nil ? .end : nil
     }
 
-    private func useCurrentLocation() async {
-        let kind = target
-        focused = nil
+    private func useCurrentLocation(for kind: PlanEndpointKind) async {
         locationFailed = false
-        isLocating = true
-        defer { isLocating = false }
-        if let here = await PlannedEndpointLookup.currentLocation() {
+        let here = await PlannedEndpointLookup.currentLocation()
+        guard !Task.isCancelled, currentLocationTarget == kind else { return }
+        currentLocationTarget = nil
+        if let here {
             setEndpoint(here, for: kind)
         } else {
             locationFailed = true

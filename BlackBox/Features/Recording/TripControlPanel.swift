@@ -19,6 +19,7 @@ struct TripControlPanel: View {
     let topSpeed: String
     let distance: String
     let duration: String
+    var startFailureMessage: String? = nil
     let onStop: () -> Void
     /// Try saving again, or try starting again.
     let onRetry: () -> Void
@@ -147,7 +148,7 @@ struct TripControlPanel: View {
                 .font(.custom(FontName.sansBold, size: 19, relativeTo: .title3))
                 .foregroundStyle(Palette.ink)
                 .accessibilityAddTraits(.isHeader)
-            Text("If another drive is recording, finish it first, then try again.")
+            Text(startFailureMessage ?? "If another drive is recording, finish it first, then try again.")
                 .textStyle(.body)
                 .foregroundStyle(Palette.inkMuted)
                 .fixedSize(horizontal: false, vertical: true)

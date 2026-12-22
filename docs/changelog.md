@@ -2,11 +2,41 @@
 
 All notable changes to this project will be documented in this file.
 
-## 2026-12-22 — Interactive speed chart
+## 2026-12-22 — Speed chart to the updated design
 
-- The Speed over time chart follows the updated design. It shows every saved GPS point as a dot on the line, with speed gridlines, the dashed average, and the top speed marked. Estimated points are drawn hollow.
+- The interactive Speed over time chart now follows the updated design. It shows every saved GPS point as a dot on the line, with speed gridlines, the dashed average, and the top speed marked. Estimated points are drawn hollow.
 - Tap or drag the chart, or use the slider and ‹ ›, to choose a point. Below the chart it shows the point's time, speed, "Point N of M", coordinates with Copy, GPS accuracy and altitude ("Not saved" when none was recorded). An estimated point instead says which good fix it repeats.
 - Pinch, or use − and +, to zoom to 2×, 4× or 8×. Drag the bar under the times to pan, and Reset goes back to 1×.
+
+## 2026-12-21 — Interactive speed chart
+
+- Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.
+
+## 2026-12-21 — Drag to inspect recorded GPS points
+
+- Drag the selected GPS marker in Map or Route only to read the time, speed, and coordinates of nearby recorded points.
+- Defer map projection until after annotation layout to avoid blocking the map during a drag.
+
+## 2026-12-20 — Device-aware recording storage
+
+- Hide storage presets above available device space minus 5 GB and lower oversized caps automatically.
+- Keep the reserve even with No limit selected. Show an explanation and prevent new recordings when the device is at or below the reserve.
+
+## 2026-12-20 — Map thumbnails for trip-only drives
+
+- Show an Apple Maps snapshot beneath recorded routes in trip-only thumbnails, with a route diagram when the basemap is unavailable.
+
+## 2026-12-20 — Center the endpoint picker on current location
+
+- Open the map around the current location for a new pin. Keep an existing endpoint centered when editing.
+
+## 2026-12-20 — Name planned trip endpoints
+
+- Resolve current-location choices and dropped pins to place names. Use coordinates as the label when place lookup is unavailable.
+
+## 2026-12-20 — Preserve armed trips while editing
+
+- Keep the saved plan armed until the driver explicitly saves changes or cancels it. Returning from the editor restores the saved plan.
 
 ## 2026-12-20 — Full-screen route map
 

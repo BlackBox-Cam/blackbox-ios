@@ -69,22 +69,20 @@ final class StorageService: StorageServiceProtocol {
         }
     }
 
-    func remainingManagedBytes() async throws -> Int64 {
+    func recordingStorageCapacity() async throws -> RecordingStorageCapacity {
+        let capacity = RecordingStorageCapacity(availableBytes: try await availableBytes())
         let defaults = UserDefaults.standard
+        let selected = defaults.object(forKey: "storageCapGB") as? Int ?? 20
+        let adjusted = capacity.adjustedCapGB(selected)
+        if adjusted != selected { defaults.set(adjusted, forKey: "storageCapGB") }
+        return capacity
+    }
+
+    func remainingManagedBytes() async throws -> Int64 {
         let usedBytes = try await totalUsedBytes()
-
-        if defaults.object(forKey: "storageCapGB") == nil {
-            let defaultCapBytes = Int64(20) * 1_073_741_824
-            return max(0, defaultCapBytes - usedBytes)
-        }
-
-        let configuredCap = defaults.integer(forKey: "storageCapGB")
-        if configuredCap > 0 {
-            let capBytes = Int64(configuredCap) * 1_073_741_824
-            return max(0, capBytes - usedBytes)
-        }
-
-        return try await availableBytes()
+        let capacity = try await recordingStorageCapacity()
+        let cap = UserDefaults.standard.object(forKey: "storageCapGB") as? Int ?? 20
+        return capacity.remainingBytes(capGB: cap, usedBytes: usedBytes)
     }
 
     func storageWarningState() async throws -> StorageWarningState {
@@ -103,11 +101,8 @@ final class StorageService: StorageServiceProtocol {
 
     func estimateRemainingRecordingSeconds(averageBytesPerSecond: Int64) async throws -> Int {
         guard averageBytesPerSecond > 0 else { throw StorageError.invalidAverageByteRate }
-        let available = try await availableBytes()
-        if available <= 0 { return 0 }
-
-        let seconds = Int64(available / averageBytesPerSecond)
-        return max(Int(seconds), 0)
+        let available = try await remainingManagedBytes()
+        return Int(available / averageBytesPerSecond)
     }
 
     func enforceStorageCapIfNeeded(excludingSessionIDs: Set<String> = []) async {

@@ -15,7 +15,12 @@ struct PlannedEndpointPicker: View {
     @State private var position: MapCameraPosition = .automatic
     @State private var searchUnavailable = false
     @State private var locationFailed = false
-    @State private var isLocating = false
+    @State private var locationRequest: LocationRequest?
+
+    private enum LocationRequest: Equatable {
+        case current
+        case pin(latitude: Double, longitude: Double)
+    }
     @FocusState private var searchFocused: Bool
 
     var body: some View {
@@ -29,10 +34,11 @@ struct PlannedEndpointPicker: View {
         .presentationDetents([.large])
         .presentationCornerRadius(Radius.xxl)
         .presentationBackground(Palette.surfaceRaised)
-        .task {
-            if selected == nil, let initialEndpoint { select(initialEndpoint) }
-        }
+        .task { await positionMapOnOpen() }
         .task(id: query) { await search(query) }
+        .task(id: locationRequest) {
+            if let locationRequest { await resolve(locationRequest) }
+        }
     }
 
     // MARK: Header
@@ -52,16 +58,16 @@ struct PlannedEndpointPicker: View {
                     .buttonStyle(.plain)
                 Spacer()
                 Button("Confirm") {
-                    guard let selected else { return }
+                    guard locationRequest == nil, let selected else { return }
                     onConfirm(selected)
                     dismiss()
                 }
                 .textStyle(.button)
-                .foregroundStyle(selected == nil ? Palette.inkMuted : Palette.accent)
+                .foregroundStyle(selected == nil || locationRequest != nil ? Palette.inkMuted : Palette.accent)
                 .frame(minHeight: Metrics.touch)
                 .contentShape(.rect)
                 .buttonStyle(.plain)
-                .disabled(selected == nil)
+                .disabled(selected == nil || locationRequest != nil)
             }
         }
         .padding(.top, Spacing.s8)
@@ -166,7 +172,13 @@ struct PlannedEndpointPicker: View {
             .simultaneousGesture(SpatialTapGesture().onEnded { tap in
                 guard let coordinate = proxy.convert(tap.location, from: .local) else { return }
                 searchFocused = false
-                selected = PlannedTrip.Endpoint(latitude: coordinate.latitude, longitude: coordinate.longitude, name: "Dropped pin")
+                locationFailed = false
+                let request = LocationRequest.pin(latitude: coordinate.latitude, longitude: coordinate.longitude)
+                guard request != locationRequest else { return }
+                selected = PlannedTrip.Endpoint(
+                    latitude: coordinate.latitude, longitude: coordinate.longitude, name: "Finding place…"
+                )
+                locationRequest = request
             })
         }
         .overlay(alignment: .topLeading) {
@@ -204,9 +216,12 @@ struct PlannedEndpointPicker: View {
                         Text(selected.name)
                             .textStyle(.bodyStrong)
                             .foregroundStyle(Palette.ink)
-                        Text(Self.coordinateText(selected))
-                            .textStyle(.numericLabel)
-                            .foregroundStyle(Palette.inkMuted)
+                        let coordinates = Self.coordinateText(selected)
+                        if selected.name != coordinates {
+                            Text(coordinates)
+                                .textStyle(.numericLabel)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
                     }
                 }
                 .accessibilityElement(children: .combine)
@@ -216,11 +231,12 @@ struct PlannedEndpointPicker: View {
                     .foregroundStyle(Palette.inkMuted)
             }
 
-            Button(isLocating ? "Locating…" : "Use current location", systemImage: Icon.gps.systemName) {
-                Task { await locate() }
+            Button(locationRequest == .current ? "Locating…" : "Use current location", systemImage: Icon.gps.systemName) {
+                if case .pin = locationRequest { selected = nil }
+                locationRequest = .current
             }
             .buttonStyle(.blackBox(.secondary))
-            .disabled(isLocating)
+            .disabled(locationRequest == .current)
         }
         .padding(.top, Spacing.s14)
         .padding(.horizontal, Spacing.s16)
@@ -231,6 +247,18 @@ struct PlannedEndpointPicker: View {
     }
 
     // MARK: Actions
+
+    private func positionMapOnOpen() async {
+        guard selected == nil else { return }
+        if let initialEndpoint {
+            select(initialEndpoint)
+            return
+        }
+
+        guard let fix = await PlannedEndpointLookup.currentFix(), !Task.isCancelled,
+              selected == nil, locationRequest == nil, !position.positionedByUser else { return }
+        centerMap(on: fix.coordinate)
+    }
 
     private func search(_ query: String) async {
         results = []
@@ -251,26 +279,38 @@ struct PlannedEndpointPicker: View {
         }
     }
 
-    private func locate() async {
-        isLocating = true
+    private func resolve(_ request: LocationRequest) async {
         locationFailed = false
-        defer { isLocating = false }
-        let nearby = await PlannedEndpointLookup.currentLocation()
-        guard !Task.isCancelled else { return }
-        if let nearby {
-            select(nearby)
+        let endpoint: PlannedTrip.Endpoint?
+        switch request {
+        case .current:
+            endpoint = await PlannedEndpointLookup.currentLocation()
+        case .pin(let latitude, let longitude):
+            endpoint = await PlannedEndpointLookup.endpoint(at: CLLocation(latitude: latitude, longitude: longitude))
+        }
+
+        guard !Task.isCancelled, locationRequest == request else { return }
+        locationRequest = nil
+        if let endpoint {
+            select(endpoint, recenters: request == .current)
         } else {
             locationFailed = true
         }
     }
 
-    private func select(_ endpoint: PlannedTrip.Endpoint) {
+    private func select(_ endpoint: PlannedTrip.Endpoint, recenters: Bool = true) {
+        locationRequest = nil
         selected = endpoint
         results = []
         searchFocused = false
         locationFailed = false
+        guard recenters else { return }
+        centerMap(on: coordinate(for: endpoint))
+    }
+
+    private func centerMap(on coordinate: CLLocationCoordinate2D) {
         position = .region(MKCoordinateRegion(
-            center: coordinate(for: endpoint),
+            center: coordinate,
             span: MKCoordinateSpan(latitudeDelta: 0.02, longitudeDelta: 0.02)
         ))
     }

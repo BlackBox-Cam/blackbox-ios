@@ -10,6 +10,7 @@ struct SettingsView: View {
     @AppStorage("blackbox.defaultCameraPosition") private var defaultCamera = CameraSelection.back.rawValue
     @AppStorage(AppSettings.videoLocationKey) private var showsLocationOnVideo = true
     @AppStorage("recordAudio") private var recordAudio = true
+    @Environment(\.scenePhase) private var scenePhase
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
@@ -17,6 +18,14 @@ struct SettingsView: View {
 
     init(viewModel: SettingsViewModel) {
         _viewModel = State(wrappedValue: viewModel)
+    }
+
+    private var availableStorageCaps: [Int] {
+        guard let maximum = viewModel.recordingCapacity?.maximumCapGB, maximum > 0 else {
+            return [storageCapGB]
+        }
+        let presets = StorageCapOption.allCases.map(\.rawValue).filter { $0 <= maximum }
+        return Array(Set(presets + [min(storageCapGB, maximum)])).sorted()
     }
 
     var body: some View {
@@ -114,13 +123,30 @@ struct SettingsView: View {
                         capGB: storageCapGB
                     )
 
+                    if let capacity = viewModel.recordingCapacity {
+                        SettingsRow(label: "Available on device", detail: "BlackBox keeps 5 GB free") {
+                            Text(DisplayFormatting.fileSize(capacity.availableBytes))
+                                .textStyle(.body)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        if !capacity.hasRecordingSpace {
+                            NoticeBanner(
+                                icon: .storage,
+                                title: "Recording unavailable",
+                                message: RecordingStorageCapacity.unavailableMessage,
+                                tone: .critical
+                            )
+                        }
+                    }
+
                     SettingsRow(label: "Storage limit") {
                         SettingsMenuValue(
                             accessibilityLabel: "Storage limit",
-                            options: StorageCapOption.allCases.map(\.rawValue),
+                            options: availableStorageCaps,
                             selection: $storageCapGB,
                             title: { StorageCapOption(rawValue: $0)?.title ?? "\($0) GB" }
                         )
+                        .disabled((viewModel.recordingCapacity?.maximumCapGB ?? 0) == 0)
                     }
 
                     SettingsRow(label: "Free up space automatically") {
@@ -169,6 +195,9 @@ struct SettingsView: View {
         .screenBackground()
         .task(id: viewModel.libraryRevision) {
             await viewModel.loadStorage()
+        }
+        .onChange(of: scenePhase) { _, phase in
+            if phase == .active { Task { await viewModel.loadStorage() } }
         }
         .alert("Map and route services", isPresented: $showsLocationServices) {
             Button("Done", role: .cancel) {}

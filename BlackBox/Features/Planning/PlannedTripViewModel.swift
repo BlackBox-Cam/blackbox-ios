@@ -21,6 +21,8 @@ final class PlannedTripViewModel {
     /// On by default, as the design shows it: the plan starts and stops by itself.
     var automatic = true
 
+    private var planRevision = 0
+    private var originalPlan: PlannedTrip?
     private let routing = OSRMRouteClient.configured()
     private var previewRevision = 0
     private let automation: PlannedTripAutomation?
@@ -34,9 +36,17 @@ final class PlannedTripViewModel {
     }
 
     func load() async {
+        guard !isSaving else { return }
+        await reload()
+    }
+
+    private func reload() async {
+        let revision = planRevision
         do {
             let plan = try await database.fetchArmedPlan()
             try Task.checkCancellation()
+            guard revision == planRevision else { return }
+            if originalPlan != nil { clearDraft() }
             if let plan {
                 state = .armed(plan)
             } else {
@@ -45,6 +55,7 @@ final class PlannedTripViewModel {
         } catch is CancellationError {
             return
         } catch {
+            guard revision == planRevision else { return }
             state = .failed
         }
     }
@@ -68,35 +79,84 @@ final class PlannedTripViewModel {
     @discardableResult
     func arm() async -> PlannedTrip? {
         guard case .editing = state, !isSaving, let start, let end else { return nil }
+        planRevision += 1
         isSaving = true
         defer { isSaving = false }
         message = nil
         let route: PlannedRoute? = if case .loaded(let route) = preview { route } else { nil }
         let plan = PlannedTrip(start: start, end: end, requestedMode: mode, route: route, automatic: automatic)
         do {
-            try await database.armPlan(plan)
-            state = .armed(plan)
+            let saved: PlannedTrip
+            if let originalPlan {
+                let unchanged = originalPlan.start == start && originalPlan.end == end
+                    && originalPlan.requestedMode == mode && (originalPlan.automatic == true) == automatic
+                    && originalPlan.route == route
+                if unchanged {
+                    guard try await database.fetchArmedPlan() == originalPlan else {
+                        await reload()
+                        message = "This trip is no longer armed. Check your planned trip and try again."
+                        return nil
+                    }
+                    saved = originalPlan
+                } else {
+                    guard try await database.replaceArmedPlan(id: originalPlan.id, with: plan) else {
+                        await reload()
+                        message = "This trip is no longer armed. Check your planned trip and try again."
+                        return nil
+                    }
+                    saved = plan
+                }
+            } else {
+                try await database.armPlan(plan)
+                saved = plan
+            }
+            originalPlan = nil
+            state = .armed(saved)
+            if saved != plan { return saved }
             if automatic { location?.requestPermission() }
             await automation?.restore()
-            return plan
+            return saved
         } catch {
             message = "Couldn't save the plan. Reopen the planner to check for an existing plan."
             return nil
         }
     }
 
-    func disarm(_ plan: PlannedTrip, edit: Bool) async {
+    @discardableResult
+    func beginEditing(_ plan: PlannedTrip) -> Bool {
+        guard !isSaving, case .armed(let armedPlan) = state, armedPlan == plan else { return false }
+        planRevision += 1
+        originalPlan = plan
+        message = nil
+        start = plan.start
+        end = plan.end
+        mode = plan.requestedMode
+        automatic = plan.automatic == true
+        if let route = plan.route { preview = .loaded(route) }
+        state = .editing
+        return true
+    }
+
+    private func clearDraft() {
+        originalPlan = nil
+        start = nil
+        end = nil
+        mode = .video
+        automatic = true
+    }
+
+    func disarm(_ plan: PlannedTrip) async {
         guard !isSaving else { return }
+        planRevision += 1
         isSaving = true
         defer { isSaving = false }
         message = nil
         do {
             guard try await database.cancelPlan(id: plan.id) else {
-                await load()
+                await reload()
                 return
             }
-            start = edit ? plan.start : nil
-            end = edit ? plan.end : nil
+            clearDraft()
             mode = plan.requestedMode
             automatic = plan.automatic == true
             state = .editing

@@ -9,8 +9,8 @@ struct SpeedChartCard: View {
 
     @State private var selectedIndex: Int?
     @State private var zoom = 1
-    /// Seconds from the start at the middle of the window; `nil` means the middle of the drive.
-    @State private var center: TimeInterval?
+    /// The middle of the window; `nil` means the middle of the drive.
+    @State private var center: Date?
     @State private var pinchStartZoom: Int?
     @State private var copied = false
 
@@ -61,7 +61,7 @@ struct SpeedChartCard: View {
                     .textStyle(.bodyStrong, weight: .semibold)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("\(data.unitLabel) · \(data.points.count) saved points")
+                Text("\(data.unitLabel) · \(data.samples.count) saved points")
                     .textStyle(.label)
                     .foregroundStyle(Palette.inkMuted)
             }
@@ -150,7 +150,7 @@ struct SpeedChartCard: View {
 
     private var windowLabels: some View {
         HStack {
-            Text(DisplayFormatting.timeOfDay(data.start.addingTimeInterval(window.lowerBound)))
+            Text(DisplayFormatting.timeOfDay(window.lowerBound))
             Spacer(minLength: Spacing.s4)
             HStack(spacing: 5) {
                 Path { path in
@@ -162,7 +162,7 @@ struct SpeedChartCard: View {
                 Text("avg \(data.averageSpeed.formatted(.number.precision(.fractionLength(0))))")
             }
             Spacer(minLength: Spacing.s4)
-            Text(DisplayFormatting.timeOfDay(data.start.addingTimeInterval(window.upperBound)))
+            Text(DisplayFormatting.timeOfDay(window.upperBound))
         }
         .font(.custom(FontName.numericMedium, size: 11, relativeTo: .caption2))
         .foregroundStyle(Palette.inkMuted)
@@ -181,7 +181,7 @@ struct SpeedChartCard: View {
                 Capsule()
                     .fill(Palette.accent)
                     .frame(width: width / CGFloat(zoom), height: 8)
-                    .offset(x: window.lowerBound / data.duration * width)
+                    .offset(x: window.lowerBound.timeIntervalSince(data.start) / data.duration * width)
                     .opacity(zoom > 1 ? 1 : 0)
             }
             .frame(maxHeight: .infinity)
@@ -190,7 +190,7 @@ struct SpeedChartCard: View {
                 DragGesture(minimumDistance: 0)
                     .onChanged { drag in
                         guard zoom > 1, width > 0 else { return }
-                        center = min(max(0, drag.location.x / width), 1) * data.duration
+                        center = data.start.addingTimeInterval(min(max(0, drag.location.x / width), 1) * data.duration)
                     }
             )
         }
@@ -209,14 +209,14 @@ struct SpeedChartCard: View {
                     get: { Double(selectedIndex ?? 0) },
                     set: { select(Int($0.rounded())) }
                 ),
-                in: 0...Double(data.points.count - 1),
+                in: 0...Double(data.samples.count - 1),
                 step: 1
             )
             .tint(selectedIndex == nil ? Palette.inkMuted : Palette.accent)
             .accessibilityLabel("Scrub saved speed points")
             .accessibilityValue(sliderValue)
 
-            stepButton("Next saved point", systemImage: "chevron.right", enabled: selectedIndex != data.points.count - 1) {
+            stepButton("Next saved point", systemImage: "chevron.right", enabled: selectedIndex != data.samples.count - 1) {
                 select(selectedIndex.map { $0 + 1 } ?? 0)
             }
         }
@@ -240,26 +240,23 @@ struct SpeedChartCard: View {
 
     private var zoomPosition: Int { Self.zoomLevels.firstIndex(of: zoom) ?? 0 }
 
-    /// Seconds from the start shown left to right, kept inside the drive.
-    private var window: ClosedRange<TimeInterval> {
-        let length = data.duration / Double(zoom)
-        let middle = center ?? data.duration / 2
-        let lower = min(max(0, middle - length / 2), data.duration - length)
-        return lower...(lower + length)
+    /// The part of the drive shown left to right, kept inside the drive.
+    private var window: ClosedRange<Date> {
+        data.window(zoom: Double(zoom), center: center ?? data.start.addingTimeInterval(data.duration / 2))
     }
 
     private var sliderValue: String {
         guard let selectedIndex else { return "No point selected" }
-        let point = data.points[selectedIndex]
-        return "Point \(selectedIndex + 1) of \(data.points.count), \(DisplayFormatting.timeWithSeconds(point.time)), "
+        let point = data.samples[selectedIndex]
+        return "Point \(selectedIndex + 1) of \(data.samples.count), \(DisplayFormatting.timeWithSeconds(point.time)), "
             + "\(point.speed.formatted(.number.precision(.fractionLength(0)))) \(data.unitLabel)"
     }
 
     /// Chooses a point; if it's outside the window, the window moves to it.
     private func select(_ index: Int) {
-        let index = min(max(0, index), data.points.count - 1)
-        let offset = data.offset(of: data.points[index])
-        if !window.contains(offset) { center = offset }
+        let index = min(max(0, index), data.samples.count - 1)
+        let time = data.samples[index].time
+        if !window.contains(time) { center = time }
         selectedIndex = index
     }
 
@@ -267,16 +264,16 @@ struct SpeedChartCard: View {
         let plotWidth = width - SpeedChartPlot.gutter
         guard plotWidth > 0 else { return }
         let fraction = min(max(0, (x - SpeedChartPlot.gutter) / plotWidth), 1)
-        let offset = window.lowerBound + fraction * (window.upperBound - window.lowerBound)
-        if let point = data.nearestPoint(to: offset, in: window), point.id != selectedIndex {
-            selectedIndex = point.id
+        let time = window.lowerBound.addingTimeInterval(fraction * window.upperBound.timeIntervalSince(window.lowerBound))
+        if let index = data.nearestIndex(to: time, in: window), index != selectedIndex {
+            selectedIndex = index
         }
     }
 
     /// Zooms around the chosen point, or the current middle if none is chosen.
     private func setZoom(_ level: Int, recenter: Bool = true) {
         if recenter, let selectedIndex {
-            center = data.offset(of: data.points[selectedIndex])
+            center = data.samples[selectedIndex].time
         } else if !recenter {
             center = nil
         }
@@ -285,7 +282,7 @@ struct SpeedChartCard: View {
 
     private func copySelectedCoordinates() {
         guard let selectedIndex else { return }
-        let point = data.points[selectedIndex]
+        let point = data.samples[selectedIndex].point
         UIPasteboard.general.string = DisplayFormatting
             .coordinate(latitude: point.latitude, longitude: point.longitude)
             .replacingOccurrences(of: "° ", with: "°")

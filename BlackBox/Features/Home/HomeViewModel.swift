@@ -7,6 +7,7 @@ import Observation
 final class HomeViewModel: ThermalWarningPresenting {
     private(set) var lastSession: Loadable<Session?> = .idle
     private(set) var totalStorageUsedBytes: Int64 = 0
+    private(set) var recordingCapacity: RecordingStorageCapacity?
     private(set) var storageWarningState: StorageWarningState = .ok
     /// The last drive's route, for the card's thumbnail. `nil` until loaded, or without GPS.
     private(set) var lastRoute: RecordedRoute?
@@ -96,11 +97,13 @@ final class HomeViewModel: ThermalWarningPresenting {
 
                 let session = try await mostRecentSession
                 let totalUsedBytes = try await usedBytes
-                let storageWarningState = try await storageService.storageWarningState()
+                let capacity = try? await storageService.recordingStorageCapacity()
+                let storageWarningState = try? await storageService.storageWarningState()
                 try Task.checkCancellation()
 
                 self.totalStorageUsedBytes = totalUsedBytes
-                self.storageWarningState = storageWarningState
+                recordingCapacity = capacity
+                if let storageWarningState { self.storageWarningState = storageWarningState }
                 lastSession = .loaded(session)
                 await loadLastRoute(for: session)
             } catch is CancellationError {

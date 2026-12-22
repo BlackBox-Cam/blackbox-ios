@@ -34,6 +34,7 @@ struct TrackingTripView: View {
                     topSpeed: controller.formattedTopSpeed,
                     distance: controller.formattedDistance,
                     duration: controller.formattedDuration,
+                    startFailureMessage: controller.startFailureMessage,
                     onStop: { Task { await controller.stop() } },
                     onRetry: retry,
                     onLeave: { dismiss() }

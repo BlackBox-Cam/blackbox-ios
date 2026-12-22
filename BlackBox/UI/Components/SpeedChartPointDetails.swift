@@ -14,8 +14,8 @@ struct SpeedChartPointDetails: View {
 
     var body: some View {
         Group {
-            if let selectedIndex, data.points.indices.contains(selectedIndex) {
-                details(data.points[selectedIndex])
+            if let selectedIndex, data.samples.indices.contains(selectedIndex) {
+                details(data.samples[selectedIndex], number: selectedIndex + 1)
             } else {
                 hint
             }
@@ -45,67 +45,13 @@ struct SpeedChartPointDetails: View {
         .accessibilityElement(children: .combine)
     }
 
-    private func details(_ point: SpeedChartData.Point) -> some View {
-        VStack(alignment: .leading, spacing: Spacing.s10) {
-            HStack(alignment: .top, spacing: Spacing.s8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(DisplayFormatting.timeWithSeconds(point.time))
-                        .font(.custom(FontName.numericMedium, size: 13, relativeTo: .footnote))
-                        .foregroundStyle(Palette.inkMuted)
-                    HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
-                        Text(point.speed.formatted(.number.precision(.fractionLength(0))))
-                            .font(.custom(FontName.numericSemiBold, size: 28, relativeTo: .title))
-                            .foregroundStyle(Palette.ink)
-                        Text(data.unitLabel)
-                            .font(.custom(FontName.sansMedium, size: 14, relativeTo: .subheadline))
-                            .foregroundStyle(Palette.inkMuted)
-                    }
-                }
-                .accessibilityElement(children: .combine)
-
-                Spacer(minLength: 0)
-
-                Text("Point \(point.id + 1) of \(data.points.count)")
-                    .font(.custom(FontName.numericSemiBold, size: 12, relativeTo: .caption))
-                    .foregroundStyle(Palette.inkMuted)
-                    .lineLimit(1)
-                    .padding(.vertical, 5)
-                    .padding(.horizontal, Spacing.s10)
-                    .background(Palette.surfaceControl, in: .capsule)
-            }
-
-            HStack(spacing: Spacing.s8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    caption("Coordinates")
-                    Text(coordinates(point))
-                        .font(.custom(FontName.numericSemiBold, size: 14, relativeTo: .subheadline))
-                        .foregroundStyle(Palette.ink)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityElement(children: .combine)
-
-                Button(action: onCopy) {
-                    Label(copied ? "Copied" : "Copy", systemImage: copied ? Icon.check.systemName : "doc.on.doc")
-                        .textStyle(.label, weight: .semibold)
-                        .foregroundStyle(Palette.ink)
-                        .padding(.horizontal, Spacing.s12)
-                        .frame(height: 36)
-                        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.sm))
-                        .frame(minHeight: Metrics.touch)
-                        .contentShape(.rect)
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(copied ? "Coordinates copied" : "Copy coordinates")
-            }
-            .padding(.vertical, 4)
-            .padding(.leading, Spacing.s12)
-            .padding(.trailing, 4)
-            .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
-
+    private func details(_ sample: SpeedChartData.Sample, number: Int) -> some View {
+        let point = sample.point
+        return VStack(alignment: .leading, spacing: Spacing.s10) {
+            header(sample, number: number)
+            coordinatesRow(point)
             if point.isEstimated {
-                estimatedNotice(point)
+                estimatedNotice(before: number - 1)
             } else {
                 HStack(spacing: Spacing.s8) {
                     figure("GPS accuracy", value: "±\(point.accuracyMetres.formatted(.number.precision(.fractionLength(0)))) m")
@@ -119,13 +65,74 @@ struct SpeedChartPointDetails: View {
         }
     }
 
-    private func estimatedNotice(_ point: SpeedChartData.Point) -> some View {
+    private func header(_ sample: SpeedChartData.Sample, number: Int) -> some View {
+        HStack(alignment: .top, spacing: Spacing.s8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(DisplayFormatting.timeWithSeconds(sample.time))
+                    .font(.custom(FontName.numericMedium, size: 13, relativeTo: .footnote))
+                    .foregroundStyle(Palette.inkMuted)
+                HStack(alignment: .firstTextBaseline, spacing: Spacing.s4) {
+                    Text(sample.speed.formatted(.number.precision(.fractionLength(0))))
+                        .font(.custom(FontName.numericSemiBold, size: 28, relativeTo: .title))
+                        .foregroundStyle(Palette.ink)
+                    Text(data.unitLabel)
+                        .font(.custom(FontName.sansMedium, size: 14, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.inkMuted)
+                }
+            }
+            .accessibilityElement(children: .combine)
+
+            Spacer(minLength: 0)
+
+            Text("Point \(number) of \(data.samples.count)")
+                .font(.custom(FontName.numericSemiBold, size: 12, relativeTo: .caption))
+                .foregroundStyle(Palette.inkMuted)
+                .lineLimit(1)
+                .padding(.vertical, 5)
+                .padding(.horizontal, Spacing.s10)
+                .background(Palette.surfaceControl, in: .capsule)
+        }
+    }
+
+    private func coordinatesRow(_ point: LocationPoint) -> some View {
+        HStack(spacing: Spacing.s8) {
+            VStack(alignment: .leading, spacing: 2) {
+                caption("Coordinates")
+                Text(coordinates(point))
+                    .font(.custom(FontName.numericSemiBold, size: 14, relativeTo: .subheadline))
+                    .foregroundStyle(Palette.ink)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+
+            Button(action: onCopy) {
+                Label(copied ? "Copied" : "Copy", systemImage: copied ? Icon.check.systemName : "doc.on.doc")
+                    .textStyle(.label, weight: .semibold)
+                    .foregroundStyle(Palette.ink)
+                    .padding(.horizontal, Spacing.s12)
+                    .frame(height: 36)
+                    .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.sm))
+                    .frame(minHeight: Metrics.touch)
+                    .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel(copied ? "Coordinates copied" : "Copy coordinates")
+        }
+        .padding(.vertical, 4)
+        .padding(.leading, Spacing.s12)
+        .padding(.trailing, 4)
+        .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
+    }
+
+    private func estimatedNotice(before index: Int) -> some View {
         HStack(alignment: .top, spacing: Spacing.s8) {
             Image(systemName: Icon.warning.systemName)
                 .font(.system(size: 12, weight: .semibold))
                 .accessibilityHidden(true)
             Group {
-                if let fix = data.lastGoodFix(before: point.id) {
+                if let fix = data.lastGoodFix(before: index) {
                     Text("\(Text("Estimated GPS point.").bold()) Signal was lost, so this repeats the last good fix from \(DisplayFormatting.timeWithSeconds(fix.time)).")
                 } else {
                     Text("\(Text("Estimated GPS point.").bold()) Signal was lost, so this repeats the last good fix.")
@@ -160,7 +167,7 @@ struct SpeedChartPointDetails: View {
             .foregroundStyle(Palette.inkMuted)
     }
 
-    private func coordinates(_ point: SpeedChartData.Point) -> String {
+    private func coordinates(_ point: LocationPoint) -> String {
         DisplayFormatting.coordinate(latitude: point.latitude, longitude: point.longitude)
     }
 }

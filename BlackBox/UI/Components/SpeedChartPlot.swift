@@ -5,8 +5,8 @@ import SwiftUI
 /// points hollow in `warning`, the top speed larger), and the selected point with its speed.
 struct SpeedChartPlot: View {
     let data: SpeedChartData
-    /// Seconds from the start of the drive shown, left to right.
-    let window: ClosedRange<TimeInterval>
+    /// The part of the drive shown, left to right.
+    let window: ClosedRange<Date>
     let zoom: Int
     let selectedIndex: Int?
 
@@ -32,9 +32,9 @@ struct SpeedChartPlot: View {
         (data.peak.speed / gridStep).rounded(.up) * gridStep + gridStep * 0.25
     }
 
-    private func x(_ point: SpeedChartData.Point, width: CGFloat) -> CGFloat {
-        let span = max(window.upperBound - window.lowerBound, 1)
-        return Self.gutter + (data.offset(of: point) - window.lowerBound) / span * (width - Self.gutter)
+    private func x(_ sample: SpeedChartData.Sample, width: CGFloat) -> CGFloat {
+        let span = max(window.upperBound.timeIntervalSince(window.lowerBound), 1)
+        return Self.gutter + sample.time.timeIntervalSince(window.lowerBound) / span * (width - Self.gutter)
     }
 
     private func y(_ speed: Double, height: CGFloat) -> CGFloat {
@@ -42,14 +42,9 @@ struct SpeedChartPlot: View {
         return bottom - speed / maximumSpeed * (bottom - Self.plotTop)
     }
 
-    /// The points inside the window, plus one either side so the line runs to the edges.
-    private var visiblePoints: ArraySlice<SpeedChartData.Point> {
-        let points = data.points
-        var first = 0
-        var last = points.count - 1
-        while first < points.count - 1 && data.offset(of: points[first + 1]) < window.lowerBound { first += 1 }
-        while last > 0 && data.offset(of: points[last - 1]) > window.upperBound { last -= 1 }
-        return points[first...last]
+    private var selected: SpeedChartData.Sample? {
+        guard let selectedIndex, data.samples.indices.contains(selectedIndex) else { return nil }
+        return data.samples[selectedIndex]
     }
 
     // MARK: Drawing
@@ -86,11 +81,12 @@ struct SpeedChartPlot: View {
         plot.stroke(average, with: .color(Palette.inkMuted.opacity(0.8)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
 
         // Line and fill.
-        let visible = visiblePoints
+        // The window's samples plus one either side, thinned only on very long drives.
+        let visible = data.plottedSamples(in: window, selectedIndex: selectedIndex)
         var line = Path()
-        for point in visible {
-            let location = CGPoint(x: x(point, width: width), y: y(point.speed, height: height))
-            if point.id == visible.first?.id { line.move(to: location) } else { line.addLine(to: location) }
+        for (index, sample) in visible.enumerated() {
+            let location = CGPoint(x: x(sample, width: width), y: y(sample.speed, height: height))
+            if index == 0 { line.move(to: location) } else { line.addLine(to: location) }
         }
         if let first = visible.first, let last = visible.last {
             var area = line
@@ -102,13 +98,13 @@ struct SpeedChartPlot: View {
         plot.stroke(line, with: .color(Palette.accent), style: StrokeStyle(lineWidth: 2.5, lineCap: .round, lineJoin: .round))
 
         // A dot per saved point.
-        for point in visible where point.id != selectedIndex {
-            let center = CGPoint(x: x(point, width: width), y: y(point.speed, height: height))
-            if point.isEstimated {
+        for sample in visible where sample.id != selected?.id {
+            let center = CGPoint(x: x(sample, width: width), y: y(sample.speed, height: height))
+            if sample.point.isEstimated {
                 let dot = circle(at: center, radius: 3.4)
                 plot.fill(dot, with: .color(Palette.surfaceRaised))
                 plot.stroke(dot, with: .color(Palette.warning), lineWidth: 1.6)
-            } else if point.id == data.peakIndex {
+            } else if sample.id == data.peak.id {
                 let dot = circle(at: center, radius: 4.5)
                 plot.fill(dot, with: .color(Palette.accent))
                 plot.stroke(dot, with: .color(Palette.surfaceRaised), lineWidth: 1.6)
@@ -117,13 +113,13 @@ struct SpeedChartPlot: View {
             }
         }
 
-        if let selectedIndex, data.points.indices.contains(selectedIndex) {
-            drawSelection(data.points[selectedIndex], in: plot, width: width, height: height)
+        if let selected {
+            drawSelection(selected, in: plot, width: width, height: height)
         }
     }
 
     /// A dashed rule, a ring on the point, and its speed in an `ink` tag at the top.
-    private func drawSelection(_ point: SpeedChartData.Point, in context: GraphicsContext, width: CGFloat, height: CGFloat) {
+    private func drawSelection(_ point: SpeedChartData.Sample, in context: GraphicsContext, width: CGFloat, height: CGFloat) {
         let pointX = x(point, width: width)
         let pointY = y(point.speed, height: height)
 
@@ -155,8 +151,8 @@ struct SpeedChartPlot: View {
 
     private var accessibilityLabel: String {
         let speed = { (value: Double) in value.formatted(.number.precision(.fractionLength(0))) }
-        let from = DisplayFormatting.timeOfDay(data.start.addingTimeInterval(window.lowerBound))
-        let to = DisplayFormatting.timeOfDay(data.start.addingTimeInterval(window.upperBound))
+        let from = DisplayFormatting.timeOfDay(window.lowerBound)
+        let to = DisplayFormatting.timeOfDay(window.upperBound)
         return "Speed over time, peak \(speed(data.peak.speed)) \(data.unitLabel), "
             + "average \(speed(data.averageSpeed)) \(data.unitLabel), showing \(from) to \(to)"
     }

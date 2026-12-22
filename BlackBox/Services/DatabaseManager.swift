@@ -202,6 +202,16 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         }.value
     }
 
+    func replaceArmedPlan(id: String, with plan: PlannedTrip) async throws -> Bool {
+        try await Task.detached { [dbQueue, plannedTrips] in
+            try dbQueue.write { db in
+                guard try plannedTrips.cancel(id: id, in: db) else { return false }
+                try plannedTrips.arm(plan, in: db)
+                return true
+            }
+        }.value
+    }
+
     func fetchArmedPlan() async throws -> PlannedTrip? {
         try await Task.detached { [dbQueue, plannedTrips] in
             try dbQueue.read { try plannedTrips.armed(in: $0) }

@@ -1,82 +1,90 @@
 import Foundation
 
-/// A drive's saved GPS points for the Speed over time chart, with speeds in the user's unit.
-/// Every point is kept, so each dot on the chart can be selected and its details shown.
-struct SpeedChartData: Equatable {
-    struct Point: Identifiable, Equatable {
-        /// Position in `points`, from 0.
-        let id: Int
-        let time: Date
-        /// In the user's speed unit, never negative.
+/// Saved checkpoints and their speeds in the driver's configured unit.
+nonisolated struct SpeedChartData: Equatable, Sendable {
+    struct Sample: Identifiable, Equatable, Sendable {
+        let point: LocationPoint
         let speed: Double
-        let latitude: Double
-        let longitude: Double
-        let accuracyMetres: Double
-        /// `nil` when the phone didn't report an altitude.
-        let altitudeMetres: Double?
-        /// Signal was lost, so this repeats the last good fix.
-        let isEstimated: Bool
+
+        var id: String { point.id }
+        var time: Date { point.timestamp }
     }
 
-    let points: [Point]
-    /// Index of the fastest point.
-    let peakIndex: Int
+    static let maximumSampleCount = 240
+
+    let samples: [Sample]
+    let peak: Sample
     let averageSpeed: Double
     let unitLabel: String
 
-    var peak: Point { points[peakIndex] }
-    var start: Date { points[0].time }
-    var end: Date { points[points.count - 1].time }
-    /// Seconds from the first point to the last, at least 1 so the chart always has width.
-    var duration: TimeInterval { max(1, end.timeIntervalSince(start)) }
+    var start: Date { samples[0].time }
+    var end: Date { samples[samples.count - 1].time }
+    var duration: TimeInterval { max(end.timeIntervalSince(start), 1) }
 
-    /// Builds chart data from a drive's location points, or `nil` with fewer than two points.
     static func make(
-        from locationPoints: [LocationPoint],
+        from points: [LocationPoint],
         averageSpeedKmh: Double,
         usesMph: Bool,
         unitLabel: String
     ) -> SpeedChartData? {
         let factor = usesMph ? 0.621371 : 1
-        let sorted = locationPoints.sorted { $0.timestamp < $1.timestamp }
-        guard sorted.count >= 2 else { return nil }
-
-        let points = sorted.enumerated().map { index, point in
-            Point(
-                id: index,
-                time: point.timestamp,
-                speed: max(0, point.speedKmh) * factor,
-                latitude: point.latitude,
-                longitude: point.longitude,
-                accuracyMetres: point.accuracyMetres,
-                altitudeMetres: point.altitudeMetres,
-                isEstimated: point.isEstimated
-            )
+        let samples = points.sorted { $0.timestamp < $1.timestamp }.map {
+            Sample(point: $0, speed: max(0, $0.speedKmh) * factor)
         }
-        let peakIndex = points.indices.max { points[$0].speed < points[$1].speed } ?? 0
+        guard samples.count >= 2, let peak = samples.max(by: { $0.speed < $1.speed }) else { return nil }
 
-        return SpeedChartData(
-            points: points,
-            peakIndex: peakIndex,
-            averageSpeed: averageSpeedKmh * factor,
-            unitLabel: unitLabel
-        )
+        return SpeedChartData(samples: samples, peak: peak, averageSpeed: averageSpeedKmh * factor, unitLabel: unitLabel)
     }
 
-    /// Seconds from the start of the drive to `point`.
-    func offset(of point: Point) -> TimeInterval {
-        point.time.timeIntervalSince(start)
+    func window(zoom: Double, center: Date) -> ClosedRange<Date> {
+        let length = duration / max(1, zoom)
+        let offset = min(max(0, center.timeIntervalSince(start) - length / 2), duration - length)
+        let lower = start.addingTimeInterval(offset)
+        return lower...lower.addingTimeInterval(length)
+    }
+
+    func nearestIndex(to date: Date, in domain: ClosedRange<Date>) -> Int? {
+        let first = lowerBound(domain.lowerBound)
+        let end = lowerBound(domain.upperBound, afterMatches: true)
+        guard first < end else { return nil }
+        let right = min(max(first, lowerBound(date)), end - 1)
+        guard right > first else { return right }
+        let left = right - 1
+        return abs(samples[left].time.timeIntervalSince(date)) <= abs(samples[right].time.timeIntervalSince(date))
+            ? left : right
+    }
+
+    /// Keep original readings when thinning the line, and retain the selected point at any zoom.
+    func plottedSamples(in domain: ClosedRange<Date>, selectedIndex: Int?) -> [Sample] {
+        let first = max(0, lowerBound(domain.lowerBound) - 1)
+        let end = min(samples.count, lowerBound(domain.upperBound, afterMatches: true) + 1)
+        let strideLength = max(1, (end - first + Self.maximumSampleCount - 1) / Self.maximumSampleCount)
+        var indices = Set(stride(from: first, to: end, by: strideLength))
+        indices.insert(end - 1)
+        if let peakIndex = nearestIndex(to: peak.time, in: peak.time...peak.time), domain.contains(peak.time) {
+            indices.insert(peakIndex)
+        }
+        if let selectedIndex, (first..<end).contains(selectedIndex) { indices.insert(selectedIndex) }
+        return indices.sorted().map { samples[$0] }
     }
 
     /// The last good fix an estimated point repeats, or `nil` if there is none before it.
-    func lastGoodFix(before index: Int) -> Point? {
-        points[..<index].last { !$0.isEstimated }
+    func lastGoodFix(before index: Int) -> Sample? {
+        samples[..<min(max(0, index), samples.count)].last { !$0.point.isEstimated }
     }
 
-    /// The point nearest `offset` seconds from the start, among those inside `window`.
-    func nearestPoint(to offset: TimeInterval, in window: ClosedRange<TimeInterval>) -> Point? {
-        points
-            .filter { (window.lowerBound - 1)...(window.upperBound + 1) ~= self.offset(of: $0) }
-            .min { abs(self.offset(of: $0) - offset) < abs(self.offset(of: $1) - offset) }
+    private func lowerBound(_ date: Date, afterMatches: Bool = false) -> Int {
+        var lower = 0
+        var upper = samples.count
+        while lower < upper {
+            let middle = lower + (upper - lower) / 2
+            let time = samples[middle].time
+            if time < date || (afterMatches && time == date) {
+                lower = middle + 1
+            } else {
+                upper = middle
+            }
+        }
+        return lower
     }
 }

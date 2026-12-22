@@ -33,8 +33,30 @@ enum PlannedEndpointLookup {
         return matches.filter { unique.insert($0.endpoint).inserted }
     }
 
+    static func endpoint(
+        at location: CLLocation,
+        lookup: VideoPlaceLookup = AppleVideoPlaceLookup()
+    ) async -> PlannedTrip.Endpoint {
+        let coordinate = location.coordinate
+        let name = (try? await lookup.place(at: location))?
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: " ")
+        return PlannedTrip.Endpoint(
+            latitude: coordinate.latitude,
+            longitude: coordinate.longitude,
+            name: name.flatMap { $0.isEmpty ? nil : $0 }
+                ?? DisplayFormatting.coordinate(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        )
+    }
+
     static func currentLocation() async -> PlannedTrip.Endpoint? {
-        await withTaskGroup(of: PlannedTrip.Endpoint?.self) { group in
+        guard let fix = await currentFix(), !Task.isCancelled else { return nil }
+        let resolved = await endpoint(at: fix)
+        return Task.isCancelled ? nil : resolved
+    }
+
+    static func currentFix() async -> CLLocation? {
+        await withTaskGroup(of: CLLocation?.self) { group in
             group.addTask {
                 do {
                     for try await update in CLLocationUpdate.liveUpdates() {
@@ -42,10 +64,7 @@ enum PlannedEndpointLookup {
                         if let location = update.location,
                            location.horizontalAccuracy >= 0,
                            abs(location.timestamp.timeIntervalSinceNow) < 15 {
-                            return PlannedTrip.Endpoint(
-                                latitude: location.coordinate.latitude, longitude: location.coordinate.longitude,
-                                name: "Current location"
-                            )
+                            return location
                         }
                     }
                 } catch {}

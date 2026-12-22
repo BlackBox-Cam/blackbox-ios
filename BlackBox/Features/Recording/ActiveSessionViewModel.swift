@@ -243,6 +243,8 @@ final class ActiveSessionViewModel {
             session = claimed
             currentSessionID = session.id
             retainWhileRecording(self)
+        } catch let error as TripController.StartError {
+            return error.localizedDescription
         } catch {
             logger.error("Could not claim recording: \(String(describing: error), privacy: .public)")
             return "The drive could not be saved. Try starting it again."
