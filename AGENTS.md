@@ -45,6 +45,10 @@ BlackBox/                          ← project root
     BlackBox_Phase2_Implementation_Plan.md
     BlackBox_Phase2_Feature_Implementation_Guide.md
     phase2/                        ← one guide per feature, plus shared data and verification
+    BlackBox_PRD_Phase3.md
+    BlackBox_Phase3_Implementation_Plan.md
+    BlackBox_Phase3_Feature_Implementation_Guide.md
+    phase3/                        ← one guide per Phase 3 requirement
   BlackBox/                        ← Xcode project source
     App/
     Models/
@@ -68,6 +72,7 @@ This project has a living `docs/` folder with architecture, implementation, patt
 ### Session Start
 - Read `docs/architecture.md` and `docs/implementation.md` before doing any work.
 - For Phase 2 work, read the [Phase 2 PRD](files/BlackBox_PRD_Phase2.md), [implementation plan](files/BlackBox_Phase2_Implementation_Plan.md), and applicable guides in [§9.5](#95-phase-2-implementation-references).
+- For Phase 3 work, read the [Phase 3 PRD](files/BlackBox_PRD_Phase3.md), [implementation plan](files/BlackBox_Phase3_Implementation_Plan.md), and applicable guides in [§9.6](#96-phase-3-implementation-references).
 - These files contain the project map — do not re-scan the codebase from scratch.
 
 ### ⚠️ Red Flags — Don't Do These
@@ -588,6 +593,26 @@ Use the [Phase 2 PRD](files/BlackBox_PRD_Phase2.md) for requirements and the [Ph
 | Release acceptance | [Cross-feature verification](files/phase2/Verification.md) | Fixtures, Xcode and device checks, storage measurement and documentation handoff. |
 
 Use the GPS trace and encryption guide alongside features that persist or read location data. Use the recording lifecycle guide alongside planned trip triggers, and the driven-distance guide alongside route plotting. Phase 2 distribution requires the location encryption and upgrade checks in the implementation plan.
+
+### 9.6 Phase 3 Implementation References
+
+Use the [Phase 3 PRD](files/BlackBox_PRD_Phase3.md) for requirements and the [Phase 3 implementation plan](files/BlackBox_Phase3_Implementation_Plan.md) for milestones, release checks and shared contracts. Open the [feature guide index](files/BlackBox_Phase3_Feature_Implementation_Guide.md) or the relevant guide below. Apply the Phase 3 requirements to work in this phase and use the Phase 2 references for existing behavior and upgrade compatibility.
+
+| Requirement | Guide | When to use it |
+|---|---|---|
+| DUAL-01 | [Simultaneous front and rear recording](files/phase3/DUAL-01_Dual_Camera_Recording.md) | Camera pair support, two synchronized originals, Combined rendering and recovery. |
+| MEDIA-01 | [Trip Only media capture](files/phase3/MEDIA-01_Trip_Only_Media.md) | Foreground photo/clip capture, GPS continuity, permissions and placement. |
+| REVIEW-01 | [Trip media review and management](files/phase3/REVIEW-01_Trip_Media_Review.md) | Summary/History media, role selection, attachment controls and deletion. |
+| EVENT-01 | [Manual bookmarks](files/phase3/EVENT-01_Manual_Bookmarks.md) | Capture/playback timestamps, bookmark persistence and locating moments. |
+| PLAY-01 | [Map-synced playback](files/phase3/PLAY-01_Map_Synced_Playback.md) | Bidirectional route and video time, camera switching and GPS/media gaps. |
+| CLIP-01 | [Save and protect a bookmarked clip](files/phase3/CLIP-01_Protected_Clips.md) | Role-specific trim, saved copies, storage pressure and cleanup exclusions. |
+| STOPS-01 | [Intermediate stops, visits and dwell](files/phase3/STOPS-01_Intermediate_Stops.md) | Ordered routing, check-in, stop timing, departure and itinerary resume. |
+| SCHED-01 | [Scheduled trip starts](files/phase3/SCHED-01_Scheduled_Trip_Starts.md) | Current-location eligibility, time window, shared start claim and locked behavior. |
+| PLAN-01 | [Saved trip templates](files/phase3/PLAN-01_Trip_Templates.md) | Saved itinerary, reuse from History and independent edits. |
+| EXPORT-01 | [GPS-only trip exports](files/phase3/EXPORT-01_GPS_Trip_Exports.md) | GPX track segments, summary privacy and temporary export cleanup. |
+| SUGGEST-01 | [Suggested incident bookmarks](files/phase3/SUGGEST-01_Incident_Suggestions.md) | Optional signal collection, review decisions and road-test approval. |
+
+For work that crosses feature boundaries, read the [Phase 3 integration contracts](files/BlackBox_Phase3_Implementation_Plan.md#3-integration-contracts). Keep camera, schedule, stop and storage behavior under their existing trip owners. Use the feature guides to select the relevant regression and device checks. Suggested incident bookmarks require the road-test approval specified in the plan.
 
 ---
 
