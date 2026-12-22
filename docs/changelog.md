@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-22 — Speed chart to the updated design
+
+- The interactive Speed over time chart now follows the updated design. It shows every saved GPS point as a dot on the line, with speed gridlines, the dashed average, and the top speed marked. Estimated points are drawn hollow.
+- Tap or drag the chart, or use the slider and ‹ ›, to choose a point. Below the chart it shows the point's time, speed, "Point N of M", coordinates with Copy, GPS accuracy and altitude ("Not saved" when none was recorded). An estimated point instead says which good fix it repeats.
+- Pinch, or use − and +, to zoom to 2×, 4× or 8×. Drag the bar under the times to pan, and Reset goes back to 1×.
+
 ## 2026-12-21 — Interactive speed chart
 
 - Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.

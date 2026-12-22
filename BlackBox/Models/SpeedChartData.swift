@@ -68,6 +68,11 @@ nonisolated struct SpeedChartData: Equatable, Sendable {
         return indices.sorted().map { samples[$0] }
     }
 
+    /// The last good fix an estimated point repeats, or `nil` if there is none before it.
+    func lastGoodFix(before index: Int) -> Sample? {
+        samples[..<min(max(0, index), samples.count)].last { !$0.point.isEstimated }
+    }
+
     private func lowerBound(_ date: Date, afterMatches: Bool = false) -> Int {
         var lower = 0
         var upper = samples.count
