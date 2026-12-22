@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-22 — Phase 3 M0 baseline
+
+- Added a synthetic Phase 2 store fixture test for single-camera chunks, clip provenance, encrypted plans and trace boundaries.
+- Added database regression cases for duplicate and conflicting trace writes and retrying a rejected plan claim after reopen.
+- Recorded the app and test-target build, seven-point public OSRM smoke check, and outstanding Ghana deployment verification.
+
 ## 2026-12-21 — Interactive speed chart
 
 - Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.

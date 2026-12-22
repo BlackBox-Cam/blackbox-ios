@@ -363,3 +363,7 @@ The capture connection reapplies the drive’s preferred landscape rotation usin
 The front camera requests 16:9 when its active format supports dynamic aspect ratios. The front output uses AVFoundation’s horizon-level capture angle for the active device rather than inferring it from frame dimensions. Video frames are center-cropped proportionally to the landscape writer canvas before the overlay is drawn. The preview observes its own horizon-level angle for the active lens so it can remain upright independently of the saved video.
 
 The capture screen retains one preview layer across lens changes. It suppresses preview connection updates during capture-session reconfiguration, ignores repeated switch requests while one is outstanding, and reapplies the preview orientation after the output settles.
+
+## Phase 3 M0
+
+The [M0 baseline](phase3-m0-baseline.md) records the Phase 2 compatibility fixture, pause and GPS gap expectations, and seven-point routing smoke check. The fixture tests also cover idempotent trace writes and recovery after a rejected plan claim. The approved Ghana deployment check remains open.
