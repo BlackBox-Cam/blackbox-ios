@@ -25,4 +25,4 @@ Request `/route/v1/driving/{points}?overview=full&geometries=geojson` beneath `h
 
 ## Pending verification
 
-Physical-device checks were excluded from this pass. The app and fixture test compiled. Simulator execution was unavailable because the local CoreSimulator service could not be reached from the shell.
+Physical-device checks were excluded from this pass. The app and fixture test compiled. The fixture suite runs on the main actor to access the app’s actor-isolated models. Xcode rebuilt the test target with no actor-isolation diagnostics after this change. Simulator execution was unavailable because the local CoreSimulator service could not be reached from the shell.

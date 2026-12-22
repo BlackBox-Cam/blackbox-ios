@@ -3,6 +3,7 @@ import Security
 import Testing
 @testable import BlackBox
 
+@MainActor
 struct Phase2UpgradeBaselineTests {
     @Test func reopensPhase2TripEvidence() async throws {
         try await withDatabaseFixture { databaseURL, keyStore in
@@ -66,8 +67,10 @@ struct Phase2UpgradeBaselineTests {
         }
 
         let reopened = try DatabaseManager(databaseURL: databaseURL, locationKeyStore: keyStore)
-        #expect(try await reopened.fetchSession(id: drive.id) == drive)
-        #expect(try await reopened.fetchSession(id: tracking.id) == tracking)
+        let savedDrive = try await reopened.fetchSession(id: drive.id)
+        let savedTracking = try await reopened.fetchSession(id: tracking.id)
+        #expect(savedDrive == drive)
+        #expect(savedTracking == tracking)
         #expect(try await reopened.fetchPlan(sessionID: tracking.id) == claimed)
         #expect(try await reopened.fetchArmedPlan() == armed)
         let savedClip = try #require(await reopened.fetchEditedClip(id: clip.id))
@@ -130,19 +133,21 @@ struct Phase2UpgradeBaselineTests {
 
             let reopened = try DatabaseManager(databaseURL: url, locationKeyStore: keyStore)
             #expect(try await reopened.fetchArmedPlan() == plan)
-            #expect(try await reopened.fetchSession(id: incompatible.id) == nil)
+            let rejectedSession = try await reopened.fetchSession(id: incompatible.id)
+            #expect(rejectedSession == nil)
 
             let compatible = Session(id: incompatible.id, startTime: start)
             let didClaim = try await reopened.claimPlan(id: plan.id, session: compatible)
             try #require(didClaim)
             #expect(try await reopened.fetchArmedPlan() == nil)
             #expect(try await reopened.fetchPlan(sessionID: compatible.id) == plan)
-            #expect(try await reopened.fetchAllSessions() == [compatible])
+            let sessions = try await reopened.fetchAllSessions()
+            #expect(sessions == [compatible])
         }
     }
 
     private func withDatabaseFixture(
-        _ test: (URL, LocationEncryptionKeyStore) async throws -> Void
+        _ test: @MainActor (URL, LocationEncryptionKeyStore) async throws -> Void
     ) async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
