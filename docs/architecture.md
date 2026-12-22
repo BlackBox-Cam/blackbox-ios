@@ -912,3 +912,7 @@ The recording view model reads the preference before opening the video writer, p
 ### Trip templates
 
 The `tripTemplate` table stores named plans independently from armed and recorded trips. `EncryptedPlannedTrips` shares payload encoding and waypoint validation, and binds template payloads to their own record type and ID. Planner and History reuse copy itinerary values into a draft. Confirmation produces a new plan identity.
+
+### Scheduled trip starts
+
+Schedule revisions own encrypted itinerary payloads. The existing trip controller and database claim bind a specific revision to a recording session in one transaction. Successful activation records the actual start separately. Location regions prompt verification, while a time check reconciles due schedules when the app can run. Scheduled starts use fresh fixes and GPS-only mode in the background. Stable reminder IDs and an event table allow notification requests to be reconciled without exposing endpoints in their content.

@@ -5,7 +5,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     let dbQueue: DatabaseQueue
     private let locationCheckpoints: EncryptedLocationCheckpoints
     private let tripTraces: EncryptedTripTraces
-    private let plannedTrips: EncryptedPlannedTrips
+    let plannedTrips: EncryptedPlannedTrips
     let locationCipher: LocationPayloadCipher
 
     @concurrent
@@ -123,6 +123,25 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     position BLOB
                 );
                 CREATE INDEX IF NOT EXISTS tripBookmark_sessionId ON tripBookmark(sessionId, timestamp);
+                CREATE TABLE IF NOT EXISTS tripSchedule (
+                    confirmationOrder INTEGER PRIMARY KEY AUTOINCREMENT,
+                    id TEXT UNIQUE NOT NULL,
+                    revision INTEGER NOT NULL,
+                    confirmedAt DATETIME NOT NULL,
+                    scheduledAt DATETIME NOT NULL,
+                    timeZoneId TEXT NOT NULL,
+                    status TEXT NOT NULL,
+                    actualStart DATETIME,
+                    observedOutside BOOLEAN NOT NULL DEFAULT 0,
+                    sessionId TEXT REFERENCES session(id) ON DELETE SET NULL,
+                    payload BLOB NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS tripScheduleEvent (
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL,
+                    submitted BOOLEAN NOT NULL DEFAULT 0,
+                    PRIMARY KEY (sessionId, kind)
+                );
                 CREATE TABLE IF NOT EXISTS tripTemplate (
                     id TEXT PRIMARY KEY NOT NULL,
                     payload BLOB NOT NULL
@@ -227,6 +246,12 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         try await Task.detached { [dbQueue] in
             try dbQueue.write { db in
                 try session.save(db)
+                if session.status == "completed", session.stopReason == .arrival {
+                    try db.execute(sql: """
+                        INSERT OR IGNORE INTO tripScheduleEvent (sessionId, kind)
+                        SELECT sessionId, 'end' FROM tripSchedule WHERE sessionId = ? AND status = 'started'
+                        """, arguments: [session.id])
+                }
             }
         }.value
     }
@@ -323,13 +348,23 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
 
     func claimPlan(id: String, session: Session) async throws -> Bool {
         try await Task.detached { [dbQueue, plannedTrips] in
-            try dbQueue.write { try plannedTrips.claim(id: id, session: session, in: $0) }
+            try dbQueue.write { db in
+                if try plannedTrips.claim(id: id, session: session, in: db) { return true }
+                return try Self.claimScheduledPlan(id: id, session: session, using: plannedTrips, in: db)
+            }
         }.value
     }
 
     func discardUnstartedSession(id: String) async throws {
         try await Task.detached { [dbQueue, plannedTrips] in
-            try dbQueue.write { try plannedTrips.discardUnstarted(sessionID: id, in: $0) }
+            try dbQueue.write { db in
+                let schedule = try String.fetchOne(db, sql: "SELECT id FROM tripSchedule WHERE sessionId = ?", arguments: [id])
+                if schedule != nil {
+                    _ = try Session.deleteOne(db, key: id)
+                } else {
+                    try plannedTrips.discardUnstarted(sessionID: id, in: db)
+                }
+            }
         }.value
     }
 

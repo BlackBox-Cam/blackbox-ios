@@ -16,6 +16,17 @@ protocol DatabaseManagerProtocol: Sendable {
     func recoverTripVideoOutputs(sessionsDirectory: URL) async throws
     func fetchMostRecentSession() async throws -> Session?
 
+    func activateTripSchedule(sessionID: String, at date: Date) async throws -> String?
+    func markTripScheduleMissed(_ schedule: TripSchedule, conflict: Bool) async throws -> Bool
+    func recordScheduleOutside(_ outside: Bool, for schedule: TripSchedule) async throws
+    func tripWasActive(at date: Date) async throws -> Bool
+    func pendingScheduleEvents() async throws -> [TripScheduleEvent]
+    func acknowledgeScheduleEvent(_ event: TripScheduleEvent) async throws
+    func fetchTripSchedules() async throws -> [TripSchedule]
+    func confirmTripSchedule(
+        plan: PlannedTrip, at date: Date, timeZone: TimeZone, replacing: TripSchedule?
+    ) async throws -> TripSchedule?
+    func cancelTripSchedule(_ schedule: TripSchedule) async throws -> Bool
     func fetchTripTemplates() async throws -> [TripTemplate]
     func saveTripTemplate(_ template: TripTemplate, replacing: Bool) async throws -> Bool
     func deleteTripTemplate(id: String) async throws

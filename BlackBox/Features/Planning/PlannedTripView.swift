@@ -14,6 +14,8 @@ struct PlannedTripView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var step: Step = .endpoints
     @State private var picker: PlanEndpointKind?
+    @State private var showsSchedules = false
+    @State private var choosesScheduleTime = false
     @State private var showsTemplates = false
     @State private var namesTemplate = false
     @State private var templateName = ""
@@ -54,6 +56,8 @@ struct PlannedTripView: View {
                     )
                     Button("Save as template") { nameTemplate(plan) }
                         .buttonStyle(.blackBox(.secondary))
+                    Button("Scheduled trips") { showsSchedules = true }
+                        .buttonStyle(.blackBox(.secondary))
                     Button("Trip templates") { showsTemplates = true }
                         .buttonStyle(.blackBox(.secondary))
                 }
@@ -67,7 +71,8 @@ struct PlannedTripView: View {
                         onArm: { confirmsArming = true },
                         onSave: { Task { await armAndReturn() } },
                         onStartNow: { Task { await armAndStart() } },
-                        onSaveTemplate: { nameTemplate(nil) }
+                        onSaveTemplate: { nameTemplate(nil) },
+                        onSchedule: { choosesScheduleTime = true }
                     )
                 } else {
                     PlanEndpointsView(
@@ -75,7 +80,8 @@ struct PlannedTripView: View {
                         onBack: { dismiss() },
                         onDropPin: { picker = $0 },
                         onPreview: { step = .preview },
-                        onTemplates: { showsTemplates = true }
+                        onTemplates: { showsTemplates = true },
+                        onSchedules: { showsSchedules = true }
                     )
                 }
             }
@@ -83,6 +89,20 @@ struct PlannedTripView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task { if case .loading = viewModel.state { await viewModel.load() } }
+        .sheet(isPresented: $showsSchedules) {
+            TripSchedulesView(viewModel: viewModel, onStart: onStart) { schedule in
+                viewModel.editSchedule(schedule)
+                step = .endpoints
+            }
+        }
+        .sheet(isPresented: $choosesScheduleTime) {
+            TripScheduleTimeView(existing: viewModel.editingSchedule) { date, zone in
+                choosesScheduleTime = false
+                Task {
+                    if await viewModel.confirmSchedule(at: date, timeZone: zone) { dismiss() }
+                }
+            }
+        }
         .sheet(isPresented: $showsTemplates) {
             TripTemplatesView(
                 viewModel: viewModel,

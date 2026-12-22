@@ -85,3 +85,7 @@ A trip can finish while an attachment is still being written. Startup validates 
 Keep a bookmark’s timestamp on the trip clock. Use playable media intervals to resolve excerpts and original GPS sections to resolve map positions. A recorded pause or outage contributes no fabricated timeline coverage.
 
 A bookmark clip receives a stable save attempt ID. The storage service pins its source against automatic cleanup while the editor is open and while export runs. It stages the output and persists its validation metadata before renaming it into Clips. Startup discards a staged-only export and reconciles an already-renamed copy into one library item, even when the source trip has since been removed. Clip protection is checked under the database write reservation used by automatic deletion so a protected clip cannot be selected from stale cleanup state.
+
+## 2026-12-22 — Scheduled trips share the recording claim
+
+Schedule confirmations keep an independent ID and revision. A recording claim binds that exact revision to a session while preserving the single ordinary armed plan. Activation and completion enqueue automatic notices through database writes that already own those transitions. This lets recovery distinguish an interrupted recording from an unstarted claim and keeps planned time separate from recording evidence.

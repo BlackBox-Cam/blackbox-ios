@@ -3,6 +3,7 @@ import SwiftUI
 struct MainTabView: View {
     private enum Destination: Hashable { case home, history, clips, settings }
 
+    @Environment(\.scenePhase) private var scenePhase
     @State private var destination: Destination = .home
     @State private var routeToReuse: PlannedTrip?
     let container: DependencyContainer
@@ -42,8 +43,34 @@ struct MainTabView: View {
         .task(id: container.locationService.authorizationStatus) {
             await container.plannedAutomation.restore()
         }
+        .task {
+            await container.plannedAutomation.watchScheduleRegions()
+        }
+        .task(id: container.plannedAutomation.scheduleRevision) {
+            await container.plannedAutomation.reconcileScheduleRegions()
+        }
+        .task(id: ScheduleWatchKey(
+            revision: container.plannedAutomation.scheduleRevision,
+            authorization: container.locationService.authorizationStatus.rawValue
+        )) {
+            await container.plannedAutomation.watchScheduleLocations()
+        }
+        .task(id: ScheduleTimeKey(revision: container.plannedAutomation.scheduleRevision, phase: scenePhase)) {
+            await container.plannedAutomation.watchScheduleTimes()
+        }
         .task(id: container.appSettings.revision) {
             container.applySettings()
         }
     }
+}
+
+
+private struct ScheduleWatchKey: Hashable {
+    let revision: Int
+    let authorization: Int32
+}
+
+private struct ScheduleTimeKey: Hashable {
+    let revision: Int
+    let phase: ScenePhase
 }

@@ -411,4 +411,6 @@ Active video and GPS-only trips now use trusted GPS fixes to detect stationary a
 
 Saved trip templates can be created from the planner and opened, edited, renamed, or deleted through its template list. History’s **Use this route again** opens a separate editable draft in the existing planner. The draft retains ordered points and compatible recording preferences, and requests a fresh preview. Arming and starting remain explicit.
 
-Scheduled starts are pending. Real drives are needed to verify stationary arrival and departure thresholds.
+Scheduled trips can be created from a confirmed itinerary and edited or cancelled in the planner. Each schedule keeps its chosen time zone, revision, requested mode, and separate actual start time. A fresh fix gates automatic starts. Early starts require a verified entrance, and missed starts distinguish an overlapping trip from waiting for arrival. Background starts require Always location access and fall back to Trip Only. Local reminders and recording notifications use the saved schedule and durable trip transitions.
+
+Hardware verification remains for locked and background wakes, notifications, and stop detection during real drives. The schedule region monitor registers the earliest 19 eligible origins and reserves a condition for ordinary plan automation. Foreground evaluation considers the full schedule list.

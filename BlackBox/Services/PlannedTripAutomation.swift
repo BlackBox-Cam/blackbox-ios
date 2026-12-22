@@ -26,6 +26,15 @@ final class PlannedTripAutomation {
         }
     }
 
+    private(set) var scheduleRevision = 0
+    @ObservationIgnored private var scheduleFix: CLLocation?
+    private let scheduleRegions = TripScheduleRegions()
+    @ObservationIgnored private var scheduleWake: CLBackgroundActivitySession?
+    @ObservationIgnored private var scheduleWakeTimeout: Task<Void, Never>?
+    private let scheduleEvaluator: ScheduledTripEvaluator
+    private let scheduleReminders = TripScheduleReminders()
+    private var offeredSchedule: (id: String, until: Date)?
+
     private(set) var stopTracker: TripStopTracker?
     private(set) var pendingVideoPlan: PlannedTrip?
     private let database: DatabaseManagerProtocol
@@ -47,6 +56,7 @@ final class PlannedTripAutomation {
         self.database = database
         self.tracking = tracking
         self.trips = trips
+        scheduleEvaluator = ScheduledTripEvaluator(database: database)
     }
 
     isolated deinit {
@@ -55,6 +65,8 @@ final class PlannedTripAutomation {
         verificationTask?.cancel()
         timeoutTask?.cancel()
         backgroundSession?.invalidate()
+        scheduleWakeTimeout?.cancel()
+        scheduleWake?.invalidate()
     }
 
     func restore() async {
@@ -67,6 +79,77 @@ final class PlannedTripAutomation {
         await configure(plan.automatic == true ? .start(plan) : nil)
     }
 
+    var canStartScheduledTrip: Bool { !trips.hasActiveTrip && pendingVideoPlan == nil }
+
+    func schedulesChanged() { scheduleRevision += 1 }
+
+    func reconcileScheduleRegions() async {
+        guard let schedules = try? await database.fetchTripSchedules() else { return }
+        await scheduleRegions.reconcile(schedules)
+        if !Task.isCancelled { await scheduleReminders.reconcile(schedules) }
+    }
+
+    func watchScheduleRegions() async {
+        await scheduleRegions.watch { [weak self] in
+            guard let self else { return }
+            if UIApplication.shared.applicationState != .active,
+               self.tracking.authorizationStatus == .authorizedAlways {
+                if self.scheduleWake == nil {
+                    self.scheduleWake = CLBackgroundActivitySession()
+                }
+                self.scheduleWakeTimeout?.cancel()
+                self.scheduleWakeTimeout = Task { [weak self] in
+                    do { try await Task.sleep(for: .seconds(45)) } catch { return }
+                    self?.scheduleWake?.invalidate()
+                    self?.scheduleWake = nil
+                }
+            }
+            await self.evaluateSchedules()
+        }
+    }
+
+    func watchScheduleLocations() async {
+        guard let schedules = try? await database.fetchTripSchedules(),
+              schedules.contains(where: { $0.status == .scheduled || $0.status == .waitingForArrival }) else { return }
+        do {
+            for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
+                guard !Task.isCancelled else { return }
+                if update.authorizationDenied || update.authorizationDeniedGlobally { return }
+                if let fix = update.location { scheduleFix = fix }
+                await evaluateSchedules()
+            }
+        } catch {}
+    }
+
+    func watchScheduleTimes() async {
+        await deliverScheduleEvents()
+        guard let schedules = try? await database.fetchTripSchedules(),
+              schedules.contains(where: { $0.status == .scheduled || $0.status == .waitingForArrival }) else { return }
+        while !Task.isCancelled {
+            await evaluateSchedules()
+            await deliverScheduleEvents()
+            do { try await Task.sleep(for: .seconds(2)) } catch { return }
+        }
+    }
+
+    private func evaluateSchedules() async {
+        await scheduleEvaluator.evaluate(fix: scheduleFix) { [weak self] plan in
+            guard let self, !self.trips.hasActiveTrip else { return false }
+            if self.pendingVideoPlan != nil { return true }
+            if let offer = self.offeredSchedule, offer.id == plan.id, offer.until > .now { return true }
+            if plan.requestedMode == .video, UIApplication.shared.applicationState == .active {
+                self.offeredSchedule = (plan.id, .now.addingTimeInterval(20))
+                self.pendingVideoPlan = plan
+                return true
+            }
+            guard self.tracking.authorizationStatus == .authorizedAlways ||
+                    UIApplication.shared.applicationState == .active else { return false }
+            self.tracking.prepareNewDrive()
+            await self.tracking.startIfAuthorized(planID: plan.id, reason: .automatic)
+            return self.trips.hasActiveTrip
+        }
+    }
+
     func didStart(
         planID: String, sessionID: String, startedAt: Date,
         isActive: @MainActor () -> Bool, stop: @escaping @MainActor () async -> Void
@@ -74,6 +157,12 @@ final class PlannedTripAutomation {
         let plan = try? await database.fetchPlan(sessionID: sessionID)
         guard isActive() else { return }
         guard let plan, plan.id == planID else { return }
+        if let scheduleID = try? await database.activateTripSchedule(sessionID: sessionID, at: .now) {
+            scheduleReminders.cancel(scheduleID: scheduleID)
+            schedulesChanged()
+            await deliverScheduleEvents()
+        }
+        guard isActive() else { return }
         if !plan.stops.isEmpty {
             stopTracker = TripStopTracker(sessionID: sessionID, stops: plan.stops, database: database)
         }
@@ -86,6 +175,10 @@ final class PlannedTripAutomation {
     func receiveStopFix(_ fix: TripTraceFix, sessionID: String) async {
         guard let stopTracker, stopTracker.sessionID == sessionID else { return }
         await stopTracker.receive(fix)
+    }
+
+    func deliverScheduleEvents() async {
+        await scheduleReminders.deliverEvents(database: database)
     }
 
     func didStop(sessionID: String, at date: Date) async {
@@ -103,6 +196,15 @@ final class PlannedTripAutomation {
         guard let plan = pendingVideoPlan else { return nil }
         pendingVideoPlan = nil
         guard !trips.hasActiveTrip else { return nil }
+        if offeredSchedule?.id == plan.id {
+            guard let fix = scheduleFix, (0...40).contains(fix.horizontalAccuracy),
+                  (0...10).contains(Date.now.timeIntervalSince(fix.timestamp)),
+                  fix.distance(from: CLLocation(latitude: plan.start.latitude, longitude: plan.start.longitude))
+                    + fix.horizontalAccuracy <= PlannedTripDwell.radius else {
+                offeredSchedule = nil
+                return nil
+            }
+        }
         if UIApplication.shared.applicationState == .active { return plan }
         if tracking.authorizationStatus == .authorizedAlways {
             tracking.prepareNewDrive()

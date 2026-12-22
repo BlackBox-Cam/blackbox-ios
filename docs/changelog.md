@@ -448,3 +448,8 @@ All notable changes to this project will be documented in this file.
 
 - Added encrypted named templates with independent editing, renaming, and deletion.
 - Added editable route reuse from History with the existing preview and explicit arm or start flow.
+
+## 2026-12-22 — Phase 3 scheduled trip starts
+
+- Added one-time schedules, revision-checked edits and cancellation, explicit Start now, and missed-start reasons.
+- Added location and time evaluation, shared recording claims, and local reminders and recording notices.

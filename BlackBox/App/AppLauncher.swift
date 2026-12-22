@@ -66,6 +66,7 @@ final class AppLauncher {
                 logger.error("Trip media recovery failed: \(String(describing: error), privacy: .public)")
             }
             await CrashRecoveryService(database: database).recoverIfNeeded()
+            try? await database.recoverScheduleClaims()
 
             state = .loading(.checkingStorage)
             _ = try? await storageService.storageWarningState()

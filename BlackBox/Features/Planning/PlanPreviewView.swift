@@ -13,6 +13,7 @@ struct PlanPreviewView: View {
     let onSave: () -> Void
     let onStartNow: () -> Void
     let onSaveTemplate: () -> Void
+    let onSchedule: () -> Void
 
     /// The map is 330pt tall from the top of the screen; the panel overlaps its bottom 28pt.
     private static let mapHeight: CGFloat = 330
@@ -69,8 +70,11 @@ struct PlanPreviewView: View {
                 recordAs
                 automaticSwitch
                 if let notice = viewModel.reuseNotice { Text(notice).textStyle(.caption) }
-                if viewModel.editingTemplate == nil {
+                if viewModel.editingTemplate == nil && viewModel.editingSchedule == nil {
                     Button("Save as template", systemImage: "bookmark", action: onSaveTemplate)
+                        .frame(minHeight: Metrics.touch)
+                        .disabled(viewModel.isSaving)
+                    Button("Schedule start", systemImage: "calendar", action: onSchedule)
                         .frame(minHeight: Metrics.touch)
                         .disabled(viewModel.isSaving)
                 }
@@ -87,7 +91,10 @@ struct PlanPreviewView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Spacing.s10) {
-                if viewModel.editingTemplate != nil {
+                if viewModel.editingSchedule != nil {
+                    Button("Save schedule changes", action: onSchedule)
+                        .buttonStyle(.blackBox(.primary))
+                } else if viewModel.editingTemplate != nil {
                     Button("Save template changes", action: onSaveTemplate)
                         .buttonStyle(.blackBox(.primary))
                 } else {

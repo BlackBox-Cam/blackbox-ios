@@ -10,6 +10,7 @@ struct PlanEndpointsView: View {
     let onDropPin: (PlanEndpointKind) -> Void
     let onPreview: () -> Void
     let onTemplates: () -> Void
+    let onSchedules: () -> Void
 
     @FocusState private var focused: PlanEndpointKind?
     @State private var startText = ""
@@ -33,7 +34,12 @@ struct PlanEndpointsView: View {
                 if let template = viewModel.editingTemplate {
                     Text("Editing \(template.name)")
                         .textStyle(.bodyStrong)
+                } else if viewModel.editingSchedule != nil {
+                    Text("Editing scheduled trip")
+                        .textStyle(.bodyStrong)
                 } else {
+                    Button("Scheduled trips", systemImage: "calendar", action: onSchedules)
+                        .buttonStyle(.blackBox(.secondary))
                     Button("Trip templates", systemImage: "bookmark", action: onTemplates)
                         .buttonStyle(.blackBox(.secondary))
                 }

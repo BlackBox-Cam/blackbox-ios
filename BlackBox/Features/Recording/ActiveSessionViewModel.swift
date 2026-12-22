@@ -595,6 +595,7 @@ final class ActiveSessionViewModel {
         }
         do {
             try await tripController.finish(completed)
+            if reason == .arrival { await plannedAutomation?.deliverScheduleEvents() }
             if completed.usesDualCamera == true {
                 let completedID = completed.id
                 Task { [database, storageService, logger] in

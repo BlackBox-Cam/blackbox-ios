@@ -47,6 +47,11 @@ final class PlannedTripViewModel {
     /// On by default, as the design shows it: the plan starts and stops by itself.
     var automatic = true
 
+    var canStartScheduledTrip: Bool { automation?.canStartScheduledTrip ?? true }
+    private(set) var schedules: [TripSchedule] = []
+    private(set) var editingSchedule: TripSchedule?
+    private(set) var scheduleError: String?
+    private let scheduleReminders = TripScheduleReminders()
     private(set) var templates: [TripTemplate] = []
     private(set) var editingTemplate: TripTemplate?
     private(set) var templateError: String?
@@ -121,7 +126,7 @@ final class PlannedTripViewModel {
     /// Saves the plan. Returns it, so Start now can begin recording straight away.
     @discardableResult
     func arm() async -> PlannedTrip? {
-        guard case .editing = state, editingTemplate == nil, !isSaving, let plan = draftPlan() else { return nil }
+        guard case .editing = state, editingTemplate == nil, editingSchedule == nil, !isSaving, let plan = draftPlan() else { return nil }
         planRevision += 1
         isSaving = true
         defer { isSaving = false }
@@ -205,6 +210,59 @@ final class PlannedTripViewModel {
         state = .editing
     }
 
+    func editSchedule(_ schedule: TripSchedule) {
+        guard schedule.status.isEditable, !isSaving else { return }
+        reuse(schedule.plan)
+        editingSchedule = schedule
+    }
+
+    func loadSchedules() async {
+        do {
+            let loaded = try await database.fetchTripSchedules()
+            try Task.checkCancellation()
+            schedules = loaded
+            scheduleError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            scheduleError = "Couldn’t load scheduled trips."
+        }
+    }
+
+    func confirmSchedule(at date: Date, timeZone: TimeZone) async -> Bool {
+        guard !isSaving, let plan = draftPlan() else { return false }
+        isSaving = true
+        defer { isSaving = false }
+        do {
+            guard let schedule = try await database.confirmTripSchedule(
+                plan: plan, at: date, timeZone: timeZone, replacing: editingSchedule
+            ) else {
+                message = date <= .now ? "Choose a future start time." : "This schedule has changed. Reopen it to edit."
+                return false
+            }
+            location?.requestPermission()
+            await scheduleReminders.replace(for: schedule)
+            automation?.schedulesChanged()
+            message = "Trip scheduled."
+            return true
+        } catch {
+            message = "Couldn’t schedule this trip."
+            return false
+        }
+    }
+
+    func cancelSchedule(_ schedule: TripSchedule) async {
+        do {
+            if try await database.cancelTripSchedule(schedule) {
+                scheduleReminders.cancel(scheduleID: schedule.id)
+                automation?.schedulesChanged()
+            }
+            await loadSchedules()
+        } catch {
+            scheduleError = "Couldn’t cancel the schedule."
+        }
+    }
+
     func loadTemplates() async {
         do {
             let saved = try await database.fetchTripTemplates()
@@ -264,6 +322,7 @@ final class PlannedTripViewModel {
         reuseNotice = nil
         isReuseDraft = false
         editingTemplate = nil
+        editingSchedule = nil
         originalPlan = nil
         start = nil
         end = nil

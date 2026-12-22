@@ -275,6 +275,7 @@ final class TrackingTripController {
         guard let completed = unsavedSession else { return }
         do {
             try await trips.finish(completed)
+            if completed.stopReason == .arrival { await automation?.deliverScheduleEvents() }
             unsavedSession = nil
             sessionID = nil
             state = .completed(completed.id)

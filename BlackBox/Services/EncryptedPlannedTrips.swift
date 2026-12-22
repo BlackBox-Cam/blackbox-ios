@@ -68,6 +68,18 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
         return true
     }
 
+    func insertClaimedSchedulePlan(_ plan: PlannedTrip, session: Session, in db: Database) throws {
+        guard session.recordingMode == plan.requestedMode ||
+            (session.startReason == .automatic && session.recordingMode == .noMedia) else {
+            throw PlanError.incompatibleMode
+        }
+        try session.insert(db)
+        try db.execute(
+            sql: "INSERT INTO plannedTrip (id, sessionId, payload) VALUES (?, ?, ?)",
+            arguments: [plan.id, session.id, try seal(plan, sessionID: session.id)]
+        )
+    }
+
     func discardUnstarted(sessionID: String, in db: Database) throws {
         if let plan = try plan(sessionID: sessionID, in: db), try armed(in: db) == nil {
             try db.execute(
@@ -98,6 +110,20 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
             guard let name = payload.name else { throw PlanError.invalidEndpoints }
             return TripTemplate(id: id, name: name, plan: plan(id: id, payload: payload))
         }
+    }
+
+    func sealSchedulePlan(_ plan: PlannedTrip, id: String, revision: Int) throws -> Data {
+        try validate(plan)
+        return try cipher.seal(
+            encode(plan), recordKind: "BlackBox.tripSchedule", identity: [id, String(revision)]
+        )
+    }
+
+    func openSchedulePlan(_ bytes: Data, id: String, revision: Int) throws -> PlannedTrip {
+        let plaintext = try cipher.open(
+            bytes, recordKind: "BlackBox.tripSchedule", identity: [id, String(revision)]
+        )
+        return plan(id: "\(id).\(revision)", payload: try JSONDecoder().decode(Payload.self, from: plaintext))
     }
 
     private func validate(_ plan: PlannedTrip) throws {
