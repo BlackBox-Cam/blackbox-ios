@@ -1,11 +1,31 @@
 import Foundation
 import ImageIO
+import MapKit
 import Security
 import Testing
 @testable import BlackBox
 
 @MainActor
 struct TripExportTests {
+    @Test func encodesAntimeridianUsingTheGPXLongitudeRange() throws {
+        let longitudes = [179.99999, 179.9999999999, 180.0, -180.0]
+        let fixes = longitudes.enumerated().map { index, longitude in
+            RecordedRoute.Fix(id: index, timestamp: Date(timeIntervalSince1970: Double(index)),
+                              latitude: 0, longitude: longitude, speedKmh: nil)
+        }
+        let route = RecordedRoute(
+            fixes: fixes, sections: [.init(id: 0, coordinates: fixes.map(\.coordinate), lastFixID: fixes.count - 1)],
+            coverage: .recorded, region: MKCoordinateRegion()
+        )
+        let encoded = try TripGPXEncoder.encode(route)
+        let data = try #require(encoded)
+        let parser = XMLParser(data: data)
+        let reader = GPXReader()
+        parser.delegate = reader
+        #expect(parser.parse())
+        #expect(reader.longitudes == [[179.99999, -180, -180, -180]])
+    }
+
     @Test func exportsOriginalFixesInSeparateSegmentsAndCreatesPNGWithoutGPSMetadata() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)

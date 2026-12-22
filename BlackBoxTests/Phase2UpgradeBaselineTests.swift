@@ -71,6 +71,11 @@ struct Phase2UpgradeBaselineTests {
                     DROP TABLE tripAttachment;
                     DROP TABLE tripBookmark;
                     DROP TABLE pendingBookmarkClip;
+                    DROP TABLE tripScheduleEvent;
+                    DROP TABLE tripSchedule;
+                    DROP TABLE tripStopVisit;
+                    DROP TABLE tripTemplate;
+                    DROP TABLE tripIncidentSuggestion;
                     ALTER TABLE editedClip DROP COLUMN isProtected;
                     ALTER TABLE editedClip DROP COLUMN sourceRole;
                     DROP TABLE tripDeletion;
@@ -91,6 +96,8 @@ struct Phase2UpgradeBaselineTests {
                 #expect(!columns.contains("playableDuration"))
                 let sessionColumns = try db.columns(in: "session").map(\.name)
                 #expect(!sessionColumns.contains("usesDualCamera"))
+                #expect(try !db.tableExists("tripSchedule"))
+                #expect(try !db.tableExists("tripIncidentSuggestion"))
                 try db.execute(sql: "DROP INDEX tripVideoOutput")
             }
         }
@@ -102,6 +109,10 @@ struct Phase2UpgradeBaselineTests {
         #expect(savedTracking == tracking)
         #expect(try await reopened.fetchPlan(sessionID: tracking.id) == claimed)
         #expect(try await reopened.fetchArmedPlan() == armed)
+        #expect(try await reopened.fetchTripSchedules().isEmpty)
+        #expect(try await reopened.fetchTripTemplates().isEmpty)
+        #expect(try await reopened.fetchStopVisits(sessionID: tracking.id).isEmpty)
+        #expect(try await reopened.fetchIncidentSuggestions(sessionID: drive.id).isEmpty)
         let savedClip = try #require(await reopened.fetchEditedClip(id: clip.id))
         #expect(savedClip.sourceSessionIds == clip.sourceSessionIds)
         #expect(savedClip.sourceChunkIds == clip.sourceChunkIds)

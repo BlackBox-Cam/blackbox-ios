@@ -434,3 +434,11 @@ Use an instrumented Debug build on representative devices and mounts. Record the
 **Release decision for 2026-12-22**
 
 Keep suggestions disabled for general release. The repository contains synthetic replay and persistence regressions. Field evidence and agreed pass thresholds are pending.
+
+### M6 release evidence
+
+- All 40 tests passed in Release configuration on the iPhone 17 simulator running iOS 27.0 (24A434). The test invocation enabled testability for the existing `@testable` imports. The check used `f57617c` plus the GPX and upgrade-fixture changes below. All 40 tests also passed with Thread Sanitizer enabled in Debug, with no runtime warnings.
+- The unsigned Release build for generic iOS passed with the iOS 27.3 SDK. This verifies compilation and linking for iPhone hardware.
+- A synthetic file produced by the production GPX encoder passed the [GPX 1.1 schema](https://www.topografix.com/GPX/1/1/) with `xmllint`. GDAL 3.8.5 independently imported six timestamped fixes in three separate segments. The fixture covers the antimeridian, where exported longitudes use −180°.
+- The synthetic Phase 2 fixture drops the Phase 3 schedules, templates, visits, and incident tables before reopening. It checks rollback of a deliberately interrupted migration and preservation of sessions, planned routes, clip provenance, and encrypted trace data.
+- Device evidence remains open for share-sheet export and cancellation, a Phase 2 app upgrade, dual-camera synchronisation and resource budgets, Trip Only capture and permission changes, stop visits, locked schedules and notification delivery, and on-device deletion and recovery. The approved Ghana routing deployment and TestFlight install and upgrade also remain open. The incident-suggestion pilot remains disabled for general release pending reviewed road data.

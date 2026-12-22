@@ -463,3 +463,8 @@ All notable changes to this project will be documented in this file.
 
 - Added opt-in Debug motion sampling and candidate filtering during active video.
 - Added suggested moment review, clip coverage status, and durable keep or dismiss through the existing bookmark workflow.
+
+## 2026-12-22 — Phase 3 release verification
+
+- Made antimeridian exports conform to GPX 1.1 and verified a synthetic export with the official schema and GDAL.
+- Extended the synthetic Phase 2 upgrade fixture to cover the schedule, template, visit, and incident tables.

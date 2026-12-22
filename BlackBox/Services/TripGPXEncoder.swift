@@ -31,8 +31,11 @@ nonisolated enum TripGPXEncoder {
                     xml += "    <trkseg>\n"
                     inSegment = true
                 }
+                let longitude = decimal(fix.longitude)
+                // GPX 1.1 represents the antimeridian at -180, including values rounded to it.
+                let gpxLongitude = longitude == "180" ? "-180" : longitude
                 xml += """
-                          <trkpt lat="\(decimal(fix.latitude))" lon="\(decimal(fix.longitude))"><time>\(dateFormatter.format(fix.timestamp))</time></trkpt>
+                          <trkpt lat="\(decimal(fix.latitude))" lon="\(gpxLongitude)"><time>\(dateFormatter.format(fix.timestamp))</time></trkpt>
 
                     """
                 lastTimestamp = fix.timestamp
