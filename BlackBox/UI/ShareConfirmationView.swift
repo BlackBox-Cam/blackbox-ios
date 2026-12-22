@@ -7,6 +7,7 @@ struct ShareConfirmationItem: Identifiable, Hashable {
     let fileSizeBytes: Int64
     var videoLocationEnabled: Bool?
     var audioIncluded: Bool?
+    var attachmentKind: TripAttachment.Kind?
 
     var id: String {
         switch source {
@@ -62,9 +63,11 @@ struct ShareConfirmationView: View {
                             .textStyle(.bodyStrong)
                             .foregroundStyle(Palette.ink)
 
-                        Text(formattedDuration)
-                            .textStyle(.numericLabel)
-                            .foregroundStyle(Palette.inkMuted)
+                        if item.attachmentKind != .photo {
+                            Text(formattedDuration)
+                                .textStyle(.numericLabel)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
                     }
                 }
                 .padding(Spacing.s12)
@@ -92,7 +95,15 @@ struct ShareConfirmationView: View {
                 }
                 .accessibilityElement(children: .combine)
 
-                locationNotice
+                if item.attachmentKind == nil {
+                    locationNotice
+                } else {
+                    Text("The file can include when it was captured. Placement on the trip map stays in BlackBox.")
+                        .textStyle(.caption)
+                    if item.audioIncluded == true {
+                        Label("Includes recorded audio", systemImage: "waveform").textStyle(.caption)
+                    }
+                }
 
                 if case .cameraView(_, let role) = item.source {
                     if role == .front || role == .combined {
@@ -115,11 +126,11 @@ struct ShareConfirmationView: View {
                 VStack(spacing: Spacing.s10) {
                     Button("Share…", systemImage: Icon.share.systemName, action: onShare)
                         .buttonStyle(.blackBox(.primary))
-                        .accessibilityLabel("Share video")
+                        .accessibilityLabel(item.attachmentKind == .photo ? "Share photo" : "Share video")
 
                     Button("Save to Files", action: onExport)
                         .buttonStyle(.blackBox(.secondary))
-                        .accessibilityLabel("Save video to Files")
+                        .accessibilityLabel(item.attachmentKind == .photo ? "Save photo to Files" : "Save video to Files")
                 }
             }
             .padding(.horizontal, Spacing.s20)
@@ -142,10 +153,12 @@ struct ShareConfirmationView: View {
     }
 
     private var title: String {
-        isClip ? "Share clip" : "Share drive"
+        if let kind = item.attachmentKind { return kind == .photo ? "Share photo" : "Share video" }
+        return isClip ? "Share clip" : "Share drive"
     }
 
     private var itemName: String {
+        if let kind = item.attachmentKind { return kind.title }
         if case .cameraView(_, let role) = item.source { return role.title }
         return isClip ? "Clip" : "Drive"
     }

@@ -35,6 +35,13 @@ protocol DatabaseManagerProtocol: Sendable {
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]
     func fetchVideoChunks(sessionId: String, role: TripVideoRole?) async throws -> [VideoChunk]
 
+    func reserveAttachment(_ attachment: TripAttachment, directory: URL) async throws
+    func stampAttachment(_ attachment: TripAttachment, at date: Date, placement: TripAttachment.Placement?) async throws
+    func transitionAttachment(_ attachment: TripAttachment, from: TripAttachment.State, to: TripAttachment.State) async throws
+    func fetchAttachments(sessionID: String?) async throws -> [TripAttachment]
+    func placeAttachment(_ attachment: TripAttachment, placement: TripAttachment.Placement) async throws
+    func discardAttachment(_ attachment: TripAttachment, file: URL) async throws
+
     func saveEditedClip(_ clip: EditedClip) async throws
     func fetchEditedClip(id: String) async throws -> EditedClip?
     func fetchAllClips() async throws -> [EditedClip]

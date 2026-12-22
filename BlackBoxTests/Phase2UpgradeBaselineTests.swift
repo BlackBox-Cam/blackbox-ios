@@ -68,6 +68,7 @@ struct Phase2UpgradeBaselineTests {
             try await baseline.dbQueue.write { db in
                 try db.execute(sql: """
                     DROP TABLE tripVideoOutput;
+                    DROP TABLE tripAttachment;
                     DROP TABLE tripDeletion;
                     ALTER TABLE videoChunk DROP COLUMN storedRole;
                     ALTER TABLE videoChunk DROP COLUMN playableDuration;

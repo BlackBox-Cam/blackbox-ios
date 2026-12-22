@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-22 — Phase 3 M3 Trip Only attachments
+
+- Added in-trip photo and short-video capture with microphone controls and recoverable drafts.
+- Added media review, map pins, manual placement, sharing and deletion in Summary and History.
+- Added synthetic attachment coverage for capture-time placement, draft recovery and record ownership.
+
 ## 2026-12-22 — Phase 3 M2 dual-camera recording and review
 
 - Added foreground dual-camera recording, live front preview and per-camera chunk coverage.

@@ -73,3 +73,9 @@ Record deletion intent before removing trip files. A recorded intent stops new m
 Use one multi-camera capture graph, one microphone, and independent writers at the same compact H.264 preset. Record each writer’s accepted time span on the capture clock. A failed or stalled feed can be disabled while the other writer continues on the existing trip.
 
 Render Combined after the originals are committed. Intersect the saved spans to select which feeds appear in each interval. Preserve the recorded range and source chunk IDs of every published interval in the output catalog. This keeps Combined seek and clip provenance stable when an original file is subsequently unavailable.
+
+## ADR — Phase 3 Trip Only attachment drafts
+
+Reserve an attachment under its trip before writing to a stable file inside the trip directory. Persist capture time and authenticated location metadata as soon as the camera reports the shutter or first video sample. Treat validated bytes as a draft. Publishing the draft is a SQLite state transition, so retries retain the same file and attachment ID.
+
+A trip can finish while an attachment is still being written. Startup validates interrupted files and keeps playable captures with a durable timestamp. Map placement is stored separately from captured media metadata and records whether an accepted fix was selected automatically or assigned manually later. Individual deletion removes the attachment file and record. The trip deletion path removes the entire owned directory.

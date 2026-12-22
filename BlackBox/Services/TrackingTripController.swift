@@ -73,6 +73,14 @@ final class TrackingTripController {
         updateTask?.cancel()
     }
 
+    var attachmentSessionID: String? { state == .recording ? sessionID : nil }
+
+    private(set) var attachmentFixesAtStop: [TripTraceFix] = []
+    var attachmentFixes: [TripTraceFix] {
+        if let trace { return Array((trace.displayFixes ?? []).suffix(64)) }
+        return attachmentFixesAtStop
+    }
+
     var authorizationStatus: CLAuthorizationStatus { location.authorizationStatus }
     var displayFixes: [TripTraceFix] { trace?.displayFixes ?? [] }
     var formattedSpeed: String { speedKmh.map { settings.formatSpeed($0) } ?? "Unavailable" }
@@ -222,6 +230,7 @@ final class TrackingTripController {
         let finalFix = wasRecording ? usableFix(at: stoppedAt) : nil
         if let finalFix { updateSpeed(from: finalFix) }
 
+        attachmentFixesAtStop = attachmentFixes
         state = .stopping
         speedKmh = nil
         closeSpan()

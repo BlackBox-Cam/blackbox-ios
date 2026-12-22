@@ -61,6 +61,7 @@ final class AppLauncher {
             // Best effort: a failed recovery never blocks launch.
             do {
                 try await storageService.recoverTripMedia()
+                try await TripAttachmentStore(database: database).recover()
             } catch {
                 logger.error("Trip media recovery failed: \(String(describing: error), privacy: .public)")
             }

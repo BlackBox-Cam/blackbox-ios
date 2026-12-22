@@ -141,7 +141,7 @@ nonisolated extension DatabaseManager {
         return output
     }
 
-    private static func requireMediaOwner(_ id: String, in db: Database) throws {
+    static func requireMediaOwner(_ id: String, in db: Database) throws {
         let owner = try String.fetchOne(db, sql: """
             SELECT id FROM session WHERE id = ? AND id NOT IN (SELECT sessionId FROM tripDeletion)
             """, arguments: [id])

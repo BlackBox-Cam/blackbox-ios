@@ -234,6 +234,8 @@ Phase 3 adds camera roles and measured playback duration to chunk metadata. Lega
 
 `StorageService` owns trip deletion and video output work. The output catalog holds one row per trip and camera role with a unique staging attempt. The database serializes output publication against durable deletion intent. Startup reconciles interrupted output and resumes pending deletions before regular recording recovery. See [the Phase 3 media decision](decisions.md).
 
+Trip Only attachments use a short-lived capture graph owned by the foreground capture screen. The app-owned GPS controller finishes independently. The attachment store owns one file and one encrypted placement record per capture. It reconciles recoverable drafts at launch before review loads them. Summary and History share the same media review model.
+
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|
 | `DatabaseManager` | GRDB.swift (SQLite) | Structured data: sessions, location points, video chunks, edited clips |
@@ -613,7 +615,7 @@ M4 rule: `EditedClip.startTime` / `endTime` are provenance fields, not clip-loca
 
 ## 7. File Storage Layout
 
-All video data lives under the app's Documents directory:
+Trip media lives under the app’s Documents directory:
 
 ```
 Documents/
@@ -623,6 +625,9 @@ Documents/
         chunks/
           {chunk-id}.mp4        ← 5-minute HEVC segments
           {chunk-id}.mp4
+        attachments/
+          {attachment-id}.jpg  ← Trip Only photo
+          {attachment-id}.mov  ← Trip Only short video
     clips/
       {clip-id}.mp4             ← trimmed or merged clips
     thumbnails/

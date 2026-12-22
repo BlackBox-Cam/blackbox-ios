@@ -6,6 +6,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     private let locationCheckpoints: EncryptedLocationCheckpoints
     private let tripTraces: EncryptedTripTraces
     private let plannedTrips: EncryptedPlannedTrips
+    let attachmentCipher: LocationPayloadCipher
 
     @concurrent
     static func openForLaunch() async throws -> DatabaseManager {
@@ -41,6 +42,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         let key = try locationKeyStore.loadExistingKey()
         tripTraces = EncryptedTripTraces(key: key)
         plannedTrips = EncryptedPlannedTrips(key: key)
+        attachmentCipher = LocationPayloadCipher(key: key)
         dbQueue = queue
         try addMissingColumns()
     }
@@ -104,6 +106,16 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 CREATE TABLE IF NOT EXISTS tripDeletion (
                     sessionId TEXT PRIMARY KEY NOT NULL REFERENCES session(id) ON DELETE CASCADE
                 );
+                CREATE TABLE IF NOT EXISTS tripAttachment (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    kind TEXT NOT NULL CHECK (kind IN ('photo', 'video')),
+                    state TEXT NOT NULL CHECK (state IN ('capturing', 'draft', 'saved')),
+                    capturedAt DATETIME,
+                    placement BLOB
+                );
+                CREATE INDEX IF NOT EXISTS tripAttachment_sessionId ON tripAttachment(sessionId);
+
                 """)
 
             if try !db.columns(in: "tripVideoOutput").contains(where: { $0.name == "recordedSpans" }) {

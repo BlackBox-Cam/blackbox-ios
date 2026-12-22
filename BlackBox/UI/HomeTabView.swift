@@ -65,7 +65,10 @@ struct HomeTabView: View {
                             }
                         )
                     case .trackingTrip(let planID):
-                        TrackingTripView(controller: container.trackingTrip, planID: planID) { sessionId in
+                        TrackingTripView(
+                            controller: container.trackingTrip, planID: planID,
+                            attachmentStore: TripAttachmentStore(database: container.database, storage: container.storageService)
+                        ) { sessionId in
                             container.sessionLibraryRefreshController.invalidate()
                             coordinator.showSummary(sessionId: sessionId)
                         }

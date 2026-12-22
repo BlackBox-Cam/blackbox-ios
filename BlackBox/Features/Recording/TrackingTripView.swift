@@ -6,11 +6,15 @@ import SwiftUI
 struct TrackingTripView: View {
     let controller: TrackingTripController
     var planID: String? = nil
+    let attachmentStore: TripAttachmentStore
     let onSaved: (String) -> Void
 
     @Environment(\.dismiss) private var dismiss
     @State private var dismissedAutoStartBanner = false
     @State private var dismissedLocationDialog = false
+    @State private var showsCaptureOptions = false
+    @State private var capture: TripAttachmentCaptureViewModel?
+    @State private var availableDraft: TripAttachment?
 
     /// Room the bottom panel takes, so the map keeps your position above it.
     private static let panelHeight: CGFloat = 262
@@ -27,6 +31,18 @@ struct TrackingTripView: View {
             VStack(spacing: Spacing.s10) {
                 topOverlays
                 Spacer(minLength: 0)
+                if controller.attachmentSessionID != nil {
+                    HStack {
+                        Button("Capture moment", systemImage: "camera") { showsCaptureOptions = true }
+                            .buttonStyle(.blackBox(.secondary))
+                            .frame(minHeight: Metrics.touch)
+                        if let draft = availableDraft {
+                            Button("Review draft") { showDraft(draft) }
+                                .buttonStyle(.blackBox(.secondary))
+                                .frame(minHeight: Metrics.touch)
+                        }
+                    }
+                }
                 TripControlPanel(
                     phase: phase,
                     speed: controller.speedValue,
@@ -57,9 +73,58 @@ struct TrackingTripView: View {
         .task(id: controller.authorizationStatus) {
             await controller.startIfAuthorized(planID: planID)
         }
-        .onChange(of: controller.state) { _, state in
-            if case .completed(let id) = state { onSaved(id) }
+        .task(id: controller.attachmentSessionID) {
+            guard let id = controller.attachmentSessionID else {
+                availableDraft = nil
+                return
+            }
+            await refreshDraft(sessionID: id)
+            for await _ in NotificationCenter.default.notifications(named: TripAttachmentStore.didChange, object: nil) {
+                guard !Task.isCancelled else { return }
+                await refreshDraft(sessionID: id)
+            }
         }
+        .confirmationDialog("Capture moment", isPresented: $showsCaptureOptions, titleVisibility: .visible) {
+            Button("Photo") { prepareCapture(.photo) }
+            Button("Short video") { prepareCapture(.video) }
+        }
+        .sheet(item: $capture, onDismiss: finishNavigation) { model in
+            TripAttachmentCaptureView(model: model, canEndTrip: controller.attachmentSessionID == model.sessionID) {
+                Task { await controller.stop() }
+            }
+        }
+        .onChange(of: controller.state) { _, state in
+            switch state {
+            case .stopping, .saveFailed, .completed:
+                capture?.endCapture()
+                if capture == nil { finishNavigation() }
+            default:
+                break
+            }
+        }
+    }
+
+    private func prepareCapture(_ kind: TripAttachment.Kind) {
+        guard let id = controller.attachmentSessionID else { return }
+        capture = TripAttachmentCaptureViewModel(kind: kind, sessionID: id, store: attachmentStore) {
+            controller.attachmentFixes
+        }
+    }
+
+    private func showDraft(_ draft: TripAttachment) {
+        capture = TripAttachmentCaptureViewModel(
+            kind: draft.kind, sessionID: draft.sessionID, store: attachmentStore, existingDraft: draft
+        ) { [] }
+    }
+
+    private func refreshDraft(sessionID: String) async {
+        let items = try? await attachmentStore.database.fetchAttachments(sessionID: sessionID)
+        guard !Task.isCancelled, controller.attachmentSessionID == sessionID else { return }
+        availableDraft = items?.first { $0.state == .draft }
+    }
+
+    private func finishNavigation() {
+        if case .completed(let id) = controller.state { onSaved(id) }
     }
 
     // MARK: Top overlays

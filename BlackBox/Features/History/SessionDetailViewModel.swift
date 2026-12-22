@@ -14,6 +14,8 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     let recordedRoute: RecordedRouteViewModel
 
     private let sessionId: String
+    var attachmentStore: TripAttachmentStore { TripAttachmentStore(database: database) }
+
     private let database: DatabaseManagerProtocol
     private let storageService: StorageServiceProtocol
     private let sessionLibraryRefreshController: SessionLibraryRefreshController

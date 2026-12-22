@@ -159,6 +159,12 @@ private extension SessionDetailView {
                     fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
                     speedChartData: viewModel.speedChartData
                 )
+                if session.recordingMode == .noMedia {
+                    TripAttachmentReview(
+                        sessionID: session.id, store: viewModel.attachmentStore,
+                        routeModel: viewModel.recordedRoute, onShare: onShare
+                    )
+                }
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
