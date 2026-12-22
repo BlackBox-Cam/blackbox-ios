@@ -443,3 +443,8 @@ All notable changes to this project will be documented in this file.
 
 - Added automatic and manual check-in, dwell, departure detection, and manual and automatic itinerary resume to both recording modes.
 - Stored encrypted stop visits and added arrival, departure and dwell to Summary and History.
+
+## 2026-12-22 — Phase 3 trip templates and History reuse
+
+- Added encrypted named templates with independent editing, renaming, and deletion.
+- Added editable route reuse from History with the existing preview and explicit arm or start flow.

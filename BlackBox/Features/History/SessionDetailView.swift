@@ -10,6 +10,7 @@ struct SessionDetailView: View {
     let onShare: (ShareConfirmationItem) -> Void
     let onMerge: (_ sessionId: String) -> Void
     let onDelete: () -> Void
+    let onReuse: ((PlannedTrip) -> Void)?
 
     init(
         viewModel: SessionDetailViewModel,
@@ -17,7 +18,8 @@ struct SessionDetailView: View {
         onBookmark: @escaping (Date) -> Void = { _ in },
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onMerge: @escaping (_ sessionId: String) -> Void,
-        onDelete: @escaping () -> Void
+        onDelete: @escaping () -> Void,
+        onReuse: ((PlannedTrip) -> Void)? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
@@ -25,6 +27,7 @@ struct SessionDetailView: View {
         self.onShare = onShare
         self.onMerge = onMerge
         self.onDelete = onDelete
+        self.onReuse = onReuse
     }
 
     var body: some View {
@@ -167,6 +170,11 @@ private extension SessionDetailView {
         ScrollView {
             VStack(spacing: Spacing.s12) {
                 header(session)
+
+                if session.endTime != nil, let plan = viewModel.recordedRoute.plan, let onReuse {
+                    Button("Use this route again", systemImage: "arrow.clockwise") { onReuse(plan) }
+                        .buttonStyle(.blackBox(.secondary))
+                }
 
                 DriveReviewCards(
                     session: session,

@@ -12,6 +12,7 @@ struct PlanPreviewView: View {
     /// Save plan with automatic start off.
     let onSave: () -> Void
     let onStartNow: () -> Void
+    let onSaveTemplate: () -> Void
 
     /// The map is 330pt tall from the top of the screen; the panel overlaps its bottom 28pt.
     private static let mapHeight: CGFloat = 330
@@ -67,6 +68,12 @@ struct PlanPreviewView: View {
                 routeSummary
                 recordAs
                 automaticSwitch
+                if let notice = viewModel.reuseNotice { Text(notice).textStyle(.caption) }
+                if viewModel.editingTemplate == nil {
+                    Button("Save as template", systemImage: "bookmark", action: onSaveTemplate)
+                        .frame(minHeight: Metrics.touch)
+                        .disabled(viewModel.isSaving)
+                }
                 if let message = viewModel.message {
                     Text(message)
                         .textStyle(.caption)
@@ -80,13 +87,18 @@ struct PlanPreviewView: View {
         .scrollBounceBehavior(.basedOnSize)
         .safeAreaInset(edge: .bottom) {
             VStack(spacing: Spacing.s10) {
-                Button(viewModel.automatic ? "Arm trip" : "Save plan") {
-                    viewModel.automatic ? onArm() : onSave()
-                }
-                .buttonStyle(.blackBox(.primary))
+                if viewModel.editingTemplate != nil {
+                    Button("Save template changes", action: onSaveTemplate)
+                        .buttonStyle(.blackBox(.primary))
+                } else {
+                    Button(viewModel.automatic ? "Arm trip" : "Save plan") {
+                        viewModel.automatic ? onArm() : onSave()
+                    }
+                    .buttonStyle(.blackBox(.primary))
 
-                Button("Start now", action: onStartNow)
-                    .buttonStyle(.blackBox(.secondary))
+                    Button("Start now", action: onStartNow)
+                        .buttonStyle(.blackBox(.secondary))
+                }
             }
             .disabled(viewModel.isSaving)
             .padding(.horizontal, Spacing.s20)

@@ -908,3 +908,7 @@ The recording view model reads the preference before opening the video writer, p
 ### Intermediate stop visits
 
 `TripTraceSampler` exposes its latest trusted GPS fix before route thinning so stationary samples can confirm arrival. `PlannedTripAutomation` owns the active trip’s `TripStopTracker`, shared by video and GPS-only recording. The tracker persists one encrypted snapshot per session and waypoint. The snapshot retains the observed arrival coordinate for departure and resume thresholds. The session foreign key cascades on deletion. Summary and History load visits alongside the confirmed itinerary.
+
+### Trip templates
+
+The `tripTemplate` table stores named plans independently from armed and recorded trips. `EncryptedPlannedTrips` shares payload encoding and waypoint validation, and binds template payloads to their own record type and ID. Planner and History reuse copy itinerary values into a draft. Confirmation produces a new plan identity.

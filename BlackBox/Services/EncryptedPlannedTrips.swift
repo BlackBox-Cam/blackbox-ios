@@ -10,6 +10,7 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
     }
 
     private struct Payload: Codable {
+        let name: String?
         let start: PlannedTrip.Endpoint
         let end: PlannedTrip.Endpoint
         let requestedMode: TripRecordingMode
@@ -27,11 +28,7 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
     }
 
     func arm(_ plan: PlannedTrip, in db: Database) throws {
-        guard plan.start.isValid, plan.end.isValid,
-              plan.stops.count <= PlannedTrip.maximumStops,
-              Set(plan.stops.map(\.id)).count == plan.stops.count,
-              plan.stops.allSatisfy({ $0.endpoint.isValid })
-        else { throw PlanError.invalidEndpoints }
+        try validate(plan)
         guard try armed(in: db) == nil else { throw PlanError.alreadyArmed }
 
         try db.execute(
@@ -81,12 +78,45 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
         _ = try Session.deleteOne(db, key: sessionID)
     }
 
-    private func seal(_ plan: PlannedTrip, sessionID: String?) throws -> Data {
-        let payload = try JSONEncoder().encode(Payload(
-            start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route,
+    func saveTemplate(_ template: TripTemplate, replacing: Bool, in db: Database) throws -> Bool {
+        try validate(template.plan)
+        let bytes = try encode(template.plan, name: template.name)
+        let payload = try cipher.seal(bytes, recordKind: "BlackBox.tripTemplate", identity: [template.id])
+        if replacing {
+            try db.execute(sql: "UPDATE tripTemplate SET payload = ? WHERE id = ?", arguments: [payload, template.id])
+        } else {
+            try db.execute(sql: "INSERT INTO tripTemplate (id, payload) VALUES (?, ?)", arguments: [template.id, payload])
+        }
+        return db.changesCount == 1
+    }
+
+    func templates(in db: Database) throws -> [TripTemplate] {
+        try Row.fetchAll(db, sql: "SELECT id, payload FROM tripTemplate").map { row in
+            let id: String = row["id"]
+            let bytes = try cipher.open(row["payload"], recordKind: "BlackBox.tripTemplate", identity: [id])
+            let payload = try JSONDecoder().decode(Payload.self, from: bytes)
+            guard let name = payload.name else { throw PlanError.invalidEndpoints }
+            return TripTemplate(id: id, name: name, plan: plan(id: id, payload: payload))
+        }
+    }
+
+    private func validate(_ plan: PlannedTrip) throws {
+        guard plan.start.isValid, plan.end.isValid,
+              plan.stops.count <= PlannedTrip.maximumStops,
+              Set(plan.stops.map(\.id)).count == plan.stops.count,
+              plan.stops.allSatisfy({ $0.endpoint.isValid })
+        else { throw PlanError.invalidEndpoints }
+    }
+
+    private func encode(_ plan: PlannedTrip, name: String? = nil) throws -> Data {
+        try JSONEncoder().encode(Payload(
+            name: name, start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route,
             automatic: plan.automatic, stops: plan.stops.isEmpty ? nil : plan.stops, usesDualCamera: plan.usesDualCamera
         ))
-        return try cipher.seal(payload, recordKind: Self.recordKind, identity: identity(id: plan.id, sessionID: sessionID))
+    }
+
+    private func seal(_ plan: PlannedTrip, sessionID: String?) throws -> Data {
+        try cipher.seal(encode(plan), recordKind: Self.recordKind, identity: identity(id: plan.id, sessionID: sessionID))
     }
 
     private func open(_ row: Row) throws -> PlannedTrip {
@@ -95,8 +125,11 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
         let plaintext = try cipher.open(
             row["payload"], recordKind: Self.recordKind, identity: identity(id: id, sessionID: sessionID)
         )
-        let payload = try JSONDecoder().decode(Payload.self, from: plaintext)
-        return PlannedTrip(
+        return plan(id: id, payload: try JSONDecoder().decode(Payload.self, from: plaintext))
+    }
+
+    private func plan(id: String, payload: Payload) -> PlannedTrip {
+        PlannedTrip(
             id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode,
             route: payload.route, automatic: payload.automatic, stops: payload.stops ?? [], usesDualCamera: payload.usesDualCamera
         )

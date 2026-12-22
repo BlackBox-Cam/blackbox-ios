@@ -9,6 +9,7 @@ struct PlanEndpointsView: View {
     let onBack: () -> Void
     let onDropPin: (PlanEndpointKind) -> Void
     let onPreview: () -> Void
+    let onTemplates: () -> Void
 
     @FocusState private var focused: PlanEndpointKind?
     @State private var startText = ""
@@ -29,6 +30,16 @@ struct PlanEndpointsView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Spacing.s14) {
                 header
+                if let template = viewModel.editingTemplate {
+                    Text("Editing \(template.name)")
+                        .textStyle(.bodyStrong)
+                } else {
+                    Button("Trip templates", systemImage: "bookmark", action: onTemplates)
+                        .buttonStyle(.blackBox(.secondary))
+                }
+                if let notice = viewModel.reuseNotice {
+                    Text(notice).textStyle(.caption)
+                }
                 endpointsCard
                 PlanStopsView(viewModel: viewModel, onChoose: onDropPin)
                 chips

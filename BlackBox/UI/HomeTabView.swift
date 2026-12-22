@@ -14,9 +14,11 @@ struct HomeTabView: View {
     @State private var accessOff: AccessOffDialog.Kind?
     @AppStorage("hasAcknowledgedVideoLocation") private var hasAcknowledgedVideoLocation = false
     @State private var planner: PlannedTripViewModel
+    @Binding private var routeToReuse: PlannedTrip?
     let container: DependencyContainer
 
-    init(container: DependencyContainer) {
+    init(container: DependencyContainer, routeToReuse: Binding<PlannedTrip?>) {
+        _routeToReuse = routeToReuse
         self.container = container
         _planner = State(initialValue: PlannedTripViewModel(
             database: container.database,
@@ -91,7 +93,8 @@ struct HomeTabView: View {
                             },
                             onDelete: {
                                 coordinator.popToRoot()
-                            }
+                            },
+                            onReuse: openReusedRoute
                         )
                     case .sessionSummary(let sessionId):
                         SessionSummaryView(
@@ -139,6 +142,11 @@ struct HomeTabView: View {
                         )
                     }
                 }
+        }
+        .task(id: routeToReuse?.id) {
+            guard let plan = routeToReuse else { return }
+            openReusedRoute(plan)
+            routeToReuse = nil
         }
         .fullScreenCover(item: $coordinator.mergeFlow) { request in
             MergeFlowView(
@@ -257,6 +265,11 @@ struct HomeTabView: View {
 }
 
 private extension HomeTabView {
+    func openReusedRoute(_ plan: PlannedTrip) {
+        planner.reuse(plan)
+        coordinator.showPlanner()
+    }
+
     func startPlan(_ plan: PlannedTrip) {
         container.trackingTrip.prepareNewDrive()
         if plan.requestedMode == .video {

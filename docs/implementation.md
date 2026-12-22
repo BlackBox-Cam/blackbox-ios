@@ -409,4 +409,6 @@ The planner supports up to five intermediate stops. The existing place picker ha
 
 Active video and GPS-only trips now use trusted GPS fixes to detect stationary arrival at the next pending stop. Drivers can also check in at an unvisited stop within 1 km of its planned pin. Dwell ends at manual resume or the first reliable fix at least 500 m from the observed check-in coordinate. A reliable fix at 1.5 km also advances the itinerary. Ending a drive closes any open dwell, and Summary and History show visit times and unvisited stops.
 
-Scheduled starts and trip templates are pending. Real drives are needed to verify stationary arrival and departure thresholds.
+Saved trip templates can be created from the planner and opened, edited, renamed, or deleted through its template list. History’s **Use this route again** opens a separate editable draft in the existing planner. The draft retains ordered points and compatible recording preferences, and requests a fresh preview. Arming and starting remain explicit.
+
+Scheduled starts are pending. Real drives are needed to verify stationary arrival and departure thresholds.

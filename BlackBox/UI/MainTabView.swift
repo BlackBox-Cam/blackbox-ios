@@ -4,17 +4,21 @@ struct MainTabView: View {
     private enum Destination: Hashable { case home, history, clips, settings }
 
     @State private var destination: Destination = .home
+    @State private var routeToReuse: PlannedTrip?
     let container: DependencyContainer
 
     var body: some View {
         TabView(selection: $destination) {
             Tab("Home", systemImage: Icon.home.systemName, value: .home) {
-                HomeTabView(container: container)
+                HomeTabView(container: container, routeToReuse: $routeToReuse)
                     .tabBarSurface()
             }
 
             Tab("History", systemImage: Icon.history.systemName, value: .history) {
-                HistoryTabView(container: container)
+                HistoryTabView(container: container) { plan in
+                    routeToReuse = plan
+                    destination = .home
+                }
                     .tabBarSurface()
             }
 

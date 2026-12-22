@@ -6,6 +6,7 @@ struct HistoryTabView: View {
     @State private var shareConfirmationItem: ShareConfirmationItem?
     @State private var shareErrorMessage: String?
     let container: DependencyContainer
+    let onReuse: (PlannedTrip) -> Void
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
@@ -37,7 +38,8 @@ struct HistoryTabView: View {
                         onDelete: {
                             historyRevision += 1
                             coordinator.popToRoot()
-                        }
+                        },
+                        onReuse: onReuse
                     )
                 case .videoPlayer(let sessionId, let bookmarkTime):
                     VideoPlayerView(

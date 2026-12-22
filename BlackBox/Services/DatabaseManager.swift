@@ -123,6 +123,10 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     position BLOB
                 );
                 CREATE INDEX IF NOT EXISTS tripBookmark_sessionId ON tripBookmark(sessionId, timestamp);
+                CREATE TABLE IF NOT EXISTS tripTemplate (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    payload BLOB NOT NULL
+                );
                 CREATE TABLE IF NOT EXISTS tripStopVisit (
                     sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
                     stopId TEXT NOT NULL,
@@ -266,6 +270,22 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     }
 
     // MARK: - Planned trips
+
+    func fetchTripTemplates() async throws -> [TripTemplate] {
+        try await dbQueue.read { [plannedTrips] db in try plannedTrips.templates(in: db) }
+    }
+
+    func saveTripTemplate(_ template: TripTemplate, replacing: Bool) async throws -> Bool {
+        try await dbQueue.write { [plannedTrips] db in
+            try plannedTrips.saveTemplate(template, replacing: replacing, in: db)
+        }
+    }
+
+    func deleteTripTemplate(id: String) async throws {
+        try await dbQueue.write { db in
+            try db.execute(sql: "DELETE FROM tripTemplate WHERE id = ?", arguments: [id])
+        }
+    }
 
     func armPlan(_ plan: PlannedTrip) async throws {
         try await Task.detached { [dbQueue, plannedTrips] in

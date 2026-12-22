@@ -47,6 +47,12 @@ final class PlannedTripViewModel {
     /// On by default, as the design shows it: the plan starts and stops by itself.
     var automatic = true
 
+    private(set) var templates: [TripTemplate] = []
+    private(set) var editingTemplate: TripTemplate?
+    private(set) var templateError: String?
+    private(set) var reuseNotice: String?
+    private var isReuseDraft = false
+
     private var planRevision = 0
     private var originalPlan: PlannedTrip?
     private let routing = OSRMRouteClient.configured()
@@ -72,7 +78,7 @@ final class PlannedTripViewModel {
             let plan = try await database.fetchArmedPlan()
             try Task.checkCancellation()
             guard revision == planRevision else { return }
-            if originalPlan != nil { clearDraft() }
+            if originalPlan != nil || isReuseDraft || editingTemplate != nil { clearDraft() }
             if let plan {
                 state = .armed(plan)
             } else {
@@ -115,22 +121,18 @@ final class PlannedTripViewModel {
     /// Saves the plan. Returns it, so Start now can begin recording straight away.
     @discardableResult
     func arm() async -> PlannedTrip? {
-        guard case .editing = state, !isSaving, let start, let end else { return nil }
+        guard case .editing = state, editingTemplate == nil, !isSaving, let plan = draftPlan() else { return nil }
         planRevision += 1
         isSaving = true
         defer { isSaving = false }
         message = nil
-        let route: PlannedRoute? = if case .loaded(let route) = preview { route } else { nil }
-        let plan = PlannedTrip(
-            start: start, end: end, requestedMode: mode, route: route, automatic: automatic,
-            stops: stops, usesDualCamera: mode == .video && usesDualCamera ? true : nil
-        )
         do {
             let saved: PlannedTrip
             if let originalPlan {
-                let unchanged = originalPlan.start == start && originalPlan.end == end
-                    && originalPlan.requestedMode == mode && (originalPlan.automatic == true) == automatic
-                    && originalPlan.stops == stops && originalPlan.route == route && originalPlan.usesDualCamera == plan.usesDualCamera
+                let unchanged = originalPlan.start == plan.start && originalPlan.end == plan.end
+                    && originalPlan.requestedMode == plan.requestedMode && (originalPlan.automatic == true) == automatic
+                    && originalPlan.stops == plan.stops && originalPlan.route == plan.route
+                    && originalPlan.usesDualCamera == plan.usesDualCamera
                 if unchanged {
                     guard try await database.fetchArmedPlan() == originalPlan else {
                         await reload()
@@ -151,13 +153,17 @@ final class PlannedTripViewModel {
                 saved = plan
             }
             originalPlan = nil
+            isReuseDraft = false
             state = .armed(saved)
             if saved != plan { return saved }
             if automatic { location?.requestPermission() }
             await automation?.restore()
             return saved
+        } catch EncryptedPlannedTrips.PlanError.alreadyArmed {
+            message = "Another trip is armed. Cancel it from Home before arming this route."
+            return nil
         } catch {
-            message = "Couldn't save the plan. Reopen the planner to check for an existing plan."
+            message = "Couldn't save the plan."
             return nil
         }
     }
@@ -179,7 +185,85 @@ final class PlannedTripViewModel {
         return true
     }
 
+    func reuse(_ plan: PlannedTrip, editing template: TripTemplate? = nil) {
+        guard !isSaving else { return }
+        planRevision += 1
+        clearDraft()
+        isReuseDraft = true
+        editingTemplate = template
+        start = plan.start
+        end = plan.end
+        stops = plan.stops
+        mode = plan.requestedMode
+        automatic = plan.automatic == true
+        if plan.usesDualCamera == true, mode == .video {
+            usesDualCamera = DualCameraDevices.isSupported
+            if !usesDualCamera {
+                reuseNotice = "Dual Camera is unavailable on this device. Video will use one camera."
+            }
+        }
+        state = .editing
+    }
+
+    func loadTemplates() async {
+        do {
+            let saved = try await database.fetchTripTemplates()
+            try Task.checkCancellation()
+            templates = saved.sorted {
+                $0.name.localizedStandardCompare($1.name) == .orderedAscending
+            }
+            templateError = nil
+        } catch is CancellationError {
+            return
+        } catch {
+            templateError = "Couldn’t load saved templates."
+        }
+    }
+
+    func saveTemplate(named input: String, confirmedPlan: PlannedTrip?) async -> Bool {
+        guard !isSaving, let plan = confirmedPlan ?? draftPlan() else { return false }
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return false }
+        isSaving = true
+        defer { isSaving = false }
+        let template = editingTemplate
+        let record = TripTemplate(id: template?.id ?? UUID().uuidString, name: name, plan: plan)
+        do {
+            guard try await database.saveTripTemplate(record, replacing: template != nil) else {
+                message = "This template was deleted."
+                return false
+            }
+            message = "Template saved."
+            return true
+        } catch {
+            message = "Couldn’t save the template."
+            return false
+        }
+    }
+
+    func deleteTemplate(_ template: TripTemplate) async {
+        do {
+            try await database.deleteTripTemplate(id: template.id)
+            await loadTemplates()
+        } catch {
+            templateError = "Couldn’t delete the template."
+        }
+    }
+
+    private func draftPlan() -> PlannedTrip? {
+        guard let start, let end else { return nil }
+        let route: PlannedRoute? = if case .loaded(let route) = preview { route } else { nil }
+        return PlannedTrip(
+            start: start, end: end, requestedMode: mode, route: route, automatic: automatic,
+            stops: stops, usesDualCamera: mode == .video && usesDualCamera ? true : nil
+        )
+    }
+
     private func clearDraft() {
+        message = nil
+        reuseNotice = nil
+        isReuseDraft = false
+        editingTemplate = nil
         originalPlan = nil
         start = nil
         end = nil
@@ -202,7 +286,7 @@ final class PlannedTripViewModel {
             }
             clearDraft()
             mode = plan.requestedMode
-        usesDualCamera = plan.usesDualCamera == true
+            usesDualCamera = plan.usesDualCamera == true
             automatic = plan.automatic == true
             state = .editing
             await automation?.restore()

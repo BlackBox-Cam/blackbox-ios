@@ -14,6 +14,10 @@ struct PlannedTripView: View {
     @Environment(\.dismiss) private var dismiss
     @State private var step: Step = .endpoints
     @State private var picker: PlanEndpointKind?
+    @State private var showsTemplates = false
+    @State private var namesTemplate = false
+    @State private var templateName = ""
+    @State private var planToSaveAsTemplate: PlannedTrip?
     @State private var confirmsArming = false
     @State private var armSheetHeight: CGFloat = 560
 
@@ -48,6 +52,10 @@ struct PlannedTripView: View {
                         },
                         onCancel: { Task { await viewModel.disarm(plan) } }
                     )
+                    Button("Save as template") { nameTemplate(plan) }
+                        .buttonStyle(.blackBox(.secondary))
+                    Button("Trip templates") { showsTemplates = true }
+                        .buttonStyle(.blackBox(.secondary))
                 }
             case .editing:
                 if step == .preview, let start = viewModel.start, let end = viewModel.end {
@@ -58,14 +66,16 @@ struct PlannedTripView: View {
                         onBack: { step = .endpoints },
                         onArm: { confirmsArming = true },
                         onSave: { Task { await armAndReturn() } },
-                        onStartNow: { Task { await armAndStart() } }
+                        onStartNow: { Task { await armAndStart() } },
+                        onSaveTemplate: { nameTemplate(nil) }
                     )
                 } else {
                     PlanEndpointsView(
                         viewModel: viewModel,
                         onBack: { dismiss() },
                         onDropPin: { picker = $0 },
-                        onPreview: { step = .preview }
+                        onPreview: { step = .preview },
+                        onTemplates: { showsTemplates = true }
                     )
                 }
             }
@@ -73,6 +83,30 @@ struct PlannedTripView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task { if case .loading = viewModel.state { await viewModel.load() } }
+        .sheet(isPresented: $showsTemplates) {
+            TripTemplatesView(
+                viewModel: viewModel,
+                onUse: { template in
+                    viewModel.reuse(template.plan)
+                    step = .endpoints
+                },
+                onEdit: { template in
+                    viewModel.reuse(template.plan, editing: template)
+                    step = .endpoints
+                }
+            )
+        }
+        .alert(viewModel.editingTemplate == nil ? "Save as template" : "Save template changes", isPresented: $namesTemplate) {
+            TextField("Template name", text: $templateName)
+            Button("Save") {
+                Task {
+                    let saved = await viewModel.saveTemplate(named: templateName, confirmedPlan: planToSaveAsTemplate)
+                    if saved, viewModel.editingTemplate != nil { dismiss() }
+                }
+            }
+            .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            Button("Cancel", role: .cancel) {}
+        }
         .sheet(isPresented: $confirmsArming) {
             if let start = viewModel.start, let end = viewModel.end {
                 PlanArmSheet(
@@ -135,6 +169,12 @@ struct PlannedTripView: View {
             .padding(.top, Spacing.s8)
         }
         .screenBackground()
+    }
+
+    private func nameTemplate(_ plan: PlannedTrip?) {
+        planToSaveAsTemplate = plan
+        templateName = viewModel.editingTemplate?.name ?? ""
+        namesTemplate = true
     }
 
     private func armAndReturn() async {
