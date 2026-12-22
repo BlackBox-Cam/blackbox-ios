@@ -89,11 +89,10 @@ struct PlaybackTimeline: Equatable {
     func bookmarkExcerpt(at date: Date, playbackDuration: Double) -> ClosedRange<Double>? {
         guard playbackDuration.isFinite, playbackDuration > 0,
               playbackSeconds(atRecordedDate: date, playbackDuration: playbackDuration) != nil else { return nil }
-        let lower = date.addingTimeInterval(-30)
-        let upper = date.addingTimeInterval(15)
+        let excerpt = TripBookmark.excerptWindow(at: date)
         let windows = segments.compactMap { segment -> ClosedRange<Double>? in
-            let start = max(lower, segment.recordedStart)
-            let end = min(upper, segment.recordedEnd)
+            let start = max(excerpt.lowerBound, segment.recordedStart)
+            let end = min(excerpt.upperBound, segment.recordedEnd)
             guard end > start else { return nil }
             let factor = segment.duration / segment.recordedDuration
             let a = segment.offset + start.timeIntervalSince(segment.recordedStart) * factor

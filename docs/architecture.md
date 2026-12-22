@@ -920,3 +920,7 @@ Schedule revisions own encrypted itinerary payloads. The existing trip controlle
 ### GPS-only exports
 
 `TripExportService` loads saved route evidence when the driver confirms a share or file export. PNG rendering uses the trip review metrics and offline route diagram. GPX uses the original fixes indexed by section boundaries. Both use temporary share files managed by `ShareService`.
+
+### Incident suggestion pilot
+
+`IncidentPilot` runs only in explicitly enabled Debug sessions. The active video lifecycle starts and stops motion sampling, and `IncidentSignalDetector` evaluates bounded samples without writing raw sensor streams. Pending candidates use per-trip storage with encrypted coordinates. Keep and dismiss resolve a pending candidate in a transaction, with keep inserting a bookmark under the candidate’s stable ID. Trip review checks available footage against the same excerpt window as bookmark trimming.

@@ -89,3 +89,7 @@ A bookmark clip receives a stable save attempt ID. The storage service pins its 
 ## 2026-12-22 — Scheduled trips share the recording claim
 
 Schedule confirmations keep an independent ID and revision. A recording claim binds that exact revision to a session while preserving the single ordinary armed plan. Activation and completion enqueue automatic notices through database writes that already own those transitions. This lets recovery distinguish an interrupted recording from an unstarted claim and keeps planned time separate from recording evidence.
+
+## 2026-12-22 — Keep incident suggestions in the Debug pilot
+
+The pilot uses provisional signal thresholds and synthetic replay. General release stays disabled until independently reviewed drives establish false-positive rates, missed events, and usable coverage. The manual bookmark and protected-clip workflows remain available in the release build.

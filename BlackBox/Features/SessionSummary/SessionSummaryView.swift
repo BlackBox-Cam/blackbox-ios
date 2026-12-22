@@ -104,6 +104,7 @@ struct SessionSummaryView: View {
                     onShare: onShare
                 )
                 if session.recordingMode == .video {
+                    TripIncidentSuggestionList(review: viewModel.bookmarkReview)
                     TripBookmarkList(
                         bookmarks: viewModel.bookmarkReview.bookmarks,
                         onSelect: { onBookmark($0.timestamp) },

@@ -10,18 +10,22 @@ nonisolated extension DatabaseManager {
             let mode = try String.fetchOne(db, sql: "SELECT recordingMode FROM session WHERE id = ?",
                                           arguments: [bookmark.sessionID])
             guard mode == TripRecordingMode.video.rawValue else { throw TripMediaError.ownerUnavailable }
-            let id = bookmark.id.uuidString
-            let payload = try bookmark.position.map {
-                try locationCipher.seal(
-                    JSONEncoder().encode($0), recordKind: Self.bookmarkKind,
-                    identity: [bookmark.sessionID, id]
-                )
-            }
-            try db.execute(sql: """
-                INSERT INTO tripBookmark (id, sessionId, timestamp, origin, position) VALUES (?, ?, ?, ?, ?)
-                ON CONFLICT(id) DO NOTHING
-                """, arguments: [id, bookmark.sessionID, bookmark.timestamp, bookmark.origin.rawValue, payload])
+            try Self.insertBookmark(bookmark, using: locationCipher, in: db)
         }
+    }
+
+    static func insertBookmark(_ bookmark: TripBookmark, using locationCipher: LocationPayloadCipher, in db: Database) throws {
+        let id = bookmark.id.uuidString
+        let payload = try bookmark.position.map {
+            try locationCipher.seal(
+                JSONEncoder().encode($0), recordKind: Self.bookmarkKind,
+                identity: [bookmark.sessionID, id]
+            )
+        }
+        try db.execute(sql: """
+            INSERT INTO tripBookmark (id, sessionId, timestamp, origin, position) VALUES (?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO NOTHING
+            """, arguments: [id, bookmark.sessionID, bookmark.timestamp, bookmark.origin.rawValue, payload])
     }
 
     func fetchBookmarks(sessionID: String) async throws -> [TripBookmark] {

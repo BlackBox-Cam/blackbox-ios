@@ -22,6 +22,9 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
     private(set) var bookmarkMessage: String?
+    private(set) var showsIncidentPilot = false
+    @ObservationIgnored private var incidentPilot: IncidentPilot?
+    @ObservationIgnored private var isCaptureInterrupted = false
     private(set) var isMarkingMoment = false
     @ObservationIgnored private var pendingBookmark: TripBookmark?
     private(set) var storageWarningState: StorageWarningState = .ok
@@ -333,6 +336,7 @@ final class ActiveSessionViewModel {
     }
 
     isolated deinit {
+        incidentPilot?.stop()
         pauseTask?.cancel()
         resumeTask?.cancel()
         pendingRotation?.cancel()
@@ -438,6 +442,7 @@ final class ActiveSessionViewModel {
         case .recording:
             let pausedAt = Date.now
             sessionState = .paused
+            stopIncidentPilot()
             pauseBoundaries.append(pausedAt)
             chunkEndTimes[chunkIndex] = pausedAt
             lastKnownValidLocation = nil
@@ -506,6 +511,7 @@ final class ActiveSessionViewModel {
         isPausedForStorage = false
         guard !isStopping else { return }
         traceRecorder?.resume(at: now)
+        startIncidentPilotIfEligible()
         setIdleTimerDisabled(true, reason: "resume recording")
         startTimerIfNeeded()
         startChunkRotationIfNeeded()
@@ -533,6 +539,7 @@ final class ActiveSessionViewModel {
 
         let stoppedAt = Date.now
         isStopping = true
+        stopIncidentPilot()
         defer { isStopping = false }
         closeRecordingSpan()
         traceRecorder?.pause(at: stoppedAt)
@@ -695,6 +702,7 @@ final class ActiveSessionViewModel {
         startChunkRotationIfNeeded()
         startLocationLoggingIfNeeded()
         startSpeedMonitoringIfNeeded()
+        startIncidentPilotIfEligible()
         //
         //#if DEBUG
         //        taskBag.setAutoStopTask(Task { [weak self] in
@@ -706,6 +714,23 @@ final class ActiveSessionViewModel {
         return true
     }
 
+    private func startIncidentPilotIfEligible() {
+        guard IncidentPilot.isEnabled, sessionState == .recording, !isStopping, !isCaptureInterrupted,
+              UIApplication.shared.applicationState == .active, let sessionID = currentSessionID else { return }
+        let pilot = incidentPilot ?? IncidentPilot(database: database)
+        incidentPilot = pilot
+        showsIncidentPilot = pilot.start(
+            sessionID: sessionID,
+            location: { [weak self] in self?.locationService.currentLocation },
+            traceFix: { [weak self] in self?.traceRecorder?.latestAcceptedFix }
+        )
+    }
+
+    private func stopIncidentPilot() {
+        incidentPilot?.stop()
+        showsIncidentPilot = false
+    }
+
     private func registerForLifecycleNotifications() {
         didBecomeActiveObserver = NotificationCenter.default.addObserver(
             forName: UIApplication.didBecomeActiveNotification,
@@ -713,6 +738,7 @@ final class ActiveSessionViewModel {
             queue: .main
         ) { [weak self] _ in
             Task { @MainActor in
+                self?.startIncidentPilotIfEligible()
                 self?.syncIdleTimerForSessionState(
                     reason: "app did become active"
                 )
@@ -741,6 +767,7 @@ final class ActiveSessionViewModel {
                 self.logger.warning(
                     "App will resign active while session state is \(String(describing: self.sessionState), privacy: .public)"
                 )
+                self.stopIncidentPilot()
                 self.syncIdleTimerForSessionState(
                     reason: "app will resign active"
                 )
@@ -769,6 +796,8 @@ final class ActiveSessionViewModel {
                     self.thermalMonitor.beginSystemPressureWarning()
                     self.isSystemPressureWarningActive = true
                 }
+                self.isCaptureInterrupted = true
+                self.stopIncidentPilot()
                 self.syncIdleTimerForSessionState(
                     reason: "capture interrupted (\(reason))"
                 )
@@ -785,6 +814,8 @@ final class ActiveSessionViewModel {
                     guard let self else { return }
                     self.logger.info("Capture session interruption ended")
                     self.clearSystemPressureWarningIfNeeded()
+                    self.isCaptureInterrupted = false
+                    self.startIncidentPilotIfEligible()
                     self.syncIdleTimerForSessionState(
                         reason: "capture interruption ended"
                     )
@@ -804,6 +835,7 @@ final class ActiveSessionViewModel {
                 self.logger.error(
                     "Capture session runtime error: \(message, privacy: .public)"
                 )
+                self.stopIncidentPilot()
                 self.syncIdleTimerForSessionState(
                     reason: "capture runtime error"
                 )

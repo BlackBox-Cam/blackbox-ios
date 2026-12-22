@@ -146,6 +146,15 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     id TEXT PRIMARY KEY NOT NULL,
                     payload BLOB NOT NULL
                 );
+                CREATE TABLE IF NOT EXISTS tripIncidentSuggestion (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    timestamp DATETIME NOT NULL,
+                    kind TEXT NOT NULL,
+                    state TEXT NOT NULL,
+                    position BLOB
+                );
+                CREATE INDEX IF NOT EXISTS tripIncidentSuggestion_sessionId ON tripIncidentSuggestion(sessionId);
                 CREATE TABLE IF NOT EXISTS tripStopVisit (
                     sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
                     stopId TEXT NOT NULL,

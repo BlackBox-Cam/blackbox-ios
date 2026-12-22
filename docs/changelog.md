@@ -458,3 +458,8 @@ All notable changes to this project will be documented in this file.
 
 - Added PNG summaries and GPX export to Trip Only Summary and History, with format-specific location disclosures.
 - Preserved recorded section boundaries and fix timestamps in GPX, and rendered the summary route offline with trip metrics and stop durations.
+
+## 2026-12-22 — Phase 3 incident suggestion pilot
+
+- Added opt-in Debug motion sampling and candidate filtering during active video.
+- Added suggested moment review, clip coverage status, and durable keep or dismiss through the existing bookmark workflow.

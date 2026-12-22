@@ -169,6 +169,14 @@ struct ActiveSessionView: View {
                 .frame(maxWidth: 380)
                 .padding(.top, Spacing.s16)
 
+                if viewModel.showsIncidentPilot {
+                    Text("Incident suggestion pilot is on")
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.onHud)
+                        .padding(Spacing.s8)
+                        .background(Palette.hud, in: .capsule)
+                }
+
                 Spacer(minLength: Spacing.s12)
 
                 if viewModel.sessionState == .recording || viewModel.sessionState == .paused {

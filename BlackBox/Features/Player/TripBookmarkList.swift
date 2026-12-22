@@ -15,7 +15,7 @@ struct TripBookmarkList: View {
                         Button {
                             onSelect(bookmark)
                         } label: {
-                            Label(bookmark.timestamp.formatted(date: .omitted, time: .standard), systemImage: "bookmark")
+                            Label(title(for: bookmark), systemImage: "bookmark")
                                 .frame(maxWidth: .infinity, minHeight: Metrics.touch, alignment: .leading)
                         }
                         .buttonStyle(.plain)
@@ -27,5 +27,10 @@ struct TripBookmarkList: View {
                 }
             }
         }
+    }
+
+    private func title(for bookmark: TripBookmark) -> String {
+        let time = bookmark.timestamp.formatted(date: .omitted, time: .standard)
+        return bookmark.origin == .suggestion ? "\(time) · From suggestion" : time
     }
 }

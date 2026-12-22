@@ -420,3 +420,17 @@ Hardware verification remains for locked and background wakes, notifications, an
 Trip Only Summary and History detail offer PNG and GPX through the existing share confirmation. The PNG uses the same displayed metrics and speed units, shows visited stop durations, and draws recorded sections on a local background. Sparse or missing GPS coverage is shown explicitly. The GPX contains original fixes and UTC timestamps. Pauses and GPS gaps split segments, and legacy checkpoints are exported as isolated points.
 
 The export service generates files after the driver confirms the location disclosure. Outputs stay in the temporary share directory and are removed on completion, cancellation, or failure. The exporter checks that the source trip still exists before returning the file.
+
+## Phase 3 M6 — Incident suggestion pilot
+
+A Debug build launched with `-BlackBoxIncidentPilot` samples device motion at up to 10 Hz during active foreground video. Braking candidates need a fresh, credible speed drop and corroborating horizontal acceleration. Impact candidates need a predominantly horizontal impulse and movement evidence. Mount rotation, stale speed, gaps and closely spaced candidates are filtered. The numerical thresholds are provisional.
+
+Trip Summary and History show suggested moments in the pilot configuration, including time, available location and clip coverage. Keeping a suggestion creates one bookmark with the existing playback and clip flow. Dismissal is durable. A kept bookmark stays visible as a bookmark after the pilot is disabled.
+
+### Field evaluation
+
+Use an instrumented Debug build on representative devices and mounts. Record the build, device and OS, mount position, reviewed video intervals, and whether GPS or footage was unavailable. Include ordinary driving and naturally encountered bumps, stops, and mount changes. Have a reviewer label genuine events from footage before looking at the suggestions. Compare the suggestion times to those labels and record counts for matched events, false positives, missed events, and intervals without enough evidence. Report false positives per reviewed hour, missed events per reviewed event, and usable coverage per reviewed hour.
+
+**Release decision for 2026-12-22**
+
+Keep suggestions disabled for general release. The repository contains synthetic replay and persistence regressions. Field evidence and agreed pass thresholds are pending.

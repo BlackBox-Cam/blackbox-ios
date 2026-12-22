@@ -59,6 +59,9 @@ protocol DatabaseManagerProtocol: Sendable {
     func saveBookmark(_ bookmark: TripBookmark) async throws
     func saveStopVisit(_ visit: TripStopVisit, sessionID: String) async throws
     func fetchStopVisits(sessionID: String) async throws -> [TripStopVisit]
+    func saveIncidentSuggestion(_ suggestion: TripIncidentSuggestion) async throws
+    func fetchIncidentSuggestions(sessionID: String) async throws -> [TripIncidentSuggestion]
+    func resolveIncidentSuggestion(_ suggestion: TripIncidentSuggestion, keep: Bool) async throws
     func fetchBookmarks(sessionID: String) async throws -> [TripBookmark]
     func deleteBookmark(_ bookmark: TripBookmark) async throws
     func setClipProtection(id: String, protected: Bool) async throws
