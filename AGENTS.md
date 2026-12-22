@@ -601,15 +601,15 @@ Use the [Phase 3 PRD](files/BlackBox_PRD_Phase3.md) for requirements and the [Ph
 | Requirement | Guide | When to use it |
 |---|---|---|
 | DUAL-01 | [Simultaneous front and rear recording](files/phase3/DUAL-01_Dual_Camera_Recording.md) | Camera pair support, two synchronized originals, Combined rendering and recovery. |
-| MEDIA-01 | [Trip Only media capture](files/phase3/MEDIA-01_Trip_Only_Media.md) | Foreground photo/clip capture, GPS continuity, permissions and placement. |
+| MEDIA-01 | [Trip Only media capture](files/phase3/MEDIA-01_Trip_Only_Media.md) | Foreground capture, default clip audio, the 30-second cap, GPS continuity and draft recovery. |
 | REVIEW-01 | [Trip media review and management](files/phase3/REVIEW-01_Trip_Media_Review.md) | Summary/History media, role selection, attachment controls and deletion. |
 | EVENT-01 | [Manual bookmarks](files/phase3/EVENT-01_Manual_Bookmarks.md) | Capture/playback timestamps, bookmark persistence and locating moments. |
 | PLAY-01 | [Map-synced playback](files/phase3/PLAY-01_Map_Synced_Playback.md) | Bidirectional route and video time, camera switching and GPS/media gaps. |
 | CLIP-01 | [Save and protect a bookmarked clip](files/phase3/CLIP-01_Protected_Clips.md) | Role-specific trim, saved copies, storage pressure and cleanup exclusions. |
-| STOPS-01 | [Intermediate stops, visits and dwell](files/phase3/STOPS-01_Intermediate_Stops.md) | Ordered routing, check-in, stop timing, departure and itinerary resume. |
-| SCHED-01 | [Scheduled trip starts](files/phase3/SCHED-01_Scheduled_Trip_Starts.md) | Current-location eligibility, time window, shared start claim and locked behavior. |
+| STOPS-01 | [Intermediate stops, visits and dwell](files/phase3/STOPS-01_Intermediate_Stops.md) | Five intermediate stops, ordered routing, check-in, dwell, departure and itinerary resume. |
+| SCHED-01 | [Scheduled trip starts](files/phase3/SCHED-01_Scheduled_Trip_Starts.md) | Multiple schedules from any confirmed origin, early and late arrival, missed starts, notifications and locked GPS-only starts. |
 | PLAN-01 | [Saved trip templates](files/phase3/PLAN-01_Trip_Templates.md) | Saved itinerary, reuse from History and independent edits. |
-| EXPORT-01 | [GPS-only trip exports](files/phase3/EXPORT-01_GPS_Trip_Exports.md) | GPX track segments, summary privacy and temporary export cleanup. |
+| EXPORT-01 | [GPS-only trip exports](files/phase3/EXPORT-01_GPS_Trip_Exports.md) | GPX track sections, summary images with the recorded route and speed metrics, and sharing disclosures. |
 | SUGGEST-01 | [Suggested incident bookmarks](files/phase3/SUGGEST-01_Incident_Suggestions.md) | Optional signal collection, review decisions and road-test approval. |
 
 For work that crosses feature boundaries, read the [Phase 3 integration contracts](files/BlackBox_Phase3_Implementation_Plan.md#3-integration-contracts). Keep camera, schedule, stop and storage behavior under their existing trip owners. Use the feature guides to select the relevant regression and device checks. Suggested incident bookmarks require the road-test approval specified in the plan.
