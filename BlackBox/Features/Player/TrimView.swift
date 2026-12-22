@@ -5,11 +5,13 @@ import UIKit
 struct TrimView: View {
     @State private var viewModel: TrimViewModel
     @Environment(\.dismiss) private var dismiss
+    let onSavedBookmark: ((String) -> Void)?
 
     private let minimumSelectionFraction: Double = 0.01
 
-    init(viewModel: TrimViewModel) {
+    init(viewModel: TrimViewModel, onSavedBookmark: ((String) -> Void)? = nil) {
         _viewModel = State(wrappedValue: viewModel)
+        self.onSavedBookmark = onSavedBookmark
     }
 
     var body: some View {
@@ -55,6 +57,14 @@ struct TrimView: View {
                 .lineSpacing(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
 
+                if viewModel.isBookmarkClip {
+                    if viewModel.hasBookmarkCoverageGap {
+                        Text("The excerpt skips intervals without footage.").font(.caption)
+                    }
+                    Toggle("Protect from automatic cleanup", isOn: $viewModel.protectClip)
+                        .frame(minHeight: Metrics.touch)
+                }
+
                 Spacer(minLength: 0)
 
                 Button {
@@ -68,7 +78,7 @@ struct TrimView: View {
                     }
                 }
                 .buttonStyle(.blackBox(.primary))
-                .disabled(viewModel.isExporting)
+                .disabled(viewModel.isExporting || viewModel.previewPlayer == nil)
             }
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s8)
@@ -101,10 +111,13 @@ struct TrimView: View {
                 viewModel.onAppear()
             }
             .onDisappear {
-                viewModel.stopPreview()
+                viewModel.close()
             }
             .onChange(of: viewModel.exportedClipId) { _, newValue in
-                if newValue != nil {
+                guard let id = newValue else { return }
+                if viewModel.isBookmarkClip, let onSavedBookmark {
+                    onSavedBookmark(id)
+                } else {
                     dismiss()
                 }
             }

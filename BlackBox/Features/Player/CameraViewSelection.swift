@@ -16,9 +16,7 @@ struct CameraViewSelection: View {
             .pickerStyle(.segmented)
             .frame(minHeight: Metrics.touch)
 
-            if let notice = viewModel.cameraNotice {
-                Text(notice).font(.caption)
-            } else if viewModel.selectedCameraRole != .combined, viewModel.hasCameraCoverageGaps {
+            if viewModel.cameraNotice == nil, viewModel.selectedCameraRole != .combined, viewModel.hasCameraCoverageGaps {
                 Text("This view skips intervals without footage.").font(.caption)
             }
             if viewModel.selectedCameraRole == .combined {

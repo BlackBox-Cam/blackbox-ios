@@ -20,13 +20,13 @@ nonisolated extension DatabaseManager {
     func stampAttachment(
         _ attachment: TripAttachment, at date: Date, placement: TripAttachment.Placement?
     ) async throws {
-        try await dbQueue.write { [attachmentCipher] db in
+        try await dbQueue.write { [locationCipher] db in
             try Self.requireMediaOwner(attachment.sessionID, in: db)
             try db.execute(sql: """
                 UPDATE tripAttachment SET capturedAt = ?, placement = ?
                 WHERE id = ? AND sessionId = ? AND capturedAt IS NULL AND state = 'capturing'
                 """, arguments: [
-                    date, try Self.sealedPlacement(placement, attachment: attachment, cipher: attachmentCipher),
+                    date, try Self.sealedPlacement(placement, attachment: attachment, cipher: locationCipher),
                     attachment.id.uuidString, attachment.sessionID
                 ])
         }
@@ -47,19 +47,19 @@ nonisolated extension DatabaseManager {
     }
 
     func placeAttachment(_ attachment: TripAttachment, placement: TripAttachment.Placement) async throws {
-        try await dbQueue.write { [attachmentCipher] db in
+        try await dbQueue.write { [locationCipher] db in
             try Self.requireMediaOwner(attachment.sessionID, in: db)
             try db.execute(sql: """
                 UPDATE tripAttachment SET placement = ? WHERE id = ? AND sessionId = ? AND placement IS NULL AND state = 'saved'
                 """, arguments: [
-                    try Self.sealedPlacement(placement, attachment: attachment, cipher: attachmentCipher),
+                    try Self.sealedPlacement(placement, attachment: attachment, cipher: locationCipher),
                     attachment.id.uuidString, attachment.sessionID
                 ])
         }
     }
 
     func fetchAttachments(sessionID: String?) async throws -> [TripAttachment] {
-        try await dbQueue.read { [attachmentCipher] db in
+        try await dbQueue.read { [locationCipher] db in
             let rows = try Row.fetchAll(db, sql: """
                 SELECT * FROM tripAttachment WHERE (? IS NULL OR sessionId = ?)
                 AND sessionId NOT IN (SELECT sessionId FROM tripDeletion) ORDER BY capturedAt, id
@@ -73,7 +73,7 @@ nonisolated extension DatabaseManager {
                 else { throw TripMediaError.staleAttempt }
                 let payload: Data? = row["placement"]
                 let placement = try payload.map {
-                    let opened = try attachmentCipher.open(
+                    let opened = try locationCipher.open(
                         $0, recordKind: Self.attachmentRecordKind, identity: [sessionID, id]
                     )
                     return try JSONDecoder().decode(TripAttachment.Placement.self, from: opened)

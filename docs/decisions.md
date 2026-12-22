@@ -79,3 +79,9 @@ Render Combined after the originals are committed. Intersect the saved spans to 
 Reserve an attachment under its trip before writing to a stable file inside the trip directory. Persist capture time and authenticated location metadata as soon as the camera reports the shutter or first video sample. Treat validated bytes as a draft. Publishing the draft is a SQLite state transition, so retries retain the same file and attachment ID.
 
 A trip can finish while an attachment is still being written. Startup validates interrupted files and keeps playable captures with a durable timestamp. Map placement is stored separately from captured media metadata and records whether an accepted fix was selected automatically or assigned manually later. Individual deletion removes the attachment file and record. The trip deletion path removes the entire owned directory.
+
+## ADR — Phase 3 bookmark clip ownership
+
+Keep a bookmark’s timestamp on the trip clock. Use playable media intervals to resolve excerpts and original GPS sections to resolve map positions. A recorded pause or outage contributes no fabricated timeline coverage.
+
+A bookmark clip receives a stable save attempt ID. The storage service pins its source against automatic cleanup while the editor is open and while export runs. It stages the output and persists its validation metadata before renaming it into Clips. Startup discards a staged-only export and reconciles an already-renamed copy into one library item, even when the source trip has since been removed. Clip protection is checked under the database write reservation used by automatic deletion so a protected clip cannot be selected from stale cleanup state.

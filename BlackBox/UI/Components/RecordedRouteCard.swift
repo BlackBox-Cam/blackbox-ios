@@ -10,6 +10,9 @@ struct RecordedRouteCard: View {
     let distance: String
     /// Lets a button outside the card (a trip's "View route") open the full route too.
     var showsRoute: Binding<Bool>?
+    var bookmarks: [TripBookmark] = []
+    var onBookmark: ((TripBookmark) -> Void)?
+    @State private var pendingBookmark: TripBookmark?
 
     @State private var showsRouteLocally = false
 
@@ -42,14 +45,18 @@ struct RecordedRouteCard: View {
                         .padding(.trailing, Spacing.s10)
                         .padding(.top, Spacing.s4)
                     }
-                    .fullScreenCover(isPresented: isShowingRoute) {
+                    .fullScreenCover(isPresented: isShowingRoute, onDismiss: openPendingBookmark) {
                         RouteMapScreen(
                             session: session,
                             route: route,
                             plan: viewModel.plan,
                             distance: distance,
                             formatSpeed: viewModel.formattedSpeed,
-                            onClose: { isShowingRoute.wrappedValue = false }
+                            onClose: { isShowingRoute.wrappedValue = false },
+                            bookmarks: bookmarks, onBookmark: { bookmark in
+                                pendingBookmark = bookmark
+                                isShowingRoute.wrappedValue = false
+                            }
                         )
                     }
             case .loaded(.none):
@@ -66,6 +73,12 @@ struct RecordedRouteCard: View {
         .task(id: session.id) {
             await viewModel.load(session)
         }
+    }
+
+    private func openPendingBookmark() {
+        guard let pendingBookmark else { return }
+        self.pendingBookmark = nil
+        onBookmark?(pendingBookmark)
     }
 
     private var noMap: some View {

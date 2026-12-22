@@ -67,10 +67,12 @@ struct PlaybackTimeline: Equatable {
         return segments.dropFirst().map { $0.offset / total }
     }
 
-    func recordedDate(atPlaybackSeconds seconds: Double, playbackDuration: Double) -> Date? {
+    func recordedDate(
+        atPlaybackSeconds seconds: Double, playbackDuration: Double, preferPreviousAtBoundary: Bool = false
+    ) -> Date? {
         guard seconds.isFinite, let first = segments.first else { return nil }
         let position = min(max(seconds * scale(playbackDuration), 0), mediaDuration)
-        let segment = segments.last { $0.offset <= position } ?? first
+        let segment = segments.last { preferPreviousAtBoundary ? $0.offset < position : $0.offset <= position } ?? first
         let fraction = min((position - segment.offset) / segment.duration, 1)
         return segment.recordedStart.addingTimeInterval(segment.recordedDuration * fraction)
     }
@@ -82,6 +84,36 @@ struct PlaybackTimeline: Equatable {
         else { return nil }
         let fraction = date.timeIntervalSince(segment.recordedStart) / segment.recordedDuration
         return (segment.offset + fraction * segment.duration) / scale(playbackDuration)
+    }
+
+    func bookmarkExcerpt(at date: Date, playbackDuration: Double) -> ClosedRange<Double>? {
+        guard playbackDuration.isFinite, playbackDuration > 0,
+              playbackSeconds(atRecordedDate: date, playbackDuration: playbackDuration) != nil else { return nil }
+        let lower = date.addingTimeInterval(-30)
+        let upper = date.addingTimeInterval(15)
+        let windows = segments.compactMap { segment -> ClosedRange<Double>? in
+            let start = max(lower, segment.recordedStart)
+            let end = min(upper, segment.recordedEnd)
+            guard end > start else { return nil }
+            let factor = segment.duration / segment.recordedDuration
+            let a = segment.offset + start.timeIntervalSince(segment.recordedStart) * factor
+            let b = segment.offset + end.timeIntervalSince(segment.recordedStart) * factor
+            return a...b
+        }
+        guard let a = windows.first?.lowerBound, let b = windows.last?.upperBound else { return nil }
+        let playbackScale = scale(playbackDuration)
+        let start = a / playbackScale
+        let end = min(b / playbackScale, playbackDuration)
+        return end > start ? start...end : nil
+    }
+
+    func includesGap(in playbackRange: ClosedRange<Double>, playbackDuration: Double) -> Bool {
+        let scale = scale(playbackDuration)
+        return zip(segments, segments.dropFirst()).contains { previous, next in
+            let seam = next.offset / scale
+            return playbackRange.lowerBound < seam && seam < playbackRange.upperBound &&
+                next.recordedStart.timeIntervalSince(previous.recordedEnd) > 0.001
+        }
     }
 
     private func scale(_ playbackDuration: Double) -> Double {

@@ -236,6 +236,8 @@ Phase 3 adds camera roles and measured playback duration to chunk metadata. Lega
 
 Trip Only attachments use a short-lived capture graph owned by the foreground capture screen. The app-owned GPS controller finishes independently. The attachment store owns one file and one encrypted placement record per capture. It reconciles recoverable drafts at launch before review loads them. Summary and History share the same media review model.
 
+Manual bookmarks belong to their trip clock and store optional location with the existing authenticated location envelope. Playback uses original fix identity and contiguous trace sections for map seeks. Bookmark clips hold a source reservation during selection and export. A staged file and durable publication record let recovery finish an independent clip after an interrupted rename. See [the protected clip decision](decisions.md).
+
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|
 | `DatabaseManager` | GRDB.swift (SQLite) | Structured data: sessions, location points, video chunks, edited clips |

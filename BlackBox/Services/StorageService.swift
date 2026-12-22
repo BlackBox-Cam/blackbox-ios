@@ -7,6 +7,8 @@ final class StorageService: StorageServiceProtocol {
     private let database: DatabaseManagerProtocol
     private let logger = Logger(subsystem: "blackbox", category: "trip-storage")
     private var tripDeletions: [String: Task<Void, Error>] = [:]
+    private var clipPins: [String: Set<UUID>] = [:]
+    private var clipWork: [String: [String: Task<EditedClip, Error>]] = [:]
     private var videoWork: [String: [UUID: Task<Void, Error>]] = [:]
 
     enum StorageError: Error {
@@ -14,6 +16,7 @@ final class StorageService: StorageServiceProtocol {
         case invalidAverageByteRate
         case failedToReadVolumeCapacity
         case unplayableTripOutput
+        case insufficientClipSpace
     }
 
     init(database: DatabaseManagerProtocol) {
@@ -46,19 +49,23 @@ final class StorageService: StorageServiceProtocol {
     }
 
     func storageBreakdown() async throws -> StorageBreakdown {
-        try await runFileIO {
+        let protectedClips = try await database.fetchAllClips().filter { $0.isProtected == true }
+        return try await runFileIO {
             let fileManager = FileManager.default
             let root = try Self.storageRootURL(fileManager: fileManager)
+            let protectedBytes = protectedClips.reduce(into: Int64(0)) { bytes, clip in
+                guard let url = MediaPathResolver.resolveClipURL(for: clip) else { return }
+                bytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            }
             return StorageBreakdown(
                 totalBytes: try Self.directorySize(at: root, fileManager: fileManager),
                 drivesBytes: try Self.directorySize(
-                    at: root.appending(path: "sessions", directoryHint: .isDirectory),
-                    fileManager: fileManager
+                    at: root.appending(path: "sessions", directoryHint: .isDirectory), fileManager: fileManager
                 ),
                 clipsBytes: try Self.directorySize(
-                    at: root.appending(path: "clips", directoryHint: .isDirectory),
-                    fileManager: fileManager
-                )
+                    at: root.appending(path: "clips", directoryHint: .isDirectory), fileManager: fileManager
+                ),
+                protectedClipBytes: protectedBytes
             )
         }
     }
@@ -178,7 +185,7 @@ final class StorageService: StorageServiceProtocol {
         while try await totalUsedBytes() > capBytes {
             let sessions = try await database.fetchAllSessions()
                 .filter { $0.recordingMode == .video && $0.status == "completed" &&
-                    !excludingSessionIDs.contains($0.id) && videoWork[$0.id] == nil }
+                    !excludingSessionIDs.contains($0.id) && videoWork[$0.id] == nil && clipWork[$0.id] == nil && clipPins[$0.id] == nil }
 
             guard let oldestSession = sessions.last else { return }
             try await deleteTrip(sessionID: oldestSession.id)
@@ -189,12 +196,14 @@ final class StorageService: StorageServiceProtocol {
         guard capBytes > 0 else { return }
 
         while try await totalUsedBytes() > capBytes {
-            let clips = try await database.fetchAllClips()
+            let clips = try await database.fetchAllClips().filter { $0.isProtected != true }
             let sortedClips = sortOrder.sorted(clips)
             guard let clipToDelete = sortedClips.first else { return }
 
-            try await deleteClipData(clipId: clipToDelete.id, filePath: clipToDelete.filePath)
-            try await database.deleteClip(id: clipToDelete.id)
+            let root = try Self.storageRootURL(fileManager: .default)
+            let file = MediaPathResolver.resolveClipURL(for: clipToDelete) ?? URL(fileURLWithPath: clipToDelete.filePath)
+            let thumbnail = root.appending(path: "thumbnails/\(clipToDelete.id).jpg")
+            try await database.autoDeleteClip(id: clipToDelete.id, file: file, thumbnail: thumbnail)
         }
     }
 
@@ -210,6 +219,10 @@ final class StorageService: StorageServiceProtocol {
                 for task in work.values { task.cancel() }
                 for task in work.values { _ = await task.result }
             }
+            if let work = clipWork[sessionID] {
+                for task in work.values { task.cancel() }
+                for task in work.values { _ = await task.result }
+            }
             try await deleteSessionData(sessionId: sessionID)
             try await database.deleteSession(id: sessionID)
         }
@@ -220,6 +233,7 @@ final class StorageService: StorageServiceProtocol {
 
     deinit {
         for deletion in tripDeletions.values { deletion.cancel() }
+        for work in clipWork.values { for task in work.values { task.cancel() } }
         for work in videoWork.values {
             for task in work.values { task.cancel() }
         }
@@ -236,6 +250,72 @@ final class StorageService: StorageServiceProtocol {
             }
         }
         try await database.recoverTripVideoOutputs(sessionsDirectory: sessionsDirectory())
+        for id in try await database.pendingBookmarkClipIDs() {
+            try Task.checkCancellation()
+            let paths = try bookmarkClipPaths(id: id)
+            try await database.reconcileBookmarkClip(id: id, staged: paths.staged, final: paths.final)
+        }
+    }
+
+    func pinTripForClip(sessionID: String) async throws -> UUID {
+        guard tripDeletions[sessionID] == nil, try await database.fetchSession(id: sessionID) != nil,
+              tripDeletions[sessionID] == nil else { throw CancellationError() }
+        let token = UUID()
+        clipPins[sessionID, default: []].insert(token)
+        return token
+    }
+
+    func unpinTripForClip(sessionID: String, token: UUID) async {
+        clipPins[sessionID]?.remove(token)
+        if clipPins[sessionID]?.isEmpty == true { clipPins[sessionID] = nil }
+    }
+
+    func exportBookmarkClip(
+        id: String, sessionID: String,
+        using render: @escaping @MainActor (URL) async throws -> EditedClip
+    ) async throws -> EditedClip {
+        if let existing = clipWork[sessionID]?[id] { return try await existing.value }
+        guard tripDeletions[sessionID] == nil else { throw CancellationError() }
+        let paths = try bookmarkClipPaths(id: id)
+        let work = Task { [weak self] in
+            guard let self else { throw CancellationError() }
+            if let saved = try await database.fetchEditedClip(id: id) { return saved }
+            guard try await remainingManagedBytes() > StorageWarningState.criticalThresholdBytes else {
+                throw StorageError.insufficientClipSpace
+            }
+            try await database.reserveBookmarkClip(id: id, sessionID: sessionID)
+            do {
+                let metadata = try await render(paths.staged)
+                try Task.checkCancellation()
+                let output = AVURLAsset(url: paths.staged)
+                guard try await output.load(.isPlayable), try await !output.loadTracks(withMediaType: .video).isEmpty
+                else { throw StorageError.unplayableTripOutput }
+                try Task.checkCancellation()
+                var clip = metadata
+                clip.filePath = paths.final.path
+                try await database.publishBookmarkClip(clip, sessionID: sessionID, staged: paths.staged, final: paths.final)
+                return clip
+            } catch {
+                try? await database.reconcileBookmarkClip(id: id, staged: paths.staged, final: paths.final)
+                if let saved = try? await database.fetchEditedClip(id: id) { return saved }
+                throw error
+            }
+        }
+        clipWork[sessionID, default: [:]][id] = work
+        defer {
+            clipWork[sessionID]?[id] = nil
+            if clipWork[sessionID]?.isEmpty == true { clipWork[sessionID] = nil }
+        }
+        return try await withTaskCancellationHandler {
+            try await work.value
+        } onCancel: {
+            work.cancel()
+        }
+    }
+
+    private func bookmarkClipPaths(id: String) throws -> (staged: URL, final: URL) {
+        let folder = try Self.storageRootURL(fileManager: .default).appending(path: "clips", directoryHint: .isDirectory)
+        return (folder.appending(path: "\(id).pending.mp4"), folder.appending(path: "\(id).mp4"))
     }
 
     /// The renderer writes only to its assigned staging file and cooperates with cancellation.

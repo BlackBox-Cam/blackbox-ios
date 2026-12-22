@@ -14,6 +14,8 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     let recordedRoute: RecordedRouteViewModel
 
     private let sessionId: String
+    let bookmarkReview: TripBookmarkReviewModel
+
     var attachmentStore: TripAttachmentStore { TripAttachmentStore(database: database) }
 
     private let database: DatabaseManagerProtocol
@@ -34,6 +36,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     ) {
         self.sessionId = sessionId
         self.database = database
+        bookmarkReview = TripBookmarkReviewModel(database: database)
         self.storageService = storageService
         self.sessionLibraryRefreshController = sessionLibraryRefreshController
         self.appSettings = appSettings

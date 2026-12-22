@@ -1,3 +1,4 @@
+import Foundation
 import Observation
 
 @MainActor
@@ -34,12 +35,12 @@ final class RecordingCoordinator {
         path = [.sessionSummary(sessionId: sessionId)]
     }
 
-    func showPlayer(sessionId: String) {
-        path.append(.videoPlayer(sessionId: sessionId))
+    func showPlayer(sessionId: String, bookmarkTime: Date? = nil) {
+        path.append(.videoPlayer(sessionId: sessionId, bookmarkTime: bookmarkTime))
     }
 
-    func showTrim(sessionId: String, role: TripVideoRole = .single) {
-        sheet = .trim(sessionId: sessionId, role: role)
+    func showTrim(sessionId: String, role: TripVideoRole = .single, bookmarkTime: Date? = nil) {
+        sheet = .trim(sessionId: sessionId, role: role, bookmarkTime: bookmarkTime)
     }
 
     func showMerge(sessionId: String) {
@@ -47,6 +48,11 @@ final class RecordingCoordinator {
     }
 
     /// Closes the merge flow and opens the clip it made on top of where the flow began.
+    func showSavedBookmarkClip(id: String) {
+        sheet = nil
+        path.append(.clipPlayer(clipId: id, mergeSummary: nil))
+    }
+
     func showMergedClip(clipId: String, summary: MergedClipSummary) {
         mergeFlow = nil
         path.append(.clipPlayer(clipId: clipId, mergeSummary: summary))

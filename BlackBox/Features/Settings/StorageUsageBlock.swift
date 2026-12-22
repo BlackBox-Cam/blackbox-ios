@@ -38,6 +38,15 @@ struct StorageUsageBlock: View {
                 Text("Drives \(DisplayFormatting.fileSize(breakdown.drivesBytes)) · Clips \(DisplayFormatting.fileSize(breakdown.clipsBytes))")
                     .textStyle(.label, weight: .medium)
                     .foregroundStyle(Palette.inkMuted)
+                if breakdown.protectedClipBytes > 0 {
+                    Label("Protected clips use \(DisplayFormatting.fileSize(breakdown.protectedClipBytes))", systemImage: "lock")
+                        .textStyle(.label, weight: .medium)
+                    if isNearlyFull(breakdown.totalBytes) {
+                        Text("Automatic cleanup skips protected clips. Manage protection in Clips.")
+                            .textStyle(.caption)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                }
             }
         }
         .padding(.horizontal, Spacing.s16)

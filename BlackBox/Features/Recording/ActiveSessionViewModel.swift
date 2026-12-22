@@ -21,6 +21,9 @@ final class ActiveSessionViewModel {
     private(set) var currentSpeed: String = "0"
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
+    private(set) var bookmarkMessage: String?
+    private(set) var isMarkingMoment = false
+    @ObservationIgnored private var pendingBookmark: TripBookmark?
     private(set) var storageWarningState: StorageWarningState = .ok
     private(set) var isThermallyThrottled: Bool = false
     /// When the latest segment was saved; `nil` until the first one is.
@@ -366,6 +369,30 @@ final class ActiveSessionViewModel {
         taskBag.cancelThermalMonitoringTask()
         clearSystemPressureWarningIfNeeded()
     }
+
+    func markMoment() async {
+        guard !isStopping, !isMarkingMoment, let id = currentSessionID,
+              sessionState == .recording || sessionState == .paused else { return }
+        let timestamp = Date.now
+        let fix = traceRecorder?.latestAcceptedFix
+        let placement = TripAttachmentStore.capturePlacement(at: timestamp, fixes: fix.map { [$0] } ?? [])
+        let bookmark = pendingBookmark ?? TripBookmark(
+            id: UUID(), sessionID: id, timestamp: timestamp, origin: .recording,
+            position: placement.map { .init(latitude: $0.latitude, longitude: $0.longitude) }
+        )
+        isMarkingMoment = true
+        defer { isMarkingMoment = false }
+        do {
+            try await database.saveBookmark(bookmark)
+            pendingBookmark = nil
+            bookmarkMessage = "Moment marked"
+        } catch {
+            pendingBookmark = bookmark
+            bookmarkMessage = "Couldn’t mark moment. Tap again to retry."
+        }
+    }
+
+    func dismissBookmarkMessage() { bookmarkMessage = nil }
 
     func toggleCamera() {
         guard !usesDualCamera else { return }

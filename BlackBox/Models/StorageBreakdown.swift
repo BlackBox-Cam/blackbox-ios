@@ -8,4 +8,5 @@ struct StorageBreakdown: Equatable, Sendable {
     let drivesBytes: Int64
     /// Trimmed and merged clips.
     let clipsBytes: Int64
+    var protectedClipBytes: Int64 = 0
 }

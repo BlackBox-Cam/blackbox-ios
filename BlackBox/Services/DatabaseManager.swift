@@ -6,7 +6,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     private let locationCheckpoints: EncryptedLocationCheckpoints
     private let tripTraces: EncryptedTripTraces
     private let plannedTrips: EncryptedPlannedTrips
-    let attachmentCipher: LocationPayloadCipher
+    let locationCipher: LocationPayloadCipher
 
     @concurrent
     static func openForLaunch() async throws -> DatabaseManager {
@@ -42,7 +42,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
         let key = try locationKeyStore.loadExistingKey()
         tripTraces = EncryptedTripTraces(key: key)
         plannedTrips = EncryptedPlannedTrips(key: key)
-        attachmentCipher = LocationPayloadCipher(key: key)
+        locationCipher = LocationPayloadCipher(key: key)
         dbQueue = queue
         try addMissingColumns()
     }
@@ -115,6 +115,19 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     placement BLOB
                 );
                 CREATE INDEX IF NOT EXISTS tripAttachment_sessionId ON tripAttachment(sessionId);
+                CREATE TABLE IF NOT EXISTS tripBookmark (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    timestamp DATETIME NOT NULL,
+                    origin TEXT NOT NULL,
+                    position BLOB
+                );
+                CREATE INDEX IF NOT EXISTS tripBookmark_sessionId ON tripBookmark(sessionId, timestamp);
+                CREATE TABLE IF NOT EXISTS pendingBookmarkClip (
+                    id TEXT PRIMARY KEY NOT NULL,
+                    sessionId TEXT NOT NULL,
+                    metadata BLOB
+                );
 
                 """)
 
@@ -123,6 +136,12 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
             }
 
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
+            if !clipColumns.contains("isProtected") || !clipColumns.contains("sourceRole") {
+                try db.alter(table: EditedClip.databaseTableName) { table in
+                    if !clipColumns.contains("isProtected") { table.add(column: "isProtected", .boolean) }
+                    if !clipColumns.contains("sourceRole") { table.add(column: "sourceRole", .text) }
+                }
+            }
             if !clipColumns.contains("mergeParts") {
                 try db.alter(table: EditedClip.databaseTableName) { t in
                     t.add(column: "mergeParts", .text)

@@ -6,17 +6,20 @@ struct SessionSummaryView: View {
     @State private var showsRoute = false
 
     let onPlay: () -> Void
+    let onBookmark: (Date) -> Void
     let onShare: (ShareConfirmationItem) -> Void
     let onDismiss: () -> Void
 
     init(
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
+        onBookmark: @escaping (Date) -> Void = { _ in },
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
+        self.onBookmark = onBookmark
         self.onShare = onShare
         self.onDismiss = onDismiss
     }
@@ -43,6 +46,17 @@ struct SessionSummaryView: View {
         .toolbar(.hidden, for: .tabBar)
         .task {
             viewModel.onAppear()
+        }
+        .task(id: videoSessionID) {
+            guard let id = videoSessionID else { return }
+            await viewModel.bookmarkReview.load(sessionID: id)
+        }
+        .alert("Marked moments", isPresented: Binding(
+            get: { viewModel.bookmarkReview.error != nil }, set: { if !$0 { viewModel.bookmarkReview.error = nil } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.bookmarkReview.error ?? "")
         }
         .alert(isTrip ? "Delete this trip?" : "Delete this drive?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
@@ -79,6 +93,7 @@ struct SessionSummaryView: View {
                     session: session,
                     route: viewModel.recordedRoute,
                     showsRoute: $showsRoute,
+                    bookmarks: viewModel.bookmarkReview.bookmarks, onBookmark: { onBookmark($0.timestamp) },
                     distance: viewModel.formattedDistance,
                     duration: viewModel.formattedDuration,
                     averageSpeed: viewModel.formattedAverageSpeed,
@@ -87,6 +102,13 @@ struct SessionSummaryView: View {
                     fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
                     speedChartData: viewModel.speedChartData
                 )
+                if session.recordingMode == .video {
+                    TripBookmarkList(
+                        bookmarks: viewModel.bookmarkReview.bookmarks,
+                        onSelect: { onBookmark($0.timestamp) },
+                        onDelete: { bookmark in Task { await viewModel.bookmarkReview.delete(bookmark) } }
+                    )
+                }
                 if session.recordingMode == .noMedia {
                     TripAttachmentReview(
                         sessionID: session.id, store: viewModel.attachmentStore,
@@ -160,6 +182,13 @@ struct SessionSummaryView: View {
         if viewModel.recordedRoute.plan != nil { return "\(mode) · planned trip" }
         return session.recordingMode == .video ? "Video drive" : "Trip only"
     }
+
+    private var videoSessionID: String? {
+        guard case .loaded(let session) = viewModel.session, session.recordingMode == .video else { return nil }
+        return session.id
+    }
+
+
 }
 
 #Preview {

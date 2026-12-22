@@ -16,9 +16,11 @@ final class VideoEditorService {
         composition: AVMutableComposition,
         timeRange: CMTimeRange,
         clipId: String,
+        destination: URL? = nil,
         progressHandler: @escaping @Sendable (Double) async -> Void
     ) async throws -> URL {
-        let outputURL = try clipOutputURL(for: clipId)
+        let outputURL = try destination ?? clipOutputURL(for: clipId)
+        try FileManager.default.createDirectory(at: outputURL.deletingLastPathComponent(), withIntermediateDirectories: true)
         try removeExistingFileIfNeeded(at: outputURL)
         await progressHandler(0)
 
@@ -32,6 +34,7 @@ final class VideoEditorService {
                 progressHandler: progressHandler
             )
         } catch {
+            try Task.checkCancellation()
             try removeExistingFileIfNeeded(at: outputURL)
             try await export(
                 composition: composition,

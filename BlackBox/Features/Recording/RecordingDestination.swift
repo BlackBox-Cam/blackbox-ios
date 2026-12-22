@@ -6,13 +6,13 @@ enum RecordingDestination: Hashable {
     case plannedTrip
     case sessionDetail(sessionId: String)
     case sessionSummary(sessionId: String)
-    case videoPlayer(sessionId: String)
+    case videoPlayer(sessionId: String, bookmarkTime: Date?)
     /// `mergeSummary` is set when the clip was just merged.
     case clipPlayer(clipId: String, mergeSummary: MergedClipSummary?)
 }
 
 enum RecordingSheet: Identifiable {
-    case trim(sessionId: String, role: TripVideoRole)
+    case trim(sessionId: String, role: TripVideoRole, bookmarkTime: Date?)
     case trimClip(clipId: String)
     case shareConfirmation(ShareConfirmationItem)
 

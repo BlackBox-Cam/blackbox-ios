@@ -163,12 +163,12 @@ final class DependencyContainer {
         )
     }
 
-    func makeVideoPlayerViewModel(sessionId: String) -> VideoPlayerViewModel {
+    func makeVideoPlayerViewModel(sessionId: String, bookmarkTime: Date? = nil) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             sessionId: sessionId,
             database: database,
             appSettings: appSettings,
-            storageService: storageService
+            storageService: storageService, bookmarkTime: bookmarkTime
         )
     }
 
@@ -182,9 +182,9 @@ final class DependencyContainer {
         )
     }
 
-    func makeTrimViewModel(sessionId: String, role: TripVideoRole = .single) -> TrimViewModel {
+    func makeTrimViewModel(sessionId: String, role: TripVideoRole = .single, bookmarkTime: Date? = nil) -> TrimViewModel {
         TrimViewModel(
-            sessionId: sessionId, role: role,
+            sessionId: sessionId, role: role, bookmarkTime: bookmarkTime, storageService: storageService,
             database: database,
             videoEditorService: videoEditorService,
             clipsLibraryRefreshController: clipsLibraryRefreshController

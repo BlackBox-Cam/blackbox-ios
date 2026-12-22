@@ -69,6 +69,10 @@ struct Phase2UpgradeBaselineTests {
                 try db.execute(sql: """
                     DROP TABLE tripVideoOutput;
                     DROP TABLE tripAttachment;
+                    DROP TABLE tripBookmark;
+                    DROP TABLE pendingBookmarkClip;
+                    ALTER TABLE editedClip DROP COLUMN isProtected;
+                    ALTER TABLE editedClip DROP COLUMN sourceRole;
                     DROP TABLE tripDeletion;
                     ALTER TABLE videoChunk DROP COLUMN storedRole;
                     ALTER TABLE videoChunk DROP COLUMN playableDuration;
@@ -102,6 +106,8 @@ struct Phase2UpgradeBaselineTests {
         #expect(savedClip.sourceSessionIds == clip.sourceSessionIds)
         #expect(savedClip.sourceChunkIds == clip.sourceChunkIds)
         #expect(savedClip.durationSeconds == clip.durationSeconds)
+        #expect(savedClip.isProtected == nil)
+        #expect(savedClip.sourceRole == nil)
 
         let savedChunks = try await reopened.fetchVideoChunks(sessionId: drive.id)
         #expect(savedChunks.map(\.id) == chunks.map(\.id))

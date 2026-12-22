@@ -7,6 +7,8 @@ struct DriveReviewCards: View {
     let session: Session
     let route: RecordedRouteViewModel
     @Binding var showsRoute: Bool
+    var bookmarks: [TripBookmark] = []
+    var onBookmark: ((TripBookmark) -> Void)?
     let distance: String
     let duration: String
     let averageSpeed: String
@@ -18,7 +20,10 @@ struct DriveReviewCards: View {
 
     var body: some View {
         VStack(spacing: Spacing.s12) {
-            RecordedRouteCard(session: session, viewModel: route, distance: distance, showsRoute: $showsRoute)
+            RecordedRouteCard(
+                session: session, viewModel: route, distance: distance, showsRoute: $showsRoute,
+                bookmarks: bookmarks, onBookmark: onBookmark
+            )
 
             DrivenDistanceCard(session: session, value: distance, plan: route.plan)
 

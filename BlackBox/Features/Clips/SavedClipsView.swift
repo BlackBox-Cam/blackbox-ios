@@ -136,6 +136,7 @@ private extension SavedClipsView {
                     formattedDuration: viewModel.formattedDuration(for: clip),
                     formattedFileSize: viewModel.formattedFileSize(for: clip),
                     badgeTitle: viewModel.badgeTitle(for: clip),
+                    isProtected: clip.isProtected == true,
                     onOpen: {
                         onOpenClip(clip)
                     },
@@ -146,6 +147,13 @@ private extension SavedClipsView {
                 .contextMenu {
                     Button("Share", systemImage: Icon.share.systemName) {
                         onShareClip(viewModel.shareConfirmationItem(for: clip))
+                    }
+
+                    Button(
+                        clip.isProtected == true ? "Remove protection" : "Protect clip",
+                        systemImage: clip.isProtected == true ? "lock.open" : "lock"
+                    ) {
+                        Task { await viewModel.toggleProtection(for: clip) }
                     }
 
                     Button("Delete", systemImage: Icon.trash.systemName, role: .destructive) {
@@ -187,6 +195,7 @@ private struct SavedClipCard: View {
     let formattedDuration: String
     let formattedFileSize: String
     let badgeTitle: String
+    let isProtected: Bool
     let onOpen: () -> Void
     let onShare: () -> Void
 
@@ -196,7 +205,7 @@ private struct SavedClipCard: View {
                 VideoThumbnail(image: thumbnail, cornerRadius: 0)
                     .aspectRatio(16 / 10, contentMode: .fit)
                     .overlay(alignment: .topLeading) {
-                        FootageBadge(text: badgeTitle)
+                        FootageBadge(text: isProtected ? "\(badgeTitle) · Protected" : badgeTitle)
                             .padding(Spacing.s8)
                     }
                     .overlay(alignment: .bottomTrailing) {
@@ -205,7 +214,7 @@ private struct SavedClipCard: View {
                     }
             }
             .buttonStyle(.plain)
-            .accessibilityLabel("\(badgeTitle) clip, \(title), \(formattedDuration)")
+            .accessibilityLabel("\(isProtected ? "Protected " : "")\(badgeTitle) clip, \(title), \(formattedDuration)")
             .accessibilityHint("Plays the clip")
 
             HStack(spacing: 0) {

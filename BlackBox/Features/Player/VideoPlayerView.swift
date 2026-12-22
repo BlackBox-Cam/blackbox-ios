@@ -4,9 +4,10 @@ struct VideoPlayerView: View {
     @State private var viewModel: VideoPlayerViewModel
     @State private var isFullScreen = false
     @State private var isConfirmingDelete = false
+    @State private var showsMapAndMoments = false
 
     let onTrim: (() -> Void)?
-    let onTrimCamera: ((TripVideoRole) -> Void)?
+    let onTrimCamera: ((TripVideoRole, Date?) -> Void)?
     let onMerge: (() -> Void)?
     let onShare: ((ShareConfirmationItem) -> Void)?
     /// Set when the clip was just merged: confirms it was saved. Its parts are also read
@@ -18,7 +19,7 @@ struct VideoPlayerView: View {
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
-        onTrimCamera: ((TripVideoRole) -> Void)? = nil,
+        onTrimCamera: ((TripVideoRole, Date?) -> Void)? = nil,
         onMerge: (() -> Void)? = nil,
         onShare: ((ShareConfirmationItem) -> Void)? = nil,
         mergeSummary: MergedClipSummary? = nil,
@@ -34,6 +35,13 @@ struct VideoPlayerView: View {
     }
 
     var body: some View {
+        ScrollView {
+            playerContent
+        }
+        .screenBackground()
+    }
+
+    private var playerContent: some View {
         VStack(spacing: 18) {
             PlayerHeader(
                 title: partsSummary == nil ? viewModel.formattedSessionDate : "Merged clip",
@@ -67,6 +75,47 @@ struct VideoPlayerView: View {
             )
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
+
+            if viewModel.isTripPlayback {
+                VStack(alignment: .leading, spacing: Spacing.s8) {
+                    HStack {
+                        Button("Mark moment", systemImage: "bookmark") { Task { await viewModel.markMoment() } }
+                            .frame(minHeight: Metrics.touch)
+                            .disabled(viewModel.recordedDate == nil || viewModel.isMarking)
+                        Spacer()
+                        if let bookmark = viewModel.selectedBookmark, let onTrimCamera {
+                            Button("Clip moment", systemImage: "scissors") {
+                                onTrimCamera(viewModel.selectedCameraRole ?? .single, bookmark.timestamp)
+                            }
+                            .frame(minHeight: Metrics.touch)
+                            .disabled(!viewModel.canClipBookmark)
+                        }
+                    }
+
+                    if let notice = viewModel.cameraNotice {
+                        Text(notice).font(.caption)
+                    }
+                    ForEach(viewModel.alternateCameraRoles, id: \.self) { role in
+                        Button("Switch to \(role.title)") { viewModel.selectCameraRole(role) }
+                            .frame(minHeight: Metrics.touch)
+                    }
+                    if let message = viewModel.bookmarkMessage { Text(message).font(.caption) }
+                    DisclosureGroup("Map & moments", isExpanded: $showsMapAndMoments) {
+                        switch viewModel.route {
+                        case .idle, .loading: ProgressView("Loading route…")
+                        case .loaded(.some(let route)): PlaybackRouteMap(player: viewModel, route: route)
+                        case .loaded(.none): Text("No recorded route is available.").font(.caption)
+                        case .failed(let message): Text(message).font(.caption)
+                        }
+                        TripBookmarkList(
+                            bookmarks: viewModel.bookmarks, selectedID: viewModel.selectedBookmark?.id,
+                            onSelect: viewModel.selectBookmark,
+                            onDelete: { bookmark in Task { await viewModel.deleteBookmark(bookmark) } }
+                        )
+                    }
+                }
+                .padding(.horizontal, Spacing.s20)
+            }
 
             if case .loaded = viewModel.playerState {
                 VStack(spacing: 18) {
@@ -112,7 +161,7 @@ struct VideoPlayerView: View {
                     if onTrim != nil || onTrimCamera != nil {
                         PlayerToolButton(title: "Trim", icon: .scissors) {
                             onTrim?()
-                            onTrimCamera?(viewModel.selectedCameraRole ?? .single)
+                            onTrimCamera?(viewModel.selectedCameraRole ?? .single, nil)
                         }
                         .disabled(viewModel.shareConfirmationItem == nil)
                         .accessibilityLabel(viewModel.canDeleteClip ? "Trim this clip" : "Trim this video")
@@ -186,7 +235,7 @@ struct VideoPlayerView: View {
         .onDisappear {
             // Leaving the screen stops playback; opening full screen doesn't.
             if !isFullScreen {
-                viewModel.pause()
+                viewModel.stopWhenLeaving()
             }
         }
     }

@@ -42,6 +42,17 @@ protocol DatabaseManagerProtocol: Sendable {
     func placeAttachment(_ attachment: TripAttachment, placement: TripAttachment.Placement) async throws
     func discardAttachment(_ attachment: TripAttachment, file: URL) async throws
 
+    func saveBookmark(_ bookmark: TripBookmark) async throws
+    func fetchBookmarks(sessionID: String) async throws -> [TripBookmark]
+    func deleteBookmark(_ bookmark: TripBookmark) async throws
+    func setClipProtection(id: String, protected: Bool) async throws
+
+    func reserveBookmarkClip(id: String, sessionID: String) async throws
+    func publishBookmarkClip(_ clip: EditedClip, sessionID: String, staged: URL, final: URL) async throws
+    func reconcileBookmarkClip(id: String, staged: URL, final: URL) async throws
+    func pendingBookmarkClipIDs() async throws -> [String]
+    func autoDeleteClip(id: String, file: URL, thumbnail: URL) async throws
+
     func saveEditedClip(_ clip: EditedClip) async throws
     func fetchEditedClip(id: String) async throws -> EditedClip?
     func fetchAllClips() async throws -> [EditedClip]

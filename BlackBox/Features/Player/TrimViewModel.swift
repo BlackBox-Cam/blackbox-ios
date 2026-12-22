@@ -21,6 +21,17 @@ final class TrimViewModel {
 
     var startFraction: Double = 0
     var endFraction: Double = 1
+    var protectClip = true
+    let bookmarkTime: Date?
+    private let storageService: StorageServiceProtocol?
+    @ObservationIgnored private var sourcePin: UUID?
+    @ObservationIgnored private var bookmarkAttemptID: String?
+
+    var isBookmarkClip: Bool { bookmarkTime != nil }
+    var hasBookmarkCoverageGap: Bool {
+        guard isBookmarkClip, selectedEndSeconds >= selectedStartSeconds else { return false }
+        return timeline?.includesGap(in: selectedStartSeconds...selectedEndSeconds, playbackDuration: totalDurationSeconds) == true
+    }
 
     private let source: TrimSource
     private let role: TripVideoRole
@@ -43,12 +54,16 @@ final class TrimViewModel {
     init(
         sessionId: String,
         role: TripVideoRole = .single,
+        bookmarkTime: Date? = nil,
+        storageService: StorageServiceProtocol? = nil,
         database: DatabaseManagerProtocol,
         videoEditorService: VideoEditorService,
         clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         source = .session(sessionId)
         self.role = role
+        self.bookmarkTime = bookmarkTime
+        self.storageService = storageService
         self.database = database
         self.videoEditorService = videoEditorService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
@@ -63,6 +78,8 @@ final class TrimViewModel {
     ) {
         source = .clip(clipId)
         role = .single
+        bookmarkTime = nil
+        storageService = nil
         self.database = database
         self.videoEditorService = videoEditorService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
@@ -119,6 +136,14 @@ final class TrimViewModel {
             guard let self else { return }
 
             do {
+                if isBookmarkClip, let storageService {
+                    let token = try await storageService.pinTripForClip(sessionID: sessionId)
+                    if Task.isCancelled {
+                        await storageService.unpinTripForClip(sessionID: sessionId, token: token)
+                        return
+                    }
+                    sourcePin = token
+                }
                 guard let session = try await database.fetchSession(id: sessionId) else {
                     errorMessage = "Session not found."
                     return
@@ -155,7 +180,7 @@ final class TrimViewModel {
                 let result = try await VideoCompositionBuilder.buildWithDurations(from: urls)
                 let composition = result.composition
                 let duration = try await composition.load(.duration)
-                if role == .rear || role == .front {
+                if role == .rear || role == .front || (role == .single && isBookmarkClip) {
                     for (index, duration) in result.durations.enumerated() {
                         chunks[index].playableDuration = duration
                     }
@@ -165,6 +190,16 @@ final class TrimViewModel {
                 self.session = session
                 self.composition = composition
                 self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
+                if let bookmarkTime {
+                    guard totalDurationSeconds > 0, let range = timeline?.bookmarkExcerpt(at: bookmarkTime, playbackDuration: totalDurationSeconds)
+                    else {
+                        self.composition = nil
+                        errorMessage = "This camera view has no footage at the marked moment."
+                        return
+                    }
+                    startFraction = range.lowerBound / totalDurationSeconds
+                    endFraction = range.upperBound / totalDurationSeconds
+                }
                 // The preview gets its own copy so it never shares a mutable asset with export.
                 if let previewAsset = composition.copy() as? AVComposition {
                     self.previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: previewAsset))
@@ -287,80 +322,87 @@ final class TrimViewModel {
     }
 
     func exportTrimmedClip() {
-        guard !isExporting, let composition, session != nil || sourceClip != nil else { return }
+        guard !isExporting, selectedDurationSeconds > 0, let composition, session != nil || sourceClip != nil else { return }
         stopPreview()
-
         let selectedRange = selectedStartSeconds...selectedEndSeconds
         let timeRange = CMTimeRange(
             start: CMTime(seconds: selectedRange.lowerBound, preferredTimescale: 600),
             duration: CMTime(seconds: selectedDurationSeconds, preferredTimescale: 600)
         )
-
+        let isProtected = isBookmarkClip && protectClip
+        let id = bookmarkAttemptID ?? UUID().uuidString
+        if isBookmarkClip { bookmarkAttemptID = id }
         isExporting = true
         exportProgress = 0
         errorMessage = nil
 
-        exportTask?.cancel()
         exportTask = Task { [weak self] in
             guard let self else { return }
-
-            let clipId = UUID().uuidString
-
+            defer { isExporting = false }
             do {
-                let outputURL = try await videoEditorService.exportTrimmedClip(
-                    composition: composition,
-                    timeRange: timeRange,
-                    clipId: clipId,
-                    progressHandler: { [weak self] progress in
-                        await MainActor.run {
-                            self?.exportProgress = progress
-                        }
+                if isBookmarkClip, let session, let storageService {
+                    _ = try await storageService.exportBookmarkClip(id: id, sessionID: session.id) { destination in
+                        try await self.exportSelection(
+                            id: id, composition: composition, timeRange: timeRange,
+                            range: selectedRange, destination: destination, isProtected: isProtected
+                        )
                     }
-                )
-
-                let fileSizeBytes = try fileSize(at: outputURL)
-                let clip: EditedClip
-                if let sourceClip {
-                    clip = trimmedClip(
-                        of: sourceClip,
-                        id: clipId,
-                        outputURL: outputURL,
-                        range: selectedRange,
-                        fileSizeBytes: fileSizeBytes
-                    )
-                } else if let session {
-                    let touchedChunks = touchedChunks(for: selectedRange)
-                    let sourceIDs = combinedSpans != nil ? touchedCombinedIDs(for: selectedRange) : touchedChunks.map(\.id)
-                    let metadata = role == .combined ? try await videoEditorService.exportedVideoMetadata(at: outputURL) : nil
-                    clip = EditedClip(
-                        id: clipId,
-                        sourceSessionIds: try jsonString(from: [session.id]),
-                        sourceChunkIds: try jsonString(from: sourceIDs),
-                        filePath: outputURL.path(),
-                        clipType: "trimmed",
-                        startTime: sourceDate(for: selectedRange.lowerBound),
-                        endTime: sourceDate(for: selectedRange.upperBound),
-                        durationSeconds: selectedDurationSeconds,
-                        fileSizeBytes: fileSizeBytes,
-                        codec: metadata?.codec ?? touchedChunks.first?.codec ?? "unknown",
-                        resolution: metadata?.resolution ?? touchedChunks.first?.resolution ?? "unknown"
-                    )
                 } else {
-                    isExporting = false
-                    return
+                    let clip = try await exportSelection(
+                        id: id, composition: composition, timeRange: timeRange,
+                        range: selectedRange, destination: nil, isProtected: false
+                    )
+                    try await database.saveEditedClip(clip)
                 }
-
-                try await database.saveEditedClip(clip)
                 clipsLibraryRefreshController.invalidate()
-                exportedClipId = clipId
+                exportedClipId = id
                 exportProgress = 1
             } catch is CancellationError {
                 return
+            } catch StorageService.StorageError.insufficientClipSpace {
+                errorMessage = "Storage is too full to save this clip. Free up space or review protected clips in Clips."
             } catch {
                 errorMessage = error.localizedDescription
             }
+        }
+    }
 
-            isExporting = false
+    private func exportSelection(
+        id: String, composition: AVMutableComposition, timeRange: CMTimeRange,
+        range: ClosedRange<Double>, destination: URL?, isProtected: Bool
+    ) async throws -> EditedClip {
+        let outputURL = try await videoEditorService.exportTrimmedClip(
+            composition: composition, timeRange: timeRange, clipId: id, destination: destination,
+            progressHandler: { [weak self] progress in await MainActor.run { self?.exportProgress = progress } }
+        )
+        let size = try fileSize(at: outputURL)
+        if let sourceClip {
+            return trimmedClip(of: sourceClip, id: id, outputURL: outputURL, range: range, fileSizeBytes: size)
+        }
+        guard let session else { throw CancellationError() }
+        let touched = touchedChunks(for: range)
+        let sourceIDs = combinedSpans != nil ? touchedCombinedIDs(for: range) : touched.map(\.id)
+        let metadata = role == .combined || isBookmarkClip ? try await videoEditorService.exportedVideoMetadata(at: outputURL) : nil
+        let duration = isBookmarkClip ? try await AVURLAsset(url: outputURL).load(.duration).seconds : range.upperBound - range.lowerBound
+        return EditedClip(
+            id: id, sourceSessionIds: try jsonString(from: [session.id]), sourceChunkIds: try jsonString(from: sourceIDs),
+            filePath: outputURL.path(), clipType: "trimmed",
+            startTime: sourceDate(for: range.lowerBound), endTime: sourceDate(for: range.upperBound, isEnd: true),
+            durationSeconds: duration, fileSizeBytes: size,
+            codec: metadata?.codec ?? touched.first?.codec ?? "unknown",
+            resolution: metadata?.resolution ?? touched.first?.resolution ?? "unknown",
+            isProtected: isProtected ? true : nil, sourceRole: role
+        )
+    }
+
+    func close() {
+        stopPreview()
+        exportTask?.cancel()
+        loadTask?.cancel()
+        filmstripTask?.cancel()
+        if let sourcePin, let storageService, case .session(let id) = source {
+            self.sourcePin = nil
+            Task { await storageService.unpinTripForClip(sessionID: id, token: sourcePin) }
         }
     }
 
@@ -419,8 +461,11 @@ final class TrimViewModel {
         }
     }
 
-    private func sourceDate(for compositionOffsetSeconds: Double) -> Date {
-        if let recorded = timeline?.recordedDate(atPlaybackSeconds: compositionOffsetSeconds, playbackDuration: totalDurationSeconds) {
+    private func sourceDate(for compositionOffsetSeconds: Double, isEnd: Bool = false) -> Date {
+        if let recorded = timeline?.recordedDate(
+            atPlaybackSeconds: compositionOffsetSeconds, playbackDuration: totalDurationSeconds,
+            preferPreviousAtBoundary: isEnd
+        ) {
             return recorded
         }
         var remainingOffset = max(compositionOffsetSeconds, 0)

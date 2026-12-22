@@ -80,6 +80,9 @@ struct HomeTabView: View {
                             onPlay: { id in
                                 coordinator.showPlayer(sessionId: id)
                             },
+                            onBookmark: { time in
+                                coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
+                            },
                             onShare: { item in
                                 coordinator.sheet = .shareConfirmation(item)
                             },
@@ -96,6 +99,9 @@ struct HomeTabView: View {
                             onPlay: {
                                 coordinator.showPlayer(sessionId: sessionId)
                             },
+                            onBookmark: { time in
+                                coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
+                            },
                             onShare: { item in
                                 coordinator.sheet = .shareConfirmation(item)
                             },
@@ -104,11 +110,11 @@ struct HomeTabView: View {
                                 coordinator.popToRoot()
                             }
                         )
-                    case .videoPlayer(let sessionId):
+                    case .videoPlayer(let sessionId, let bookmarkTime):
                         VideoPlayerView(
-                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
-                            onTrimCamera: { role in
-                                coordinator.showTrim(sessionId: sessionId, role: role)
+                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId, bookmarkTime: bookmarkTime),
+                            onTrimCamera: { role, bookmarkTime in
+                                coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmarkTime)
                             },
                             onMerge: {
                                 coordinator.showMerge(sessionId: sessionId)
@@ -165,9 +171,10 @@ struct HomeTabView: View {
         .animation(.easeInOut(duration: 0.2), value: accessOff)
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
-            case .trim(let sessionId, let role):
+            case .trim(let sessionId, let role, let bookmarkTime):
                 TrimView(
-                    viewModel: container.makeTrimViewModel(sessionId: sessionId, role: role)
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId, role: role, bookmarkTime: bookmarkTime),
+                    onSavedBookmark: { coordinator.showSavedBookmarkClip(id: $0) }
                 )
             case .trimClip(let clipId):
                 TrimView(

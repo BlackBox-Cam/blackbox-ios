@@ -16,6 +16,8 @@ struct RouteMapScreen: View {
     let distance: String
     let formatSpeed: (Double?) -> String
     let onClose: () -> Void
+    var bookmarks: [TripBookmark] = []
+    var onBookmark: ((TripBookmark) -> Void)?
 
     @State private var style: Style = .map
     @State private var showsPlanned = false
@@ -98,6 +100,17 @@ struct RouteMapScreen: View {
                             .stroke(Palette.surfaceRaised, style: StrokeStyle(lineWidth: 9, lineCap: .round, lineJoin: .round))
                         MapPolyline(coordinates: section.coordinates)
                             .stroke(Palette.accent, style: StrokeStyle(lineWidth: 5, lineCap: .round, lineJoin: .round))
+                    }
+                }
+
+                ForEach(bookmarks) { bookmark in
+                    if let point = bookmark.position {
+                        Annotation("Marked moment", coordinate: .init(latitude: point.latitude, longitude: point.longitude)) {
+                            Button("Open marked moment", systemImage: "bookmark.fill") { onBookmark?(bookmark) }
+                                .labelStyle(.iconOnly)
+                                .frame(width: Metrics.touch, height: Metrics.touch)
+                                .background(.regularMaterial, in: .circle)
+                        }
                     }
                 }
 

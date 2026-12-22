@@ -1,7 +1,7 @@
 import Foundation
 import GRDB
 
-struct EditedClip: Codable, Identifiable, Sendable {
+nonisolated struct EditedClip: Codable, Identifiable, Sendable {
     var id: String = UUID().uuidString
     var sourceSessionIds: String // JSON array
     var sourceChunkIds: String // JSON array
@@ -17,6 +17,8 @@ struct EditedClip: Codable, Identifiable, Sendable {
     /// A merged clip's parts as JSON (`MergedClipSummary`); `nil` for other clips and for
     /// clips merged before this was recorded.
     var mergeParts: String? = nil
+    var isProtected: Bool? = nil
+    var sourceRole: TripVideoRole? = nil
 }
 
 nonisolated extension EditedClip: FetchableRecord, PersistableRecord {

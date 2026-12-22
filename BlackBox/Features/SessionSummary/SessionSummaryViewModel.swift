@@ -14,6 +14,8 @@ final class SessionSummaryViewModel {
     let recordedRoute: RecordedRouteViewModel
 
     private let sessionId: String
+    let bookmarkReview: TripBookmarkReviewModel
+
     var attachmentStore: TripAttachmentStore { TripAttachmentStore(database: database) }
 
     private let database: DatabaseManagerProtocol
@@ -30,6 +32,7 @@ final class SessionSummaryViewModel {
     ) {
         self.sessionId = sessionId
         self.database = database
+        bookmarkReview = TripBookmarkReviewModel(database: database)
         self.storageService = storageService
         self.appSettings = appSettings
         self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)

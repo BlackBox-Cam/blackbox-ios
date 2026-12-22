@@ -1,5 +1,6 @@
 internal import AVFoundation
 import Observation
+import MapKit
 
 @MainActor
 @Observable
@@ -26,9 +27,20 @@ final class VideoPlayerViewModel {
     private var selectedFileSize: Int64 = 0
     private var selectedAudioIncluded: Bool?
     @ObservationIgnored private var requestedRecordedDate: Date?
+    @ObservationIgnored private var seekID: UUID?
+    private let initialBookmarkTime: Date?
 
     private(set) var isDeleting = false
     private(set) var deleteErrorMessage: String?
+
+    private(set) var route: Loadable<RecordedRoute?> = .idle
+    private(set) var bookmarks: [TripBookmark] = []
+    private(set) var bookmarkMessage: String?
+    private(set) var isMarking = false
+    private(set) var selectedBookmark: TripBookmark?
+    @ObservationIgnored private var pendingBookmark: TripBookmark?
+    @ObservationIgnored private var reviewTask: Task<Void, Never>?
+    @ObservationIgnored private var cameraTimelines: [TripVideoRole: PlaybackTimeline] = [:]
 
     private let source: PlaybackSource
     private let database: DatabaseManagerProtocol
@@ -47,9 +59,11 @@ final class VideoPlayerViewModel {
 
     init(
         sessionId: String, database: DatabaseManagerProtocol, appSettings: AppSettings,
-        storageService: StorageServiceProtocol? = nil
+        storageService: StorageServiceProtocol? = nil, bookmarkTime: Date? = nil
     ) {
         source = .session(sessionId)
+        initialBookmarkTime = bookmarkTime
+        requestedRecordedDate = bookmarkTime
         self.database = database
         self.appSettings = appSettings
         self.storageService = storageService
@@ -64,6 +78,7 @@ final class VideoPlayerViewModel {
         clipsLibraryRefreshController: ClipsLibraryRefreshController? = nil
     ) {
         source = .clip(clipId)
+        initialBookmarkTime = nil
         self.database = database
         self.appSettings = appSettings
         self.storageService = storageService
@@ -107,14 +122,16 @@ final class VideoPlayerViewModel {
     }
 
     func onAppear() {
-        guard case .idle = playerState else { return }
-        loadPlayer()
+        if case .idle = playerState { loadPlayer() }
+        loadTripReview()
     }
 
     func loadPlayer() {
         loadTask?.cancel()
+        seekID = nil
         if case .loaded(let previous) = playerState {
             previous.pause()
+            previous.currentItem?.cancelPendingSeeks()
             if let timeObserver { previous.removeTimeObserver(timeObserver) }
         }
         timeObserver = nil
@@ -205,10 +222,23 @@ final class VideoPlayerViewModel {
         let role = selectedCameraRole ?? .single
         let combined = outputs.first { $0.role == .combined }
         combinedState = combined?.state
+        cameraTimelines = [:]
+        if usesDualCamera {
+            let originals = resolved.map { $0.0 }
+            for role in [TripVideoRole.rear, .front] {
+                cameraTimelines[role] = PlaybackTimeline(chunks: originals, role: role)
+            }
+            if let combined, MediaPathResolver.resolveTripVideoOutputURL(for: combined) != nil {
+                let ranges = combined.recordedSpans?.map(\.range)
+                    ?? CombinedVideoCoverage(chunks: originals).sections.map(\.range)
+                cameraTimelines[.combined] = PlaybackTimeline(ranges: ranges)
+            }
+        }
 
         if role == .combined {
             guard let combined, let url = MediaPathResolver.resolveTripVideoOutputURL(for: combined) else {
                 playerState = combinedState == .pending ? .loading : .failed("Combined video is unavailable.")
+                if requestedRecordedDate != nil { cameraNotice = "Combined is unavailable at the requested moment." }
                 return
             }
             let ranges = combined.recordedSpans?.map(\.range)
@@ -229,6 +259,9 @@ final class VideoPlayerViewModel {
             playerState = .failed(usesDualCamera
                 ? "\(role.title) footage is unavailable."
                 : "This drive’s video files are no longer on this phone.")
+            if usesDualCamera, requestedRecordedDate != nil {
+                cameraNotice = "This view has no footage at that moment."
+            }
             return
         }
         let player: AVPlayer
@@ -297,6 +330,117 @@ final class VideoPlayerViewModel {
         }
     }
 
+    var isTripPlayback: Bool {
+        if case .session = source { return true }
+        return false
+    }
+
+    var playbackCoordinate: CLLocationCoordinate2D? {
+        guard let recordedDate, case .loaded(let route) = route else { return nil }
+        return route?.playbackCoordinate(at: recordedDate)
+    }
+
+    var alternateCameraRoles: [TripVideoRole] {
+        guard let date = requestedRecordedDate, cameraNotice != nil else { return [] }
+        return [TripVideoRole.rear, .front, .combined].filter { role in
+            role != selectedCameraRole && cameraTimelines[role]?.playbackSeconds(atRecordedDate: date, playbackDuration: 0) != nil
+        }
+    }
+
+    func seek(toRecordedTime date: Date) {
+        requestedRecordedDate = date
+        guard case .loaded = playerState,
+              let position = timeline?.playbackSeconds(atRecordedDate: date, playbackDuration: durationSeconds)
+        else {
+            pause()
+            cameraNotice = "This view has no footage at that moment."
+            return
+        }
+        seek(toSeconds: position, preserveRecordedRequest: true)
+    }
+
+    func seek(from coordinate: CLLocationCoordinate2D) {
+        guard case .loaded(let route) = route,
+              let time = route?.playbackAnchor(near: coordinate, preferredTime: requestedRecordedDate ?? recordedDate)
+        else {
+            requestedRecordedDate = nil
+            cameraNotice = "No recorded GPS point or section is available here."
+            return
+        }
+        selectedBookmark = nil
+        seek(toRecordedTime: time)
+    }
+
+    func selectBookmark(_ bookmark: TripBookmark) {
+        selectedBookmark = bookmark
+        seek(toRecordedTime: bookmark.timestamp)
+    }
+
+    var canClipBookmark: Bool {
+        guard let selectedBookmark, case .loaded = playerState else { return false }
+        return timeline?.playbackSeconds(atRecordedDate: selectedBookmark.timestamp, playbackDuration: durationSeconds) != nil
+    }
+
+    func markMoment() async {
+        guard case .session(let id) = source, !isMarking, let date = recordedDate else { return }
+        isMarking = true
+        defer { isMarking = false }
+        if case .loading = route { await reviewTask?.value }
+        let recordedPosition: TripBookmark.Position?
+        if case .loaded(let loadedRoute) = route, let point = loadedRoute?.playbackCoordinate(at: date) {
+            recordedPosition = .init(latitude: point.latitude, longitude: point.longitude)
+        } else {
+            recordedPosition = nil
+        }
+        let bookmark = pendingBookmark ?? TripBookmark(
+            id: UUID(), sessionID: id, timestamp: date, origin: .playback, position: recordedPosition
+        )
+        do {
+            try await database.saveBookmark(bookmark)
+            pendingBookmark = nil
+            bookmarks = try await database.fetchBookmarks(sessionID: id)
+            selectedBookmark = bookmarks.first { $0.id == bookmark.id }
+            bookmarkMessage = "Moment marked"
+        } catch {
+            pendingBookmark = bookmark
+            bookmarkMessage = "Couldn’t mark moment. Tap again to retry."
+        }
+    }
+
+    func deleteBookmark(_ bookmark: TripBookmark) async {
+        do {
+            try await database.deleteBookmark(bookmark)
+            bookmarks.removeAll { $0.id == bookmark.id }
+            if selectedBookmark?.id == bookmark.id { selectedBookmark = nil }
+        } catch {
+            bookmarkMessage = "Couldn’t delete moment."
+        }
+    }
+
+    private func loadTripReview() {
+        guard case .session(let id) = source, reviewTask == nil else { return }
+        route = .loading
+        reviewTask = Task { [weak self] in
+            guard let self else { return }
+            do {
+                guard let session = try await database.fetchSession(id: id) else { route = .loaded(nil); return }
+                if let saved = try? await database.fetchBookmarks(sessionID: id), !Task.isCancelled {
+                    bookmarks = saved
+                    if selectedBookmark == nil, let date = initialBookmarkTime {
+                        selectedBookmark = saved.first { abs($0.timestamp.timeIntervalSince(date)) < 0.001 }
+                    }
+                }
+                let loaded = try await RecordedRouteLoader(database: database).load(session)
+                try Task.checkCancellation()
+                route = .loaded(loaded)
+            } catch is CancellationError {
+                route = .idle
+            } catch {
+                route = .failed("The recorded route could not be loaded.")
+            }
+        }
+    }
+
     // MARK: - Transport
 
     func togglePlayPause() {
@@ -347,17 +491,40 @@ final class VideoPlayerViewModel {
         }
     }
 
-    private func seek(toSeconds seconds: Double) {
+    private func seek(toSeconds seconds: Double, preserveRecordedRequest: Bool = false) {
         guard case .loaded(let player) = playerState else { return }
-        requestedRecordedDate = nil
+        if !preserveRecordedRequest { requestedRecordedDate = nil }
         cameraNotice = nil
         let target = min(max(seconds, 0), durationSeconds)
+        let request = UUID()
+        seekID = request
         currentSeconds = target
+        player.currentItem?.cancelPendingSeeks()
         player.seek(
             to: CMTime(seconds: target, preferredTimescale: 600),
-            toleranceBefore: .zero,
-            toleranceAfter: .zero
-        )
+            toleranceBefore: .zero, toleranceAfter: .zero
+        ) { [weak self] completed in
+            Task { @MainActor [weak self] in
+                guard let self, seekID == request else { return }
+                seekID = nil
+                if completed { requestedRecordedDate = nil }
+            }
+        }
+    }
+
+    func stopWhenLeaving() {
+        pause()
+        seekID = nil
+        if case .loaded(let player) = playerState { player.currentItem?.cancelPendingSeeks() }
+        if case .loading = playerState {
+            loadTask?.cancel()
+            playerState = .idle
+        }
+        if case .loading = route {
+            reviewTask?.cancel()
+            reviewTask = nil
+            route = .idle
+        }
     }
 
     // MARK: - Display
@@ -457,6 +624,7 @@ final class VideoPlayerViewModel {
             selectedAudioIncluded = !tracks.isEmpty
         }
         guard !Task.isCancelled else { return }
+        let observedPlayer = ObjectIdentifier(player)
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -464,14 +632,16 @@ final class VideoPlayerViewModel {
             // Only `self`, weakly: the player keeps this closure, so capturing the player
             // would keep it alive forever.
             MainActor.assumeIsolated {
-                self?.handleTimeUpdate(time)
+                guard let self, case .loaded(let current) = self.playerState,
+                      ObjectIdentifier(current) == observedPlayer else { return }
+                self.handleTimeUpdate(time)
             }
         }
 
         playerState = .loaded(player)
         if let requestedRecordedDate {
             if let position = timeline?.playbackSeconds(atRecordedDate: requestedRecordedDate, playbackDuration: durationSeconds) {
-                seek(toSeconds: position)
+                seek(toSeconds: position, preserveRecordedRequest: true)
             } else {
                 cameraNotice = "This view has no footage at that moment."
             }
@@ -480,7 +650,7 @@ final class VideoPlayerViewModel {
 
     /// Also fires when playback starts, stops or jumps, so play state stays in step.
     private func handleTimeUpdate(_ time: CMTime) {
-        guard !isScrubbing, case .loaded(let player) = playerState else { return }
+        guard seekID == nil, !isScrubbing, case .loaded(let player) = playerState else { return }
 
         if time.seconds.isFinite {
             currentSeconds = min(max(time.seconds, 0), durationSeconds)
@@ -544,6 +714,7 @@ final class VideoPlayerViewModel {
 
     deinit {
         loadTask?.cancel()
+        reviewTask?.cancel()
     }
 }
 

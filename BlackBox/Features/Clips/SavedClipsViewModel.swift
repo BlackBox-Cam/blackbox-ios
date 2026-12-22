@@ -82,6 +82,15 @@ final class SavedClipsViewModel {
         errorMessage = nil
     }
 
+    func toggleProtection(for clip: EditedClip) async {
+        do {
+            try await database.setClipProtection(id: clip.id, protected: clip.isProtected != true)
+            refresh()
+        } catch {
+            presentError(title: "Couldn’t change protection", message: error.localizedDescription)
+        }
+    }
+
     func deleteClip(_ clip: EditedClip) {
         guard !isDeleting else { return }
 

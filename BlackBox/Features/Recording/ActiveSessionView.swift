@@ -171,6 +171,26 @@ struct ActiveSessionView: View {
 
                 Spacer(minLength: Spacing.s12)
 
+                if viewModel.sessionState == .recording || viewModel.sessionState == .paused {
+                    HStack {
+                        Button("Mark moment", systemImage: "bookmark") {
+                            Task { await viewModel.markMoment() }
+                        }
+                        .buttonStyle(.bordered)
+                        .frame(minHeight: Metrics.touch)
+                        .disabled(viewModel.isMarkingMoment)
+                        if let message = viewModel.bookmarkMessage {
+                            Text(message).font(.caption)
+                                .padding(Spacing.s4)
+                                .background(.regularMaterial, in: .capsule)
+                                .task(id: message) {
+                                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
+                                    viewModel.dismissBookmarkMessage()
+                                }
+                        }
+                    }
+                }
+
                 HStack(alignment: .bottom) {
                     SpeedDisplay(
                         currentSpeed: viewModel.currentSpeed,

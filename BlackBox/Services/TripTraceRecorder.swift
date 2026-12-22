@@ -24,6 +24,7 @@ final class TripTraceRecorder {
     @ObservationIgnored private var committedDistance = TripDistanceAccumulator()
 
     var distance: TripDistance { liveDistance.result(isIncomplete: incompleteCoverage) }
+    var latestAcceptedFix: TripTraceFix? { liveDistance.lastFix }
     private var nextUpdateSequence = 0
     private var retryAfter: ContinuousClock.Instant?
     @ObservationIgnored private var updateTask: Task<Void, Never>?

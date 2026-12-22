@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-22 — Phase 3 M4 bookmarks and protected clips
+
+- Added timestamped manual bookmarks and route-synced seeks with explicit GPS and camera gaps.
+- Added role-specific bookmark excerpts, protected clip controls and storage accounting.
+- Added synthetic coverage for timeline boundaries, loop anchors, clip recovery and cleanup protection.
+
 ## 2026-12-22 — Phase 3 M3 Trip Only attachments
 
 - Added in-trip photo and short-video capture with microphone controls and recoverable drafts.

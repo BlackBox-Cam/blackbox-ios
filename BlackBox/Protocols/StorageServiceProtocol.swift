@@ -39,6 +39,12 @@ protocol StorageServiceProtocol: Sendable {
         sessionID: String, role: TripVideoRole,
         using render: @escaping @Sendable (URL) async throws -> [TripVideoOutput.RecordedSpan]
     ) async throws -> URL?
+    func pinTripForClip(sessionID: String) async throws -> UUID
+    func unpinTripForClip(sessionID: String, token: UUID) async
+    func exportBookmarkClip(
+        id: String, sessionID: String,
+        using render: @escaping @MainActor (URL) async throws -> EditedClip
+    ) async throws -> EditedClip
     func deleteTrip(sessionID: String) async throws
     func deleteSessionData(sessionId: String) async throws
     func deleteClipData(clipId: String, filePath: String) async throws

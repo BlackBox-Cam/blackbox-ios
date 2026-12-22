@@ -93,7 +93,7 @@ nonisolated struct RecordedRouteLoader: Sendable {
 
         let renderingSections = try sections.compactMap { section -> RecordedRoute.Section? in
             guard let first = section.first else { return nil }
-            return try RecordedRoute.Section(id: first.id, coordinates: simplify(section))
+            return try RecordedRoute.Section(id: first.id, coordinates: simplify(section), lastFixID: section.last?.id)
         }
         return RecordedRoute(fixes: fixes, sections: renderingSections, coverage: coverage, region: region)
     }
