@@ -17,8 +17,25 @@ struct DriveReviewCards: View {
     /// `nil` for a trip, which has no video file.
     let fileSize: String?
     let speedChartData: SpeedChartData?
+    var onShare: ((ShareConfirmationItem) -> Void)?
+
+    private var exportMetrics: TripExportRequest.Metrics {
+        let hasSpeed: Bool
+        if case .loaded(let recorded) = route.route {
+            hasSpeed = recorded?.fixes.contains { fix in
+                fix.speedKmh.map { $0.isFinite && $0 >= 0 } ?? false
+            } ?? false
+        } else {
+            hasSpeed = false
+        }
+        return TripExportRequest.Metrics(
+            duration: duration, distance: distance, averageSpeed: averageSpeed,
+            topSpeed: topSpeed, hasSpeed: hasSpeed
+        )
+    }
 
     var body: some View {
+        let metrics = exportMetrics
         VStack(spacing: Spacing.s12) {
             RecordedRouteCard(
                 session: session, viewModel: route, distance: distance, showsRoute: $showsRoute,
@@ -29,8 +46,8 @@ struct DriveReviewCards: View {
 
             HStack(spacing: Spacing.s10) {
                 SessionSummaryMetricCard(title: "Duration", value: duration, size: .regular)
-                SessionSummaryMetricCard(title: "Average", value: averageSpeed, size: .regular)
-                SessionSummaryMetricCard(title: "Top speed", value: topSpeed, size: .regular)
+                SessionSummaryMetricCard(title: "Average", value: session.recordingMode == .noMedia ? metrics.averageSpeed : averageSpeed, size: .regular)
+                SessionSummaryMetricCard(title: "Top speed", value: session.recordingMode == .noMedia ? metrics.topSpeed : topSpeed, size: .regular)
             }
 
             HStack(spacing: Spacing.s10) {
@@ -45,6 +62,11 @@ struct DriveReviewCards: View {
             }
 
             DriveReviewNotices(session: session, plan: route.plan)
+
+            if session.recordingMode == .noMedia, session.endTime != nil,
+               let onShare, case .loaded(let recorded) = route.route {
+                TripExportMenu(session: session, metrics: metrics, hasRoute: recorded != nil, onShare: onShare)
+            }
 
             if let speedChartData {
                 SpeedChartCard(data: speedChartData)

@@ -30,7 +30,7 @@ final class ThumbnailStore {
     func thumbnail(for source: ShareSource) -> UIImage? {
         switch source {
         case .session(let sessionId): imagesBySessionID[sessionId]
-        case .cameraView: nil
+        case .cameraView, .tripExport: nil
         case .file(let url): imagesByFileURL[url]
         }
     }
@@ -39,7 +39,7 @@ final class ThumbnailStore {
         switch source {
         case .session(let sessionId):
             await loadThumbnail(forSession: sessionId)
-        case .cameraView:
+        case .cameraView, .tripExport:
             return
         case .file(let url):
             guard imagesByFileURL[url] == nil,

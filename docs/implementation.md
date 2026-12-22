@@ -414,3 +414,9 @@ Saved trip templates can be created from the planner and opened, edited, renamed
 Scheduled trips can be created from a confirmed itinerary and edited or cancelled in the planner. Each schedule keeps its chosen time zone, revision, requested mode, and separate actual start time. A fresh fix gates automatic starts. Early starts require a verified entrance, and missed starts distinguish an overlapping trip from waiting for arrival. Background starts require Always location access and fall back to Trip Only. Local reminders and recording notifications use the saved schedule and durable trip transitions.
 
 Hardware verification remains for locked and background wakes, notifications, and stop detection during real drives. The schedule region monitor registers the earliest 19 eligible origins and reserves a condition for ordinary plan automation. Foreground evaluation considers the full schedule list.
+
+## Phase 3 M6 — GPS-only trip exports
+
+Trip Only Summary and History detail offer PNG and GPX through the existing share confirmation. The PNG uses the same displayed metrics and speed units, shows visited stop durations, and draws recorded sections on a local background. Sparse or missing GPS coverage is shown explicitly. The GPX contains original fixes and UTC timestamps. Pauses and GPS gaps split segments, and legacy checkpoints are exported as isolated points.
+
+The export service generates files after the driver confirms the location disclosure. Outputs stay in the temporary share directory and are removed on completion, cancellation, or failure. The exporter checks that the source trip still exists before returning the file.

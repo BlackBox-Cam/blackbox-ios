@@ -114,11 +114,15 @@ struct HistoryTabView: View {
                 onExport: {
                     shareConfirmationItem = nil
                     Task {
-                        try? await container.shareService.exportToFiles(
-                            item: item,
-                            database: container.database,
-                            videoEditorService: container.videoEditorService
-                        )
+                        do {
+                            try await container.shareService.exportToFiles(
+                                item: item,
+                                database: container.database,
+                                videoEditorService: container.videoEditorService
+                            )
+                        } catch {
+                            shareErrorMessage = error.localizedDescription
+                        }
                     }
                 },
                 onCancel: {

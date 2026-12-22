@@ -916,3 +916,7 @@ The `tripTemplate` table stores named plans independently from armed and recorde
 ### Scheduled trip starts
 
 Schedule revisions own encrypted itinerary payloads. The existing trip controller and database claim bind a specific revision to a recording session in one transaction. Successful activation records the actual start separately. Location regions prompt verification, while a time check reconciles due schedules when the app can run. Scheduled starts use fresh fixes and GPS-only mode in the background. Stable reminder IDs and an event table allow notification requests to be reconciled without exposing endpoints in their content.
+
+### GPS-only exports
+
+`TripExportService` loads saved route evidence when the driver confirms a share or file export. PNG rendering uses the trip review metrics and offline route diagram. GPX uses the original fixes indexed by section boundaries. Both use temporary share files managed by `ShareService`.

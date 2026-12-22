@@ -453,3 +453,8 @@ All notable changes to this project will be documented in this file.
 
 - Added one-time schedules, revision-checked edits and cancellation, explicit Start now, and missed-start reasons.
 - Added location and time evaluation, shared recording claims, and local reminders and recording notices.
+
+## 2026-12-22 — Phase 3 GPS-only trip exports
+
+- Added PNG summaries and GPX export to Trip Only Summary and History, with format-specific location disclosures.
+- Preserved recorded section boundaries and fix timestamps in GPX, and rendered the summary route offline with trip metrics and stop durations.

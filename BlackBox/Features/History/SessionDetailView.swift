@@ -187,7 +187,8 @@ private extension SessionDetailView {
                     topSpeed: viewModel.formattedTopSpeed,
                     locationPoints: viewModel.formattedLocationPointCount,
                     fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
-                    speedChartData: viewModel.speedChartData
+                    speedChartData: viewModel.speedChartData,
+                    onShare: onShare
                 )
                 if session.recordingMode == .video {
                     TripBookmarkList(

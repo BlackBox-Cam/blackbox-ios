@@ -40,6 +40,7 @@ final class ShareService {
         )
 
         do {
+            try Task.checkCancellation()
             try present(.share(asset))
         } catch {
             cleanup(asset.cleanupURLs)
@@ -55,6 +56,7 @@ final class ShareService {
         )
 
         do {
+            try Task.checkCancellation()
             try present(.export(asset))
         } catch {
             cleanup(asset.cleanupURLs)
@@ -94,6 +96,8 @@ final class ShareService {
         videoEditorService: VideoEditorService
     ) async throws -> URL {
         switch item.source {
+        case .tripExport(let request):
+            return try await TripExportService(database: database).file(for: request)
         case .file(let url):
             guard let resolvedURL = MediaPathResolver.resolveClipURL(from: url) else {
                 throw ShareServiceError.missingFile
@@ -181,19 +185,26 @@ final class ShareService {
 
         switch request {
         case .share(let asset):
-            let itemProvider = NSItemProvider()
-            itemProvider.suggestedName = asset.fileURL.deletingPathExtension().lastPathComponent
-            itemProvider.registerFileRepresentation(
-                forTypeIdentifier: UTType.mpeg4Movie.identifier,
-                fileOptions: [],
-                visibility: .all
-            ) { completion in
-                completion(asset.fileURL, false, nil)
-                return nil
+            let activityItems: [Any]
+            if asset.fileURL.pathExtension.lowercased() == "gpx" {
+                activityItems = [asset.fileURL]
+            } else {
+                let itemProvider = NSItemProvider()
+                itemProvider.suggestedName = asset.fileURL.deletingPathExtension().lastPathComponent
+                let type = UTType(filenameExtension: asset.fileURL.pathExtension) ?? .data
+                itemProvider.registerFileRepresentation(
+                    forTypeIdentifier: type.identifier,
+                    fileOptions: [],
+                    visibility: .all
+                ) { completion in
+                    completion(asset.fileURL, false, nil)
+                    return nil
+                }
+                activityItems = [itemProvider]
             }
 
             let activityController = UIActivityViewController(
-                activityItems: [itemProvider],
+                activityItems: activityItems,
                 applicationActivities: nil
             )
             activityController.completionWithItemsHandler = { [weak self] _, _, _, _ in
@@ -224,7 +235,7 @@ final class ShareService {
             .standardizedFileURL
         let standardizedURL = fileURL.standardizedFileURL
 
-        guard standardizedURL.path().hasPrefix(shareDirectory.path()) else {
+        guard standardizedURL.deletingLastPathComponent() == shareDirectory else {
             return []
         }
 

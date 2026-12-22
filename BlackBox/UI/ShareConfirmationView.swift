@@ -11,6 +11,8 @@ struct ShareConfirmationItem: Identifiable, Hashable {
 
     var id: String {
         switch source {
+        case .tripExport(let request):
+            return "trip-export-\(request.sessionID)-\(request.format.rawValue)"
         case .file(let url):
             return "file-\(url.path())"
         case .session(let sessionId):
@@ -29,6 +31,7 @@ enum ShareSource: Hashable {
     case file(URL)
     case session(String)
     case cameraView(String, TripVideoRole)
+    case tripExport(TripExportRequest)
 }
 
 struct ShareConfirmationView: View {
@@ -55,8 +58,16 @@ struct ShareConfirmationView: View {
                 }
 
                 HStack(spacing: Spacing.s14) {
-                    VideoThumbnail(image: thumbnailStore.thumbnail(for: item.source))
-                        .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
+                    if let format = tripExportFormat {
+                        Image(systemName: format == .gpx ? "map" : "photo")
+                            .font(.title2)
+                            .foregroundStyle(Palette.inkMuted)
+                            .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
+                            .accessibilityHidden(true)
+                    } else {
+                        VideoThumbnail(image: thumbnailStore.thumbnail(for: item.source))
+                            .frame(width: Metrics.thumbnailWidth, height: Metrics.thumbnailHeight)
+                    }
 
                     VStack(alignment: .leading, spacing: 3) {
                         Text(itemName)
@@ -75,27 +86,15 @@ struct ShareConfirmationView: View {
                 .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.lg))
                 .accessibilityElement(children: .combine)
 
-                // The share sheet always shows the file size before the Share button.
-                HStack {
-                    Text("File size")
+                if tripExportFormat == nil {
+                    fileSizeRow
+                }
+
+                if let format = tripExportFormat {
+                    Label(format.disclosure, systemImage: Icon.warning.systemName)
                         .textStyle(.body)
-                        .foregroundStyle(Palette.inkMuted)
-
-                    Spacer()
-
-                    Text(formattedFileSize)
-                        .font(.custom(FontName.numericSemiBold, size: 22, relativeTo: .title2).monospacedDigit())
                         .foregroundStyle(Palette.ink)
-                }
-                .padding(.horizontal, Spacing.s16)
-                .padding(.vertical, Spacing.s14)
-                .overlay {
-                    RoundedRectangle(cornerRadius: 16)
-                        .strokeBorder(Palette.line, lineWidth: 1)
-                }
-                .accessibilityElement(children: .combine)
-
-                if item.attachmentKind == nil {
+                } else if item.attachmentKind == nil {
                     locationNotice
                 } else {
                     Text("The file can include when it was captured. Placement on the trip map stays in BlackBox.")
@@ -126,11 +125,11 @@ struct ShareConfirmationView: View {
                 VStack(spacing: Spacing.s10) {
                     Button("Share…", systemImage: Icon.share.systemName, action: onShare)
                         .buttonStyle(.blackBox(.primary))
-                        .accessibilityLabel(item.attachmentKind == .photo ? "Share photo" : "Share video")
+                        .accessibilityLabel(tripExportFormat.map { "Share \($0.title)" } ?? (item.attachmentKind == .photo ? "Share photo" : "Share video"))
 
                     Button("Save to Files", action: onExport)
                         .buttonStyle(.blackBox(.secondary))
-                        .accessibilityLabel(item.attachmentKind == .photo ? "Save photo to Files" : "Save video to Files")
+                        .accessibilityLabel(tripExportFormat.map { "Save \($0.title) to Files" } ?? (item.attachmentKind == .photo ? "Save photo to Files" : "Save video to Files"))
                 }
             }
             .padding(.horizontal, Spacing.s20)
@@ -152,12 +151,38 @@ struct ShareConfirmationView: View {
         return false
     }
 
+    private var tripExportFormat: TripExportRequest.Format? {
+        if case .tripExport(let request) = item.source { return request.format }
+        return nil
+    }
+
+    private var fileSizeRow: some View {
+        HStack {
+            Text("File size")
+                .textStyle(.body)
+                .foregroundStyle(Palette.inkMuted)
+            Spacer()
+            Text(formattedFileSize)
+                .font(.custom(FontName.numericSemiBold, size: 22, relativeTo: .title2).monospacedDigit())
+                .foregroundStyle(Palette.ink)
+        }
+        .padding(.horizontal, Spacing.s16)
+        .padding(.vertical, Spacing.s14)
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .strokeBorder(Palette.line, lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
+    }
+
     private var title: String {
+        if let format = tripExportFormat { return "Share \(format.title)" }
         if let kind = item.attachmentKind { return kind == .photo ? "Share photo" : "Share video" }
         return isClip ? "Share clip" : "Share drive"
     }
 
     private var itemName: String {
+        if let format = tripExportFormat { return format.title }
         if let kind = item.attachmentKind { return kind.title }
         if case .cameraView(_, let role) = item.source { return role.title }
         return isClip ? "Clip" : "Drive"
