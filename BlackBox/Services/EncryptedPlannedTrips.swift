@@ -15,6 +15,8 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
         let requestedMode: TripRecordingMode
         let route: PlannedRoute?
         let automatic: Bool?
+        let stops: [PlannedTrip.Stop]?
+        let usesDualCamera: Bool?
     }
 
     private static let recordKind = "BlackBox.plannedTrip"
@@ -25,7 +27,11 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
     }
 
     func arm(_ plan: PlannedTrip, in db: Database) throws {
-        guard plan.start.isValid, plan.end.isValid else { throw PlanError.invalidEndpoints }
+        guard plan.start.isValid, plan.end.isValid,
+              plan.stops.count <= 5,
+              Set(plan.stops.map(\.id)).count == plan.stops.count,
+              plan.stops.allSatisfy({ $0.endpoint.isValid })
+        else { throw PlanError.invalidEndpoints }
         guard try armed(in: db) == nil else { throw PlanError.alreadyArmed }
 
         try db.execute(
@@ -76,7 +82,10 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
     }
 
     private func seal(_ plan: PlannedTrip, sessionID: String?) throws -> Data {
-        let payload = try JSONEncoder().encode(Payload(start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route, automatic: plan.automatic))
+        let payload = try JSONEncoder().encode(Payload(
+            start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route,
+            automatic: plan.automatic, stops: plan.stops.isEmpty ? nil : plan.stops, usesDualCamera: plan.usesDualCamera
+        ))
         return try cipher.seal(payload, recordKind: Self.recordKind, identity: identity(id: plan.id, sessionID: sessionID))
     }
 
@@ -87,7 +96,10 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
             row["payload"], recordKind: Self.recordKind, identity: identity(id: id, sessionID: sessionID)
         )
         let payload = try JSONDecoder().decode(Payload.self, from: plaintext)
-        return PlannedTrip(id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode, route: payload.route, automatic: payload.automatic)
+        return PlannedTrip(
+            id: id, start: payload.start, end: payload.end, requestedMode: payload.requestedMode,
+            route: payload.route, automatic: payload.automatic, stops: payload.stops ?? [], usesDualCamera: payload.usesDualCamera
+        )
     }
 
     private func identity(id: String, sessionID: String?) -> [String] {

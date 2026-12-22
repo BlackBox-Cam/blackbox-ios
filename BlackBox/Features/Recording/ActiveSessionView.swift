@@ -135,16 +135,18 @@ struct ActiveSessionView: View {
         ZStack {
             Palette.camera
 
-            CameraPreviewRepresentable(
-                session: viewModel.captureSession,
-                captureEngine: viewModel.captureEngine,
-                isSwitchingCamera: viewModel.isSwitchingCamera
-            )
-            .onTapGesture(count: 2) {
-                viewModel.toggleCamera()
+            if viewModel.usesDualCamera {
+                DualCameraRecordingPreview(viewModel: viewModel, leadingInset: leadingInset)
+            } else {
+                CameraPreviewRepresentable(
+                    session: viewModel.captureSession,
+                    captureEngine: viewModel.captureEngine,
+                    isSwitchingCamera: viewModel.isSwitchingCamera
+                )
+                .onTapGesture(count: 2) { viewModel.toggleCamera() }
+                .accessibilityLabel("Camera preview")
+                .accessibilityHint("Double-tap to switch cameras")
             }
-            .accessibilityLabel("Camera preview")
-            .accessibilityHint("Double-tap to switch cameras")
 
             VStack(alignment: .leading, spacing: 0) {
                 // Re-checks every second so a lost or stale fix shows even when no update arrives.

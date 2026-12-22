@@ -1,7 +1,7 @@
 import Foundation
 
 enum RecordingDestination: Hashable {
-    case activeSession(planID: String?, reason: TripStartReason)
+    case activeSession(planID: String?, reason: TripStartReason, dualCamera: Bool)
     case trackingTrip(planID: String?)
     case plannedTrip
     case sessionDetail(sessionId: String)
@@ -12,7 +12,7 @@ enum RecordingDestination: Hashable {
 }
 
 enum RecordingSheet: Identifiable {
-    case trim(sessionId: String)
+    case trim(sessionId: String, role: TripVideoRole)
     case trimClip(clipId: String)
     case shareConfirmation(ShareConfirmationItem)
 

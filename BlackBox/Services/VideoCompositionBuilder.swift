@@ -16,6 +16,12 @@ enum VideoCompositionBuilder {
     }
 
     nonisolated static func build(from urls: [URL]) async throws -> AVMutableComposition {
+        try await buildWithDurations(from: urls).composition
+    }
+
+    nonisolated static func buildWithDurations(
+        from urls: [URL]
+    ) async throws -> (composition: AVMutableComposition, durations: [Double]) {
         guard !urls.isEmpty else {
             throw CompositionError.noChunksProvided
         }
@@ -39,6 +45,7 @@ enum VideoCompositionBuilder {
                     }
 
                     var currentTime = CMTime.zero
+                    var durations: [Double] = []
 
                     for url in urls {
                         let asset = AVURLAsset(url: url)
@@ -53,10 +60,11 @@ enum VideoCompositionBuilder {
                             try audioTrack.insertTimeRange(timeRange, of: sourceAudioTrack, at: currentTime)
                         }
 
+                        durations.append(duration.seconds)
                         currentTime = CMTimeAdd(currentTime, duration)
                     }
 
-                    continuation.resume(returning: composition)
+                    continuation.resume(returning: (composition, durations))
                 } catch {
                     continuation.resume(throwing: error)
                 }

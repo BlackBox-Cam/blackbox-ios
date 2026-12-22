@@ -45,6 +45,13 @@ enum MediaPathResolver {
         return false
     }
 
+    nonisolated static func resolveTripVideoOutputURL(for output: TripVideoOutput) -> URL? {
+        guard output.state == .ready else { return nil }
+        let sessions = URL.documentsDirectory.appending(path: "BlackBox/sessions", directoryHint: .isDirectory)
+        let url = output.finalURL(in: output.directory(in: sessions))
+        return FileManager.default.fileExists(atPath: url.path) ? url : nil
+    }
+
     nonisolated static func resolveClipURL(for clip: EditedClip) -> URL? {
         resolveClipURL(from: URL(fileURLWithPath: clip.filePath))
     }

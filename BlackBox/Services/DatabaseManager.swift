@@ -74,9 +74,40 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                 if !sessionColumns.contains("traceIncomplete") {
                     table.add(column: "traceIncomplete", .boolean)
                 }
+                if !sessionColumns.contains("usesDualCamera") {
+                    table.add(column: "usesDualCamera", .boolean)
+                }
                 if !sessionColumns.contains("distanceCoverage") {
                     table.add(column: "distanceCoverage", .text)
                 }
+            }
+
+            let chunkColumns = Set(try db.columns(in: VideoChunk.databaseTableName).map(\.name))
+            try db.alter(table: VideoChunk.databaseTableName) { table in
+                if !chunkColumns.contains("storedRole") {
+                    table.add(column: "storedRole", .text)
+                }
+                if !chunkColumns.contains("playableDuration") {
+                    table.add(column: "playableDuration", .double)
+                }
+            }
+
+            try db.execute(sql: """
+                CREATE TABLE IF NOT EXISTS tripVideoOutput (
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    role TEXT NOT NULL,
+                    attemptID TEXT NOT NULL,
+                    state TEXT NOT NULL CHECK (state IN ('pending', 'ready', 'interrupted')),
+                    recordedSpans TEXT,
+                    PRIMARY KEY (sessionId, role)
+                );
+                CREATE TABLE IF NOT EXISTS tripDeletion (
+                    sessionId TEXT PRIMARY KEY NOT NULL REFERENCES session(id) ON DELETE CASCADE
+                );
+                """)
+
+            if try !db.columns(in: "tripVideoOutput").contains(where: { $0.name == "recordedSpans" }) {
+                try db.alter(table: "tripVideoOutput") { $0.add(column: "recordedSpans", .text) }
             }
 
             let clipColumns = try db.columns(in: EditedClip.databaseTableName).map(\.name)
@@ -162,7 +193,8 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     func fetchSession(id: String) async throws -> Session? {
         try await Task.detached { [dbQueue] in
             try dbQueue.read { db in
-                try Session.fetchOne(db, key: id)
+                try Session.filter(Column("id") == id)
+                    .filter(sql: "id NOT IN (SELECT sessionId FROM tripDeletion)").fetchOne(db)
             }
         }.value
     }
@@ -170,7 +202,8 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     func fetchAllSessions() async throws -> [Session] {
         try await Task.detached { [dbQueue] in
             try dbQueue.read { db in
-                try Session.order(Column("startTime").desc).fetchAll(db)
+                try Session.filter(sql: "id NOT IN (SELECT sessionId FROM tripDeletion)")
+                    .order(Column("startTime").desc).fetchAll(db)
             }
         }.value
     }
@@ -188,6 +221,7 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
             try dbQueue.read { db in
                 try Session
                     .filter(Column("status") == "completed")
+                    .filter(sql: "id NOT IN (SELECT sessionId FROM tripDeletion)")
                     .order(Column("startTime").desc)
                     .fetchOne(db)
             }
@@ -297,14 +331,17 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     }
 
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk] {
-        try await Task.detached { [dbQueue] in
-            try dbQueue.read { db in
-                try VideoChunk
-                    .filter(Column("sessionId") == sessionId)
-                    .order(Column("startTime").asc)
-                    .fetchAll(db)
+        try await fetchVideoChunks(sessionId: sessionId, role: .single)
+    }
+
+    func fetchVideoChunks(sessionId: String, role: TripVideoRole?) async throws -> [VideoChunk] {
+        try await dbQueue.read { db in
+            var request = VideoChunk.filter(Column("sessionId") == sessionId)
+            if let role {
+                request = request.filter(sql: "COALESCE(storedRole, 'single') = ?", arguments: [role.rawValue])
             }
-        }.value
+            return try request.order(Column("startTime"), Column("id")).fetchAll(db)
+        }
     }
 
     // MARK: - EditedClip

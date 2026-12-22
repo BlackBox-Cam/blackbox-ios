@@ -39,8 +39,8 @@ struct HistoryTabView: View {
                 case .videoPlayer(let sessionId):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
-                        onTrim: {
-                            coordinator.showTrim(sessionId: sessionId)
+                        onTrimCamera: { role in
+                            coordinator.showTrim(sessionId: sessionId, role: role)
                         },
                         onMerge: {
                             coordinator.showMerge(sessionId: sessionId)
@@ -77,9 +77,9 @@ struct HistoryTabView: View {
         }
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
-            case .trim(let sessionId):
+            case .trim(let sessionId, let role):
                 TrimView(
-                    viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId, role: role)
                 )
             case .trimClip(let clipId):
                 TrimView(

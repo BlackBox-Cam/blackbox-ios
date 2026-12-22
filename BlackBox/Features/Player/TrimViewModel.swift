@@ -23,6 +23,7 @@ final class TrimViewModel {
     var endFraction: Double = 1
 
     private let source: TrimSource
+    private let role: TripVideoRole
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
     private let clipsLibraryRefreshController: ClipsLibraryRefreshController
@@ -32,6 +33,8 @@ final class TrimViewModel {
     /// The clip being trimmed, when trimming a clip rather than a drive.
     @ObservationIgnored private var sourceClip: EditedClip?
     @ObservationIgnored private var chunks: [VideoChunk] = []
+    @ObservationIgnored private var timeline: PlaybackTimeline?
+    @ObservationIgnored private var combinedSpans: [TripVideoOutput.RecordedSpan]?
     @ObservationIgnored private var loadTask: Task<Void, Never>?
     @ObservationIgnored private var exportTask: Task<Void, Never>?
     @ObservationIgnored private var filmstripTask: Task<Void, Never>?
@@ -39,11 +42,13 @@ final class TrimViewModel {
 
     init(
         sessionId: String,
+        role: TripVideoRole = .single,
         database: DatabaseManagerProtocol,
         videoEditorService: VideoEditorService,
         clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         source = .session(sessionId)
+        self.role = role
         self.database = database
         self.videoEditorService = videoEditorService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
@@ -57,6 +62,7 @@ final class TrimViewModel {
         clipsLibraryRefreshController: ClipsLibraryRefreshController
     ) {
         source = .clip(clipId)
+        role = .single
         self.database = database
         self.videoEditorService = videoEditorService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
@@ -118,25 +124,47 @@ final class TrimViewModel {
                     return
                 }
 
-                let chunks = try await database.fetchVideoChunks(sessionId: sessionId)
-                guard !chunks.isEmpty else {
-                    errorMessage = "No video chunks available for trimming."
-                    return
+                let available = try await database.fetchVideoChunks(sessionId: sessionId, role: role == .combined ? nil : role)
+                let urls: [URL]
+                if role == .combined {
+                    let outputs = try await database.fetchTripVideoOutputs(sessionID: sessionId)
+                    guard let output = outputs.first(where: { $0.role == .combined }),
+                          let url = MediaPathResolver.resolveTripVideoOutputURL(for: output) else {
+                        errorMessage = "The combined video is unavailable for trimming."
+                        return
+                    }
+                    urls = [url]
+                    combinedSpans = output.recordedSpans
+                    if let spans = combinedSpans {
+                        timeline = PlaybackTimeline(ranges: spans.map(\.range))
+                    }
+                    chunks = available
+                    originalFileSizeBytes = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+                } else {
+                    let resolved = available.compactMap { chunk in
+                        MediaPathResolver.resolveChunkURL(for: chunk).map { (chunk, $0) }
+                    }
+                    urls = resolved.map { $0.1 }
+                    chunks = resolved.map { $0.0 }
+                    originalFileSizeBytes = chunks.reduce(0) { $0 + $1.fileSizeBytes }
                 }
-
-                let urls = MediaPathResolver.resolveChunkURLs(for: chunks)
                 guard !urls.isEmpty else {
                     errorMessage = "This session’s recording files are no longer available for trimming."
                     return
                 }
-                let composition = try await VideoCompositionBuilder.build(from: urls)
+                let result = try await VideoCompositionBuilder.buildWithDurations(from: urls)
+                let composition = result.composition
                 let duration = try await composition.load(.duration)
+                if role == .rear || role == .front {
+                    for (index, duration) in result.durations.enumerated() {
+                        chunks[index].playableDuration = duration
+                    }
+                    timeline = PlaybackTimeline(chunks: chunks, role: role)
+                }
 
                 self.session = session
-                self.chunks = chunks
                 self.composition = composition
                 self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
-                self.originalFileSizeBytes = chunks.reduce(0) { $0 + $1.fileSizeBytes }
                 // The preview gets its own copy so it never shares a mutable asset with export.
                 if let previewAsset = composition.copy() as? AVComposition {
                     self.previewPlayer = AVPlayer(playerItem: AVPlayerItem(asset: previewAsset))
@@ -302,18 +330,20 @@ final class TrimViewModel {
                     )
                 } else if let session {
                     let touchedChunks = touchedChunks(for: selectedRange)
+                    let sourceIDs = combinedSpans != nil ? touchedCombinedIDs(for: selectedRange) : touchedChunks.map(\.id)
+                    let metadata = role == .combined ? try await videoEditorService.exportedVideoMetadata(at: outputURL) : nil
                     clip = EditedClip(
                         id: clipId,
                         sourceSessionIds: try jsonString(from: [session.id]),
-                        sourceChunkIds: try jsonString(from: touchedChunks.map(\.id)),
+                        sourceChunkIds: try jsonString(from: sourceIDs),
                         filePath: outputURL.path(),
                         clipType: "trimmed",
                         startTime: sourceDate(for: selectedRange.lowerBound),
                         endTime: sourceDate(for: selectedRange.upperBound),
                         durationSeconds: selectedDurationSeconds,
                         fileSizeBytes: fileSizeBytes,
-                        codec: touchedChunks.first?.codec ?? "unknown",
-                        resolution: touchedChunks.first?.resolution ?? "unknown"
+                        codec: metadata?.codec ?? touchedChunks.first?.codec ?? "unknown",
+                        resolution: metadata?.resolution ?? touchedChunks.first?.resolution ?? "unknown"
                     )
                 } else {
                     isExporting = false
@@ -369,7 +399,7 @@ final class TrimViewModel {
         var segmentStart: Double = 0
 
         return chunks.filter { chunk in
-            let chunkDuration = max(chunk.endTime.timeIntervalSince(chunk.startTime), 0)
+            let chunkDuration = chunk.playableDuration ?? max(chunk.endTime.timeIntervalSince(chunk.startTime), 0)
             let segmentEnd = segmentStart + chunkDuration
             defer { segmentStart = segmentEnd }
 
@@ -377,7 +407,22 @@ final class TrimViewModel {
         }
     }
 
+    private func touchedCombinedIDs(for range: ClosedRange<Double>) -> [String] {
+        guard let spans = combinedSpans, let timeline else { return [] }
+        var seen: Set<String> = []
+        return spans.flatMap { span -> [String] in
+            guard let start = timeline.playbackSeconds(atRecordedDate: span.start, playbackDuration: totalDurationSeconds),
+                  range.upperBound > start else { return [] }
+            let length = span.end.timeIntervalSince(span.start) * totalDurationSeconds / max(timeline.recordedDuration, 0.001)
+            guard range.lowerBound < start + length else { return [] }
+            return span.chunkIDs.filter { seen.insert($0).inserted }
+        }
+    }
+
     private func sourceDate(for compositionOffsetSeconds: Double) -> Date {
+        if let recorded = timeline?.recordedDate(atPlaybackSeconds: compositionOffsetSeconds, playbackDuration: totalDurationSeconds) {
+            return recorded
+        }
         var remainingOffset = max(compositionOffsetSeconds, 0)
 
         for chunk in chunks {

@@ -131,11 +131,14 @@ final class DependencyContainer {
         )
     }
 
-    func makeActiveSessionViewModel() -> ActiveSessionViewModel {
+    func makeActiveSessionViewModel(dualCamera: Bool = false) -> ActiveSessionViewModel {
         if let activeVideoTrip { return activeVideoTrip }
         applySettings()
+        let recordingCamera = dualCamera
+            ? CameraService(engine: CaptureEngine(dualCamera: true), recordingPreset: .compact)
+            : cameraService
         return ActiveSessionViewModel(
-            cameraService: cameraService,
+            cameraService: recordingCamera,
             locationService: locationService,
             speedService: speedService,
             thermalMonitor: thermalMonitor,
@@ -145,7 +148,7 @@ final class DependencyContainer {
             tripController: tripController,
             plannedAutomation: plannedAutomation,
             retainWhileRecording: { [weak self] model in self?.activeVideoTrip = model },
-            activeVideoCodec: activeVideoCodec,
+            activeVideoCodec: dualCamera ? .h264 : activeVideoCodec,
             recordsAudio: appSettings.recordAudio,
             appSettings: appSettings
         )
@@ -164,7 +167,8 @@ final class DependencyContainer {
         VideoPlayerViewModel(
             sessionId: sessionId,
             database: database,
-            appSettings: appSettings
+            appSettings: appSettings,
+            storageService: storageService
         )
     }
 
@@ -178,9 +182,9 @@ final class DependencyContainer {
         )
     }
 
-    func makeTrimViewModel(sessionId: String) -> TrimViewModel {
+    func makeTrimViewModel(sessionId: String, role: TripVideoRole = .single) -> TrimViewModel {
         TrimViewModel(
-            sessionId: sessionId,
+            sessionId: sessionId, role: role,
             database: database,
             videoEditorService: videoEditorService,
             clipsLibraryRefreshController: clipsLibraryRefreshController

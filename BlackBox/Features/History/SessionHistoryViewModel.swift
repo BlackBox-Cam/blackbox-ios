@@ -101,8 +101,7 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         defer { isDeleting = false }
 
         do {
-            try await storageService.deleteSessionData(sessionId: id)
-            try await database.deleteSession(id: id)
+            try await storageService.deleteTrip(sessionID: id)
             sessionLibraryRefreshController.invalidate()
             thumbnailStore.forget(sessionId: id)
             details[id] = nil

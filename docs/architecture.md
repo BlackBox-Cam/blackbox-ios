@@ -214,7 +214,7 @@ Engines wrap AVFoundation, which requires dedicated GCD queues. They are **not**
 | `RecordingEngine` | `@unchecked Sendable` | Owns `AVAssetWriter`. Uses `Mutex<Bool>` for `isRecording`/`isMuted` flags. HEVC primary codec; H.264 fallback. |
 | `VideoCompositionBuilder` | Static enum | Builds `AVMutableComposition` from chunk URLs. Runs off main actor (CPU work). |
 
-**CaptureEngine safety invariant:** All mutable state is accessed exclusively on `sessionQueue`. This invariant must hold for the `@unchecked Sendable` conformance to be correct. AVFoundation requires a serial GCD queue because `AVCaptureSession.startRunning()` blocks the calling thread, which is illegal on an actor's executor.
+**CaptureEngine safety invariant:** The session queue owns capture graph mutations and the data-output queue owns writer transitions and per-role sample spans. Mutex-protected values cross those queues. AVFoundation’s blocking session start and stop run on the session queue. The dual-camera graph is scoped to a foreground recording and connects the two wide-angle camera ports, their previews and one microphone. Both feeds use the same session clock.
 
 #### Recording Defaults (M2)
 
@@ -229,6 +229,10 @@ The capture engine consumes a timestamped HUD snapshot on its video queue. Place
 ### 2.6 Data Layer
 
 Phase 2 adds a [versioned checkpoint cipher and Keychain policy](decisions.md) at the data-layer boundary. Database startup converts legacy checkpoint rows before crash recovery. Planned-trip storage encrypts endpoints and links the plan to its recording in the session-creation transaction. The Home planner uses the recording coordinator to route manual starts through the Video or GPS-only flow. An app-owned monitor restores automatic plans at launch and uses fresh location evidence before requesting a start or an arrival stop. Session rows also store the recording mode, start and stop reasons, and the latest durable active duration and wall-clock boundary. Existing checkpoint callers continue to use `LocationPoint`; GRDB stores the authenticated ciphertext and the IDs needed for lookup and deletion. The video flow also consumes ordered Core Location fixes independently of legacy checkpoints. It stores encrypted trace batches linked to the session and deletes them with the session. New batches use a versioned binary payload. The same reader supports legacy JSON batches under the existing encrypted envelope. An incremental distance accumulator serves live capture, finalization, and recovery. Saved distance coverage distinguishes a measured zero from missing or partial evidence. Summary and History share a route view model. It decrypts saved traces through the database service and prepares simplified MapKit geometry off the main actor while preserving the original fixes for inspection.
+
+Phase 3 adds camera roles and measured playback duration to chunk metadata. Legacy rows resolve to the single-camera role. A role-specific `PlaybackTimeline` maps between decoded playback offsets and the trip recording clock. A missing role interval or paused span cannot produce a seek target. Planned stops use stable IDs and live in the existing encrypted plan payload. The optional dual-camera plan preference applies to foreground video. A locked planned start still uses the GPS-only path.
+
+`StorageService` owns trip deletion and video output work. The output catalog holds one row per trip and camera role with a unique staging attempt. The database serializes output publication against durable deletion intent. Startup reconciles interrupted output and resumes pending deletions before regular recording recovery. See [the Phase 3 media decision](decisions.md).
 
 | Component | Technology | Responsibility |
 |-----------|-----------|---------------|

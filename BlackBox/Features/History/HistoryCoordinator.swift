@@ -15,8 +15,8 @@ final class HistoryCoordinator {
         path.append(.videoPlayer(sessionId: sessionId))
     }
 
-    func showTrim(sessionId: String) {
-        sheet = .trim(sessionId: sessionId)
+    func showTrim(sessionId: String, role: TripVideoRole = .single) {
+        sheet = .trim(sessionId: sessionId, role: role)
     }
 
     func showMerge(sessionId: String) {

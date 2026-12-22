@@ -5,7 +5,7 @@ import Synchronization
 /// AVFoundation capture engine.
 ///
 /// `@unchecked Sendable` is required because AVFoundation capture must run on dedicated serial GCD queues.
-/// Safety invariant: all mutable state is accessed exclusively on `sessionQueue`.
+/// The session queue owns graph configuration, the data queue owns writer spans, and shared values use Mutex.
 final class CaptureEngine: NSObject, @unchecked Sendable {
     // The project enables default MainActor isolation, but AVFoundation capture must run off-main.
     // Safety invariant: all access to `captureSession` occurs on `sessionQueue`.
@@ -14,7 +14,14 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     // - OK: pass `captureSession` as a reference for preview (e.g. `AVCaptureVideoPreviewLayer(session:)`).
     // - NOT OK: call `startRunning()`, `stopRunning()`, `beginConfiguration()`, mutate inputs/outputs, etc.
     //   from outside `CaptureEngine`. All AVFoundation session operations must happen on `sessionQueue`.
-    nonisolated(unsafe) let captureSession = AVCaptureSession()
+    nonisolated(unsafe) let captureSession: AVCaptureSession
+    nonisolated let isDualCamera: Bool
+
+    nonisolated init(dualCamera: Bool = false) {
+        isDualCamera = dualCamera
+        captureSession = dualCamera ? AVCaptureMultiCamSession() : AVCaptureSession()
+        super.init()
+    }
 
     nonisolated private let sessionQueue = DispatchQueue(label: "blackbox.camera.session.queue")
     nonisolated private let dataOutputQueue = DispatchQueue(label: "blackbox.camera.data.queue")
@@ -26,6 +33,14 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var audioOutput: AVCaptureAudioDataOutput?
     nonisolated(unsafe) private var videoOutput: AVCaptureVideoDataOutput?
     nonisolated(unsafe) private var videoConnection: AVCaptureConnection?
+    nonisolated(unsafe) private var frontVideoInput: AVCaptureDeviceInput?
+    nonisolated(unsafe) private var frontVideoConnection: AVCaptureConnection?
+    nonisolated(unsafe) private var dualPreviews: [TripVideoRole: DualCameraPreview] = [:]
+    nonisolated private let disabledRoles = Mutex<Set<TripVideoRole>>([])
+    nonisolated private let lastAcceptedFrames = Mutex<[TripVideoRole: Date]>([:])
+    // Only read or replaced on dataOutputQueue alongside the corresponding writers.
+    nonisolated(unsafe) private var writerStartedAt: Date?
+    nonisolated(unsafe) private var frameSpans: [TripVideoRole: (first: Date, end: Date)] = [:]
     // The coordinator and its observation are replaced and read on sessionQueue.
     nonisolated(unsafe) private var frontCaptureRotation: AVCaptureDevice.RotationCoordinator?
     nonisolated(unsafe) private var frontCaptureRotationObservation: NSKeyValueObservation?
@@ -42,10 +57,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated var previewVideoRotation: CGFloat { appliedVideoRotation.withLock { $0 } }
     nonisolated private let captureClock = Mutex<CMClock?>(nil)
 
-    nonisolated private let currentEngine = Mutex<RecordingEngine?>(nil)
+    nonisolated private let writers = Mutex<[TripVideoRole: RecordingEngine]>([:])
     nonisolated private let isSwitchingCamera = Mutex<Bool>(false)
     nonisolated var cameraSwitchInProgress: Bool { isSwitchingCamera.withLock { $0 } }
-    nonisolated private let isRotatingChunk = Mutex<Bool>(false)
     nonisolated private let isThermallyThrottled = Mutex<Bool>(false)
     nonisolated private let isReconfiguringCaptureFormat = Mutex<Bool>(false)
 
@@ -61,8 +75,17 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         .builtInWideAngleCamera
     ]
 
-    nonisolated func setRecordingEngine(_ engine: RecordingEngine?) {
-        currentEngine.withLock { $0 = engine }
+    nonisolated func setRecordingMuted(_ muted: Bool) {
+        writers.withLock { writers in
+            for writer in writers.values { writer.setMuted(muted) }
+        }
+    }
+
+    nonisolated func isFeedRecording(_ role: TripVideoRole, at date: Date, maximumAge: TimeInterval = 2) -> Bool {
+        lastAcceptedFrames.withLock { frames in
+            guard let last = frames[role] else { return false }
+            return date.timeIntervalSince(last) < maximumAge
+        }
     }
 
     nonisolated func setHUDSpeedText(_ speedText: String) {
@@ -134,48 +157,26 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         useHEVC: Bool,
         recordingPreset: RecordingQualityPreset,
         isMuted: Bool,
-        completion: @escaping @Sendable (RecordingEngine?) -> Void
+        completion: @escaping @Sendable (Bool) -> Void
     ) {
         dataOutputQueue.async { [self] in
-            let engine = RecordingEngine()
-            engine.setMuted(isMuted)
-
-            do {
-                try engine.startWriting(
-                    to: outputURL,
-                    width: width,
-                    height: height,
-                    useHEVC: useHEVC,
-                    expectedFrameRate: recordingPreset.frameRate,
-                    averageVideoBitRate: recordingPreset.averageVideoBitRate,
-                    videoBitRateCap: recordingPreset.videoBitRateCap,
-                    maxKeyFrameInterval: recordingPreset.maxKeyFrameInterval,
-                    audioBitRate: recordingPreset.audioBitRate
-                )
-                currentEngine.withLock { $0 = engine }
-                completion(engine)
-            } catch {
-                completion(nil)
-            }
+            let new = makeWriters(
+                to: outputURL, width: width, height: height, useHEVC: useHEVC,
+                preset: recordingPreset, muted: isMuted
+            )
+            writers.withLock { $0 = new }
+            writerStartedAt = .now
+            frameSpans.removeAll()
+            lastAcceptedFrames.withLock { $0.removeAll() }
+            completion(!new.isEmpty)
         }
     }
 
-    nonisolated func stopRecording(completion: @escaping @Sendable (URL?) -> Void) {
+    nonisolated func stopRecording(completion: @escaping @Sendable ([FinalizedCameraChunk]) -> Void) {
         dataOutputQueue.async { [self] in
-            let engine = currentEngine.withLock { current in
-                let old = current
-                current = nil
-                return old
-            }
-
-            guard let engine else {
-                completion(nil)
-                return
-            }
-
-            engine.stopWriting { outputURL in
-                completion(outputURL)
-            }
+            let old = replaceWriters(with: [:])
+            lastAcceptedFrames.withLock { $0.removeAll() }
+            finalize(old.writers, spans: old.spans, completion: completion)
         }
     }
 
@@ -186,62 +187,88 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         useHEVC: Bool,
         recordingPreset: RecordingQualityPreset,
         isMuted: Bool,
-        didStartNewChunk: @escaping @Sendable (RecordingEngine?) -> Void,
-        didFinalizePreviousChunk: @escaping @Sendable (URL?) -> Void
+        didStartNewChunk: @escaping @Sendable (Bool) -> Void,
+        didFinalizePreviousChunk: @escaping @Sendable ([FinalizedCameraChunk]) -> Void
     ) {
         dataOutputQueue.async { [self] in
-            let shouldProceed = isRotatingChunk.withLock { rotating in
-                if rotating { return false }
-                rotating = true
-                return true
-            }
-            guard shouldProceed else {
-                didStartNewChunk(nil)
-                didFinalizePreviousChunk(nil)
+            let new = makeWriters(
+                to: outputURL, width: width, height: height, useHEVC: useHEVC,
+                preset: recordingPreset, muted: isMuted
+            )
+            guard !new.isEmpty else {
+                didStartNewChunk(false)
+                didFinalizePreviousChunk([])
                 return
             }
+            let old = replaceWriters(with: new)
+            didStartNewChunk(true)
+            finalize(old.writers, spans: old.spans, completion: didFinalizePreviousChunk)
+        }
+    }
 
-            defer { isRotatingChunk.withLock { $0 = false } }
-
-            // Start the new engine first, then atomically swap so new frames go to the new chunk.
-            let newEngine = RecordingEngine()
-            newEngine.setMuted(isMuted)
-
+    nonisolated private func makeWriters(
+        to url: URL, width: Int, height: Int, useHEVC: Bool,
+        preset: RecordingQualityPreset, muted: Bool
+    ) -> [TripVideoRole: RecordingEngine] {
+        let roles: [TripVideoRole] = isDualCamera ? [.rear, .front] : [.single]
+        let disabled = disabledRoles.withLock { $0 }
+        var result: [TripVideoRole: RecordingEngine] = [:]
+        for role in roles where !disabled.contains(role) {
+            let writer = RecordingEngine()
+            writer.setMuted(muted)
+            let output = role == .single ? url : url.deletingLastPathComponent()
+                .appending(path: "\(role.rawValue)-\(url.lastPathComponent)")
             do {
-                try newEngine.startWriting(
-                    to: outputURL,
-                    width: width,
-                    height: height,
-                    useHEVC: useHEVC,
-                    expectedFrameRate: recordingPreset.frameRate,
-                    averageVideoBitRate: recordingPreset.averageVideoBitRate,
-                    videoBitRateCap: recordingPreset.videoBitRateCap,
-                    maxKeyFrameInterval: recordingPreset.maxKeyFrameInterval,
-                    audioBitRate: recordingPreset.audioBitRate
+                try writer.startWriting(
+                    to: output, width: width, height: height, useHEVC: useHEVC,
+                    expectedFrameRate: preset.frameRate, averageVideoBitRate: preset.averageVideoBitRate,
+                    videoBitRateCap: preset.videoBitRateCap, maxKeyFrameInterval: preset.maxKeyFrameInterval,
+                    audioBitRate: preset.audioBitRate
                 )
+                result[role] = writer
             } catch {
-                didStartNewChunk(nil)
-                didFinalizePreviousChunk(nil)
-                return
-            }
-
-            let oldEngine = currentEngine.withLock { current in
-                let old = current
-                current = newEngine
-                return old
-            }
-
-            didStartNewChunk(newEngine)
-
-            guard let oldEngine else {
-                didFinalizePreviousChunk(nil)
-                return
-            }
-
-            oldEngine.stopWriting { previousURL in
-                didFinalizePreviousChunk(previousURL)
+                logger.error("Could not prepare the \(role.rawValue, privacy: .public) writer: \(error.localizedDescription, privacy: .public)")
             }
         }
+        return result
+    }
+
+    nonisolated private func replaceWriters(with new: [TripVideoRole: RecordingEngine]) -> (
+        writers: [TripVideoRole: RecordingEngine], spans: [TripVideoRole: (first: Date, end: Date)]
+    ) {
+        let old = writers.withLock { writers in
+            let previous = writers
+            writers = new
+            return previous
+        }
+        let spans = frameSpans
+        frameSpans.removeAll()
+        writerStartedAt = new.isEmpty ? nil : .now
+        return (old, spans)
+    }
+
+    nonisolated private func finalize(
+        _ writers: [TripVideoRole: RecordingEngine],
+        spans: [TripVideoRole: (first: Date, end: Date)],
+        completion: @escaping @Sendable ([FinalizedCameraChunk]) -> Void
+    ) {
+        guard !writers.isEmpty else { completion([]); return }
+        let group = DispatchGroup()
+        // The Mutex must have reference lifetime across all AVAssetWriter callbacks.
+        let collected = FinalizedChunks()
+        for (role, writer) in writers {
+            group.enter()
+            writer.stopWriting(trimToLastVideoFrame: role != .single) { url in
+                if let url {
+                    let span = spans[role]
+                    collected.values.withLock {
+                        $0.append(.init(url: url, role: role, firstFrame: span?.first, lastFrameEnd: span?.end))
+                    }
+                }
+                group.leave()
+            }
+        }
+        group.notify(queue: dataOutputQueue) { completion(collected.values.withLock { $0 }) }
     }
 
     nonisolated func currentVideoDimensions(completion: @escaping @Sendable (_ width: Int, _ height: Int) -> Void) {
@@ -260,14 +287,108 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         await withCheckedContinuation { continuation in
             sessionQueue.async { [self] in
                 captureSession.beginConfiguration()
-                let hasVideo = videoInput != nil || configureVideo(defaultPosition: defaultPosition, preset: preset)
+                let hasVideo = videoInput != nil || (isDualCamera
+                    ? configureDualVideo()
+                    : configureVideo(defaultPosition: defaultPosition, preset: preset))
                 let hasAudio = hasVideo && configureAudio(enabled: withAudio)
+                if isDualCamera, hasVideo {
+                    for (role, preview) in dualPreviews { attachDualPreview(preview, role: role) }
+                }
                 captureSession.commitConfiguration()
                 applyPreferredVideoRotation()
+                let fitsHardwareBudget = (captureSession as? AVCaptureMultiCamSession).map {
+                    $0.hardwareCost <= 1 && $0.systemPressureCost <= 1
+                } ?? true
                 captureClock.withLock { $0 = captureSession.synchronizationClock }
-                continuation.resume(returning: (hasVideo, hasAudio))
+                continuation.resume(returning: (hasVideo && fitsHardwareBudget, hasAudio))
             }
         }
+    }
+
+    nonisolated func connectDualPreview(_ preview: DualCameraPreview, role: TripVideoRole) {
+        sessionQueue.async { [self] in
+            captureSession.beginConfiguration()
+            if let previous = dualPreviews.updateValue(preview, forKey: role),
+               let connection = previous.layer.connection {
+                captureSession.removeConnection(connection)
+            }
+            attachDualPreview(preview, role: role)
+            captureSession.commitConfiguration()
+        }
+    }
+
+    nonisolated func disconnectDualPreview(_ preview: DualCameraPreview, role: TripVideoRole) {
+        sessionQueue.async { [self] in
+            guard dualPreviews[role] === preview else { return }
+            dualPreviews[role] = nil
+            guard let connection = preview.layer.connection else { return }
+            captureSession.beginConfiguration()
+            captureSession.removeConnection(connection)
+            captureSession.commitConfiguration()
+        }
+    }
+
+    nonisolated private func attachDualPreview(_ preview: DualCameraPreview, role: TripVideoRole) {
+        let input = role == .front ? frontVideoInput : videoInput
+        guard preview.layer.connection == nil, let port = input?.ports.first(where: { $0.mediaType == .video })
+        else { return }
+        let connection = AVCaptureConnection(inputPort: port, videoPreviewLayer: preview.layer)
+        if captureSession.canAddConnection(connection) { captureSession.addConnection(connection) }
+    }
+
+    nonisolated private func configureDualVideo() -> Bool {
+        guard let pair = DualCameraDevices.findPair() else { return false }
+        captureSession.usesApplicationAudioSession = true
+        captureSession.automaticallyConfiguresApplicationAudioSession = false
+        do {
+            let rear = try addDualVideoFeed(pair.rear)
+            let front = try addDualVideoFeed(pair.front)
+            videoInput = rear.input
+            videoOutput = rear.output
+            videoConnection = rear.connection
+            frontVideoInput = front.input
+            frontVideoConnection = front.connection
+            currentPosition = .back
+            configuredRecordingPreset = .compact
+            hudOverlayRenderer = HUDOverlayRenderer()
+            return true
+        } catch {
+            for output in captureSession.outputs { captureSession.removeOutput(output) }
+            for input in captureSession.inputs { captureSession.removeInput(input) }
+            logger.error("Could not configure dual cameras: \(error.localizedDescription, privacy: .public)")
+            return false
+        }
+    }
+
+    nonisolated private func addDualVideoFeed(_ device: AVCaptureDevice) throws -> (
+        input: AVCaptureDeviceInput, output: AVCaptureVideoDataOutput, connection: AVCaptureConnection
+    ) {
+        guard let format = DualCameraDevices.format(for: device) else { throw DualConfigurationError.unsupported }
+        let input = try AVCaptureDeviceInput(device: device)
+        let output = AVCaptureVideoDataOutput()
+        guard let port = input.ports.first(where: { $0.mediaType == .video }),
+              captureSession.canAddInput(input), captureSession.canAddOutput(output)
+        else { throw DualConfigurationError.unsupported }
+        captureSession.addInputWithNoConnections(input)
+        captureSession.addOutputWithNoConnections(output)
+        let connection = AVCaptureConnection(inputPorts: [port], output: output)
+        guard captureSession.canAddConnection(connection) else { throw DualConfigurationError.unsupported }
+        captureSession.addConnection(connection)
+        try device.lockForConfiguration()
+        device.activeFormat = format
+        let duration = CMTime(value: 1, timescale: 24)
+        device.activeVideoMinFrameDuration = duration
+        device.activeVideoMaxFrameDuration = duration
+        device.unlockForConfiguration()
+        input.videoMinFrameDurationOverride = duration
+        output.alwaysDiscardsLateVideoFrames = true
+        output.videoSettings = [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA]
+        output.setSampleBufferDelegate(self, queue: dataOutputQueue)
+        return (input, output, connection)
+    }
+
+    private enum DualConfigurationError: Error {
+        case unsupported
     }
 
     nonisolated private func configureVideo(
@@ -334,14 +455,31 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
               let input = try? AVCaptureDeviceInput(device: microphone),
               captureSession.canAddInput(input) else { return false }
 
-        captureSession.addInput(input)
+        if isDualCamera { captureSession.addInputWithNoConnections(input) }
+        else { captureSession.addInput(input) }
         let output = AVCaptureAudioDataOutput()
         guard captureSession.canAddOutput(output) else {
             captureSession.removeInput(input)
             return false
         }
 
-        captureSession.addOutput(output)
+        if isDualCamera {
+            captureSession.addOutputWithNoConnections(output)
+            guard let port = input.ports.first(where: { $0.mediaType == .audio }) else {
+                captureSession.removeOutput(output)
+                captureSession.removeInput(input)
+                return false
+            }
+            let connection = AVCaptureConnection(inputPorts: [port], output: output)
+            guard captureSession.canAddConnection(connection) else {
+                captureSession.removeOutput(output)
+                captureSession.removeInput(input)
+                return false
+            }
+            captureSession.addConnection(connection)
+        } else {
+            captureSession.addOutput(output)
+        }
         output.setSampleBufferDelegate(self, queue: dataOutputQueue)
         audioInput = input
         audioOutput = output
@@ -470,6 +608,20 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         enable: Bool,
         completion: @escaping @Sendable () -> Void = {}
     ) {
+        if isDualCamera {
+            let canDropFront = enable && disabledRoles.withLock { roles in
+                !roles.contains(.rear) && roles.insert(.front).inserted
+            }
+            if canDropFront {
+                sessionQueue.async { [self] in
+                    frontVideoConnection?.isEnabled = false
+                    completion()
+                }
+            } else {
+                completion()
+            }
+            return
+        }
         sessionQueue.async { [self] in
             let didChangeState = isThermallyThrottled.withLock { throttled in
                 if throttled == enable {
@@ -559,6 +711,12 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     /// Reacquire the output connection after AVFoundation commits its configuration.
     nonisolated private func applyPreferredVideoRotation() {
         videoConnection = videoOutput?.connection(with: .video)
+        if isDualCamera, let frontVideoConnection {
+            let angle = preferredBackCameraRotation == 180 ? CGFloat(0) : CGFloat(180)
+            if frontVideoConnection.isVideoRotationAngleSupported(angle) {
+                frontVideoConnection.videoRotationAngle = angle
+            }
+        }
         guard let videoConnection, let device = videoInput?.device else { return }
         let nativeSize = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
         // A dynamic aspect-ratio change takes effect on a later frame. Base rotation on
@@ -795,31 +953,63 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
         guard !isSwitchingCamera.withLock({ $0 }) else { return }
         guard !isReconfiguringCaptureFormat.withLock({ $0 }) else { return }
 
-        let engine = currentEngine.withLock { $0 }
-        guard let engine else { return }
+        let currentWriters = writers.withLock { $0 }
+        guard !currentWriters.isEmpty else { return }
+        if !(output is AVCaptureVideoDataOutput) {
+            let disabled = disabledRoles.withLock { $0 }
+            for (role, writer) in currentWriters where !disabled.contains(role) {
+                writer.appendAudioSample(sampleBuffer)
+            }
+            return
+        }
 
-        if output is AVCaptureVideoDataOutput {
-            let snapshot = hud.withLock { $0 }
-            let clock = captureClock.withLock { $0 }
-            let captureTime = clock.flatMap { clock -> Date? in
-                let host = CMClockGetHostTimeClock()
-                let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
-                let hostPTS = CMSyncConvertTime(pts, from: clock, to: host)
-                let offset = CMTimeGetSeconds(hostPTS - CMClockGetTime(host))
-                guard offset.isFinite, abs(offset) <= 30 else { return nil }
-                return Date.now.addingTimeInterval(offset)
-            }
-            if let processed = hudOverlayRenderer?.render(
-                sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime,
-                outputWidth: engine.videoDimensions.width, outputHeight: engine.videoDimensions.height
-            ) {
-                engine.appendVideoSample(processed)
-            } else {
-                overlayIncomplete.withLock { $0 = true }
-                engine.appendVideoSample(sampleBuffer)
-            }
+        // The front output is identified by its input port. Graph configuration remains on sessionQueue.
+        let front = connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device.position == .front }
+        let role: TripVideoRole = isDualCamera ? (front ? .front : .rear) : .single
+        guard !disabledRoles.withLock({ $0.contains(role) }), let engine = currentWriters[role] else { return }
+
+        let snapshot = hud.withLock { $0 }
+        let clock = captureClock.withLock { $0 }
+        let captureTime = clock.flatMap { clock -> Date? in
+            let host = CMClockGetHostTimeClock()
+            let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+            let hostPTS = CMSyncConvertTime(pts, from: clock, to: host)
+            let offset = CMTimeGetSeconds(hostPTS - CMClockGetTime(host))
+            guard offset.isFinite, abs(offset) <= 30 else { return nil }
+            return Date.now.addingTimeInterval(offset)
+        }
+        let accepted: Bool
+        if let processed = hudOverlayRenderer?.render(
+            sampleBuffer: sampleBuffer, snapshot: snapshot, captureTime: captureTime,
+            outputWidth: engine.videoDimensions.width, outputHeight: engine.videoDimensions.height
+        ) {
+            accepted = engine.appendVideoSample(processed)
         } else {
-            engine.appendAudioSample(sampleBuffer)
+            overlayIncomplete.withLock { $0 = true }
+            accepted = engine.appendVideoSample(sampleBuffer)
+        }
+        if isDualCamera, accepted {
+            let time = captureTime ?? .now
+            let end = time.addingTimeInterval(1.0 / 24)
+            frameSpans[role] = (frameSpans[role]?.first ?? time, end)
+            lastAcceptedFrames.withLock { $0[role] = time }
+            disableStalledFeed(oppositeOf: role, at: time)
         }
     }
+
+    nonisolated private func disableStalledFeed(oppositeOf role: TripVideoRole, at now: Date) {
+        let other: TripVideoRole = role == .rear ? .front : .rear
+        let last = lastAcceptedFrames.withLock { $0[other] } ?? writerStartedAt ?? now
+        guard now.timeIntervalSince(last) > 2, disabledRoles.withLock({ $0.insert(other).inserted }) else { return }
+        sessionQueue.async { [self] in
+            let connection = other == .front ? frontVideoConnection : videoConnection
+            connection?.isEnabled = false
+        }
+    }
+
+}
+
+
+private final class FinalizedChunks: Sendable {
+    nonisolated let values = Mutex<[FinalizedCameraChunk]>([])
 }

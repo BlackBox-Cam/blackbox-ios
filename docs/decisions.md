@@ -61,3 +61,15 @@ M6 retains recorded GPS for release candidates until paired field evidence suppo
 ## 2026-12-18 — Compact trace payload under the existing encryption envelope
 
 Write new batches as versioned binary values with lossless coordinates and timestamps. Preserve the authenticated record identity and keep a reader for existing encrypted JSON batches. Avoid rewriting historical batches during startup.
+
+## ADR — Phase 3 trip video output and deletion
+
+SQLite owns the identity and lifecycle of a rendered trip video. The primary key is the trip and role. An attempt owns a unique staging filename beside the stable final filename. Publish only after validating playable video. Rename inside the same database write reservation used by trip deletion. A restart after rename can promote the existing final file, while a missing final file leaves the attempt interrupted and retryable. Startup can remove staging files associated with interrupted attempts before the UI starts work.
+
+Record deletion intent before removing trip files. A recorded intent stops new media writes, blocks stale publication and hides the trip from normal reads. Storage cancels current render work and waits for it to settle, then removes trip-owned files and deletes the database row. If deletion stops midway, startup repeats the file removal and the row deletion. Foreign keys remove dependent records. Edited clips own separate files and retain their source identifiers.
+
+## ADR — Phase 3 dual-camera capture and Combined timing
+
+Use one multi-camera capture graph, one microphone, and independent writers at the same compact H.264 preset. Record each writer’s accepted time span on the capture clock. A failed or stalled feed can be disabled while the other writer continues on the existing trip.
+
+Render Combined after the originals are committed. Intersect the saved spans to select which feeds appear in each interval. Preserve the recorded range and source chunk IDs of every published interval in the output catalog. This keeps Combined seek and clip provenance stable when an original file is subsequently unavailable.

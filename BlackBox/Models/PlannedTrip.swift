@@ -11,19 +11,28 @@ nonisolated struct PlannedTrip: Identifiable, Equatable, Sendable {
         }
     }
 
+    struct Stop: Codable, Identifiable, Hashable, Sendable {
+        let id: UUID
+        let endpoint: Endpoint
+    }
+
     let id: String
+    let stops: [Stop]
     let start: Endpoint
     let end: Endpoint
     let requestedMode: TripRecordingMode
     let route: PlannedRoute?
     let automatic: Bool?
+    let usesDualCamera: Bool?
 
-    init(id: String = UUID().uuidString, start: Endpoint, end: Endpoint, requestedMode: TripRecordingMode, route: PlannedRoute? = nil, automatic: Bool? = nil) {
+    init(id: String = UUID().uuidString, start: Endpoint, end: Endpoint, requestedMode: TripRecordingMode, route: PlannedRoute? = nil, automatic: Bool? = nil, stops: [Stop] = [], usesDualCamera: Bool? = nil) {
         self.id = id
+        self.stops = stops
         self.start = start
         self.end = end
         self.requestedMode = requestedMode
         self.route = route
         self.automatic = automatic
+        self.usesDualCamera = usesDualCamera
     }
 }

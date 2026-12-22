@@ -83,8 +83,7 @@ final class SettingsViewModel: ThermalWarningPresenting {
 
         do {
             for sessionId in deletion.sessionIDs {
-                try await storageService.deleteSessionData(sessionId: sessionId)
-                try await database.deleteSession(id: sessionId)
+                try await storageService.deleteTrip(sessionID: sessionId)
             }
         } catch {
             deletionErrorMessage = error.localizedDescription

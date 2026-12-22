@@ -30,6 +30,7 @@ final class ThumbnailStore {
     func thumbnail(for source: ShareSource) -> UIImage? {
         switch source {
         case .session(let sessionId): imagesBySessionID[sessionId]
+        case .cameraView: nil
         case .file(let url): imagesByFileURL[url]
         }
     }
@@ -38,6 +39,8 @@ final class ThumbnailStore {
         switch source {
         case .session(let sessionId):
             await loadThumbnail(forSession: sessionId)
+        case .cameraView:
+            return
         case .file(let url):
             guard imagesByFileURL[url] == nil,
                   let data = try? await VideoFrameGenerator.jpegData(from: url)
@@ -63,9 +66,10 @@ final class ThumbnailStore {
                 return
             }
 
-            let chunks = try await database.fetchVideoChunks(sessionId: sessionId)
-            let firstChunk = chunks.min { $0.startTime < $1.startTime }
-            guard let firstChunk, let url = MediaPathResolver.resolveChunkURL(for: firstChunk) else {
+            let chunks = try await database.fetchVideoChunks(sessionId: sessionId, role: nil)
+            let preferred = chunks.filter { $0.role == .rear || $0.role == .single }
+            let urls = MediaPathResolver.resolveChunkURLs(for: preferred.isEmpty ? chunks : preferred)
+            guard let url = urls.first ?? MediaPathResolver.resolveChunkURLs(for: chunks).first else {
                 sessionIDsWithoutFootage.insert(sessionId)
                 return
             }

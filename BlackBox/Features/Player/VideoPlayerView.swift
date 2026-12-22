@@ -6,6 +6,7 @@ struct VideoPlayerView: View {
     @State private var isConfirmingDelete = false
 
     let onTrim: (() -> Void)?
+    let onTrimCamera: ((TripVideoRole) -> Void)?
     let onMerge: (() -> Void)?
     let onShare: ((ShareConfirmationItem) -> Void)?
     /// Set when the clip was just merged: confirms it was saved. Its parts are also read
@@ -17,6 +18,7 @@ struct VideoPlayerView: View {
     init(
         viewModel: VideoPlayerViewModel,
         onTrim: (() -> Void)? = nil,
+        onTrimCamera: ((TripVideoRole) -> Void)? = nil,
         onMerge: (() -> Void)? = nil,
         onShare: ((ShareConfirmationItem) -> Void)? = nil,
         mergeSummary: MergedClipSummary? = nil,
@@ -24,6 +26,7 @@ struct VideoPlayerView: View {
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onTrim = onTrim
+        self.onTrimCamera = onTrimCamera
         self.onMerge = onMerge
         self.onShare = onShare
         self.mergeSummary = mergeSummary
@@ -51,9 +54,15 @@ struct VideoPlayerView: View {
                     .padding(.horizontal, Spacing.s20)
             }
 
+            if viewModel.usesDualCamera {
+                CameraViewSelection(viewModel: viewModel)
+                    .padding(.horizontal, Spacing.s20)
+            }
+
             PlayerFootage(
                 playerState: viewModel.playerState,
                 stamp: viewModel.footageStamp,
+                loadingMessage: viewModel.selectedCameraRole == .combined ? "Preparing Combined…" : "Loading video…",
                 onFullScreen: { isFullScreen = true }
             )
             .aspectRatio(16 / 9, contentMode: .fit)
@@ -100,12 +109,16 @@ struct VideoPlayerView: View {
 
             if hasTools {
                 HStack {
-                    if let onTrim {
-                        PlayerToolButton(title: "Trim", icon: .scissors, action: onTrim)
-                            .accessibilityLabel(viewModel.canDeleteClip ? "Trim this clip" : "Trim this video")
+                    if onTrim != nil || onTrimCamera != nil {
+                        PlayerToolButton(title: "Trim", icon: .scissors) {
+                            onTrim?()
+                            onTrimCamera?(viewModel.selectedCameraRole ?? .single)
+                        }
+                        .disabled(viewModel.shareConfirmationItem == nil)
+                        .accessibilityLabel(viewModel.canDeleteClip ? "Trim this clip" : "Trim this video")
                     }
 
-                    if let onMerge {
+                    if let onMerge, !viewModel.usesDualCamera {
                         PlayerToolButton(title: "Merge", icon: .merge, action: onMerge)
                             .accessibilityLabel("Merge with other drives")
                     }
@@ -116,6 +129,7 @@ struct VideoPlayerView: View {
                             onShare(item)
                         }
                         .accessibilityLabel("Share this video")
+                        .disabled(viewModel.shareConfirmationItem == nil)
                     }
 
                     if canDelete {
@@ -162,6 +176,13 @@ struct VideoPlayerView: View {
         .task {
             viewModel.onAppear()
         }
+        .task(id: viewModel.usesDualCamera) {
+            guard viewModel.usesDualCamera else { return }
+            while !Task.isCancelled {
+                await viewModel.refreshCombinedCamera()
+                do { try await Task.sleep(for: .seconds(1)) } catch { return }
+            }
+        }
         .onDisappear {
             // Leaving the screen stops playback; opening full screen doesn't.
             if !isFullScreen {
@@ -186,7 +207,7 @@ struct VideoPlayerView: View {
     }
 
     private var hasTools: Bool {
-        onTrim != nil || onMerge != nil || onShare != nil || canDelete
+        onTrim != nil || onTrimCamera != nil || onMerge != nil || onShare != nil || canDelete
     }
 
     private var deleteErrorIsPresented: Binding<Bool> {

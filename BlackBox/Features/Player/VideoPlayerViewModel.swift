@@ -16,6 +16,16 @@ final class VideoPlayerViewModel {
     /// Real-world timing of the footage; `nil` for merged clips, which join separate drives.
     private(set) var timeline: PlaybackTimeline?
     private(set) var segmentCount = 0
+    private(set) var usesDualCamera = false
+    private(set) var selectedCameraRole: TripVideoRole?
+    private(set) var cameraNotice: String?
+    private(set) var hasCameraCoverageGaps = false
+    private(set) var combinedState: TripVideoOutput.State?
+    private(set) var combinedError: String?
+    private(set) var isRetryingCombined = false
+    private var selectedFileSize: Int64 = 0
+    private var selectedAudioIncluded: Bool?
+    @ObservationIgnored private var requestedRecordedDate: Date?
 
     private(set) var isDeleting = false
     private(set) var deleteErrorMessage: String?
@@ -35,11 +45,14 @@ final class VideoPlayerViewModel {
     /// How far the skip buttons move.
     static let skipInterval: Double = 10
 
-    init(sessionId: String, database: DatabaseManagerProtocol, appSettings: AppSettings) {
+    init(
+        sessionId: String, database: DatabaseManagerProtocol, appSettings: AppSettings,
+        storageService: StorageServiceProtocol? = nil
+    ) {
         source = .session(sessionId)
         self.database = database
         self.appSettings = appSettings
-        storageService = nil
+        self.storageService = storageService
         clipsLibraryRefreshController = nil
     }
 
@@ -100,6 +113,17 @@ final class VideoPlayerViewModel {
 
     func loadPlayer() {
         loadTask?.cancel()
+        if case .loaded(let previous) = playerState {
+            previous.pause()
+            if let timeObserver { previous.removeTimeObserver(timeObserver) }
+        }
+        timeObserver = nil
+        currentSeconds = 0
+        selectedAudioIncluded = nil
+        durationSeconds = 0
+        isPlaying = false
+        timeline = nil
+        cameraNotice = nil
         playerState = .loading
         session = .loading
         clip = .loading
@@ -110,43 +134,7 @@ final class VideoPlayerViewModel {
             do {
                 switch source {
                 case .session(let sessionId):
-                    guard let loadedSession = try await database.fetchSession(id: sessionId) else {
-                        session = .failed("Drive not found")
-                        clip = .idle
-                        playerState = .failed("Drive not found")
-                        return
-                    }
-
-                    let chunks = try await database.fetchVideoChunks(sessionId: sessionId)
-                    let sortedChunks = chunks.sorted { $0.startTime < $1.startTime }
-                    let playableChunks = sortedChunks.filter { MediaPathResolver.resolveChunkURL(for: $0) != nil }
-                    let availableURLs = MediaPathResolver.resolveChunkURLs(for: playableChunks)
-
-                    guard !availableURLs.isEmpty else {
-                        let message = "This drive’s video files are no longer on this phone."
-                        session = .failed(message)
-                        clip = .idle
-                        playerState = .failed(message)
-                        return
-                    }
-
-                    let points = try await database.fetchLocationPoints(sessionId: sessionId)
-                    try Task.checkCancellation()
-
-                    let player: AVPlayer
-                    if availableURLs.count == 1, let firstURL = availableURLs.first {
-                        player = AVPlayer(url: firstURL)
-                    } else {
-                        let composition = try await VideoCompositionBuilder.build(from: availableURLs)
-                        player = AVPlayer(playerItem: AVPlayerItem(asset: composition))
-                    }
-
-                    timeline = PlaybackTimeline(chunks: playableChunks)
-                    segmentCount = playableChunks.count
-                    telemetry = DriveTelemetry(points: points)
-                    session = .loaded(loadedSession)
-                    clip = .idle
-                    await attach(player)
+                    try await loadSession(id: sessionId)
                 case .clip(let clipId):
                     guard let loadedClip = try await database.fetchEditedClip(id: clipId) else {
                         clip = .failed("Clip not found")
@@ -192,10 +180,129 @@ final class VideoPlayerViewModel {
         }
     }
 
+    private func loadSession(id: String) async throws {
+        guard let loaded = try await database.fetchSession(id: id) else {
+            session = .failed("Drive not found")
+            clip = .idle
+            playerState = .failed("Drive not found")
+            return
+        }
+        let chunks = try await database.fetchVideoChunks(sessionId: id, role: nil)
+        let resolved = chunks.sorted { ($0.startTime, $0.id) < ($1.startTime, $1.id) }.compactMap { chunk in
+            MediaPathResolver.resolveChunkURL(for: chunk).map { (chunk, $0) }
+        }
+        let outputs = loaded.usesDualCamera == true ? try await database.fetchTripVideoOutputs(sessionID: id) : []
+        let points = try await database.fetchLocationPoints(sessionId: id)
+        try Task.checkCancellation()
+        session = .loaded(loaded)
+        clip = .idle
+        telemetry = DriveTelemetry(points: points)
+        usesDualCamera = loaded.usesDualCamera == true
+        if usesDualCamera, selectedCameraRole == nil {
+            selectedCameraRole = resolved.first(where: { $0.0.role == .rear }) != nil ? .rear
+                : (resolved.first(where: { $0.0.role == .front }) != nil ? .front : .combined)
+        }
+        let role = selectedCameraRole ?? .single
+        let combined = outputs.first { $0.role == .combined }
+        combinedState = combined?.state
+
+        if role == .combined {
+            guard let combined, let url = MediaPathResolver.resolveTripVideoOutputURL(for: combined) else {
+                playerState = combinedState == .pending ? .loading : .failed("Combined video is unavailable.")
+                return
+            }
+            let ranges = combined.recordedSpans?.map(\.range)
+                ?? CombinedVideoCoverage(chunks: resolved.map { $0.0 }).sections.map(\.range)
+            timeline = PlaybackTimeline(ranges: ranges)
+            segmentCount = ranges.count
+            selectedFileSize = Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
+            await attach(AVPlayer(url: url))
+            return
+        }
+
+        if usesDualCamera {
+            let coverage = CombinedVideoCoverage(chunks: resolved.map { $0.0 })
+            hasCameraCoverageGaps = coverage.sections.contains { role == .rear ? $0.rear == nil : $0.front == nil }
+        }
+        let media = resolved.filter { $0.0.role == role }
+        guard let first = media.first else {
+            playerState = .failed(usesDualCamera
+                ? "\(role.title) footage is unavailable."
+                : "This drive’s video files are no longer on this phone.")
+            return
+        }
+        let player: AVPlayer
+        var playableChunks = media.map { $0.0 }
+        if media.count == 1 {
+            let asset = AVURLAsset(url: first.1)
+            if let duration = try? await asset.load(.duration).seconds {
+                playableChunks[0].playableDuration = duration
+            }
+            player = AVPlayer(playerItem: AVPlayerItem(asset: asset))
+        } else {
+            let result = try await VideoCompositionBuilder.buildWithDurations(from: media.map { $0.1 })
+            for (index, duration) in result.durations.enumerated() {
+                playableChunks[index].playableDuration = duration
+            }
+            player = AVPlayer(playerItem: AVPlayerItem(asset: result.composition))
+        }
+        try Task.checkCancellation()
+        timeline = PlaybackTimeline(chunks: playableChunks, role: role)
+        segmentCount = playableChunks.count
+        selectedFileSize = playableChunks.reduce(0) { $0 + $1.fileSizeBytes }
+        await attach(player)
+    }
+
+    func selectCameraRole(_ role: TripVideoRole) {
+        guard usesDualCamera, role != selectedCameraRole else { return }
+        requestedRecordedDate = requestedRecordedDate ?? recordedDate
+        selectedCameraRole = role
+        loadPlayer()
+    }
+
+    func refreshCombinedCamera() async {
+        guard usesDualCamera, case .session(let id) = source,
+              let outputs = try? await database.fetchTripVideoOutputs(sessionID: id),
+              !Task.isCancelled else { return }
+        let saved = outputs.first { $0.role == .combined }
+        let state = saved?.state
+        let changed = state != combinedState
+        combinedState = state
+        guard selectedCameraRole == .combined else { return }
+        if changed {
+            loadPlayer()
+        } else if case .failed = playerState, let saved, MediaPathResolver.resolveTripVideoOutputURL(for: saved) != nil {
+            loadPlayer()
+        }
+    }
+
+    func retryCombinedCamera() async {
+        guard usesDualCamera, !isRetryingCombined, let storageService,
+              case .session(let id) = source else { return }
+        isRetryingCombined = true
+        combinedError = nil
+        if selectedCameraRole == .combined { playerState = .loading }
+        defer { isRetryingCombined = false }
+        do {
+            try await CombinedVideoRenderer.render(sessionID: id, database: database, storage: storageService)
+        } catch is CancellationError {
+            return
+        } catch {
+            combinedError = error.localizedDescription
+            if selectedCameraRole == .combined { playerState = .failed("Combined video is unavailable.") }
+        }
+        await refreshCombinedCamera()
+        if selectedCameraRole == .combined, combinedState == .ready, case .loading = playerState {
+            loadPlayer()
+        }
+    }
+
     // MARK: - Transport
 
     func togglePlayPause() {
         guard case .loaded(let player) = playerState else { return }
+        requestedRecordedDate = nil
+        cameraNotice = nil
 
         if isPlaying {
             player.pause()
@@ -242,6 +349,8 @@ final class VideoPlayerViewModel {
 
     private func seek(toSeconds seconds: Double) {
         guard case .loaded(let player) = playerState else { return }
+        requestedRecordedDate = nil
+        cameraNotice = nil
         let target = min(max(seconds, 0), durationSeconds)
         currentSeconds = target
         player.seek(
@@ -343,6 +452,11 @@ final class VideoPlayerViewModel {
             durationSeconds = max(duration.seconds, 0)
         }
 
+        if usesDualCamera, let asset = player.currentItem?.asset,
+           let tracks = try? await asset.loadTracks(withMediaType: .audio) {
+            selectedAudioIncluded = !tracks.isEmpty
+        }
+        guard !Task.isCancelled else { return }
         timeObserver = player.addPeriodicTimeObserver(
             forInterval: CMTime(seconds: 0.25, preferredTimescale: 600),
             queue: .main
@@ -355,6 +469,13 @@ final class VideoPlayerViewModel {
         }
 
         playerState = .loaded(player)
+        if let requestedRecordedDate {
+            if let position = timeline?.playbackSeconds(atRecordedDate: requestedRecordedDate, playbackDuration: durationSeconds) {
+                seek(toSeconds: position)
+            } else {
+                cameraNotice = "This view has no footage at that moment."
+            }
+        }
     }
 
     /// Also fires when playback starts, stops or jumps, so play state stays in step.
@@ -384,8 +505,14 @@ final class VideoPlayerViewModel {
     var shareConfirmationItem: ShareConfirmationItem? {
         switch source {
         case .session:
-            guard case .loaded(let loadedSession) = session else {
-                return nil
+            guard case .loaded(let loadedSession) = session, case .loaded = playerState else { return nil }
+            if let role = selectedCameraRole {
+                return ShareConfirmationItem(
+                    source: .cameraView(loadedSession.id, role),
+                    fileName: "\(role.title).mp4", durationSeconds: durationSeconds,
+                    fileSizeBytes: selectedFileSize, videoLocationEnabled: loadedSession.videoLocationEnabled,
+                    audioIncluded: selectedAudioIncluded
+                )
             }
 
             let durationSeconds = max(

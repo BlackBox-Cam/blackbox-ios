@@ -2,11 +2,16 @@ import SwiftUI
 
 struct StartRecordingCard: View {
     @Binding var mode: TripRecordingMode
+    @Binding var dualCamera: Bool
     let onStart: () -> Void
 
     var body: some View {
         VStack(spacing: Spacing.s14) {
             RecordingModeControl(mode: $mode)
+            if mode == .video, DualCameraDevices.isSupported {
+                Toggle("Dual Camera", isOn: $dualCamera)
+                    .frame(minHeight: Metrics.touch)
+            }
             StartButton(label: mode == .video ? "Start recording video" : "Start trip without video", action: onStart)
 
             VStack(spacing: 3) {
@@ -107,7 +112,7 @@ private struct StartButton: View {
 }
 
 #Preview {
-    StartRecordingCard(mode: .constant(.video), onStart: {})
+    StartRecordingCard(mode: .constant(.video), dualCamera: .constant(false), onStart: {})
         .padding()
         .background(Palette.surface)
 }

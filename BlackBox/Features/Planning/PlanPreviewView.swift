@@ -224,6 +224,10 @@ struct PlanPreviewView: View {
                 .accessibilityHidden(true)
             RecordingModeControl(mode: $viewModel.mode, showsIcons: false)
                 .accessibilityLabel("Record as")
+            if viewModel.mode == .video, (DualCameraDevices.isSupported || viewModel.usesDualCamera) {
+                Toggle("Dual Camera", isOn: $viewModel.usesDualCamera)
+                    .frame(minHeight: Metrics.touch)
+            }
         }
     }
 

@@ -6,6 +6,7 @@ import SwiftUI
 struct PlayerFootage: View {
     let playerState: Loadable<AVPlayer>
     let stamp: String?
+    var loadingMessage = "Loading video…"
     var onFullScreen: (() -> Void)?
 
     var body: some View {
@@ -14,7 +15,7 @@ struct PlayerFootage: View {
 
             switch playerState {
             case .idle, .loading:
-                ProgressView("Loading video…")
+                ProgressView(loadingMessage)
                     .tint(Palette.onFootage)
                     .foregroundStyle(Palette.onFootage)
             case .loaded(let player):

@@ -29,7 +29,7 @@ struct CrashRecoveryService: Sendable {
     private func recoverSession(_ session: Session) async {
         do {
             let chunks: [VideoChunk] = switch session.recordingMode {
-            case .video: try await database.fetchVideoChunks(sessionId: session.id)
+            case .video: try await database.fetchVideoChunks(sessionId: session.id, role: nil)
             case .noMedia: []
             }
             let lastCheckpoint = try await database.fetchLocationPoints(sessionId: session.id)

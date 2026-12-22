@@ -39,6 +39,8 @@ final class RecordingEngine: @unchecked Sendable {
     nonisolated(unsafe) private(set) var videoDimensions = (width: 0, height: 0)
     nonisolated(unsafe) private var currentChunkURL: URL?
     nonisolated(unsafe) private var lastAppendedAudioEndTime: CMTime?
+    nonisolated(unsafe) private var lastAppendedVideoEndTime: CMTime?
+    nonisolated(unsafe) private var nominalFrameDuration = CMTime.invalid
 
     nonisolated func setMuted(_ muted: Bool) {
         _isMuted.withLock { $0 = muted }
@@ -57,6 +59,7 @@ final class RecordingEngine: @unchecked Sendable {
     ) throws {
         currentChunkURL = outputURL
         videoDimensions = (width, height)
+        nominalFrameDuration = CMTime(value: 1, timescale: CMTimeScale(expectedFrameRate))
 
         let writer = try AVAssetWriter(outputURL: outputURL, fileType: .mp4)
         writer.movieFragmentInterval = .invalid
@@ -105,6 +108,7 @@ final class RecordingEngine: @unchecked Sendable {
         audioWriterInput = audioInput
         sessionStartTime = nil
         lastAppendedAudioEndTime = nil
+        lastAppendedVideoEndTime = nil
 
         _isRecording.withLock { $0 = true }
 
@@ -143,9 +147,10 @@ final class RecordingEngine: @unchecked Sendable {
 #endif
     }
 
-    nonisolated func appendVideoSample(_ sampleBuffer: CMSampleBuffer) {
-        guard _isRecording.withLock({ $0 }) else { return }
-        guard let writer = assetWriter, let videoInput = videoWriterInput else { return }
+    @discardableResult
+    nonisolated func appendVideoSample(_ sampleBuffer: CMSampleBuffer) -> Bool {
+        guard _isRecording.withLock({ $0 }) else { return false }
+        guard let writer = assetWriter, let videoInput = videoWriterInput else { return false }
 
         switch writer.status {
         case .unknown:
@@ -155,17 +160,20 @@ final class RecordingEngine: @unchecked Sendable {
                 writer.startSession(atSourceTime: startTime)
             } else {
                 _isRecording.withLock { $0 = false }
-                return
+                return false
             }
         case .writing:
             break
         default:
             _isRecording.withLock { $0 = false }
-            return
+            return false
         }
 
-        guard videoInput.isReadyForMoreMediaData else { return }
-        _ = videoInput.append(sampleBuffer)
+        guard videoInput.isReadyForMoreMediaData, videoInput.append(sampleBuffer) else { return false }
+        let timestamp = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        let duration = CMSampleBufferGetDuration(sampleBuffer)
+        lastAppendedVideoEndTime = timestamp + (duration.isNumeric && duration > .zero ? duration : nominalFrameDuration)
+        return true
     }
 
     nonisolated func appendAudioSample(_ sampleBuffer: CMSampleBuffer) {
@@ -215,12 +223,9 @@ final class RecordingEngine: @unchecked Sendable {
         }
     }
 
-    nonisolated func stopWriting(completion: @escaping @Sendable (URL?) -> Void) {
-        guard _isRecording.withLock({ $0 }) else {
-            completion(nil)
-            return
-        }
-
+    nonisolated func stopWriting(
+        trimToLastVideoFrame: Bool = false, completion: @escaping @Sendable (URL?) -> Void
+    ) {
         _isRecording.withLock { $0 = false }
 
 #if DEBUG
@@ -235,6 +240,7 @@ final class RecordingEngine: @unchecked Sendable {
         let videoInput = videoWriterInput
         let audioInput = audioWriterInput
         let outputURL = currentChunkURL
+        let videoEnd = lastAppendedVideoEndTime
 
         assetWriter = nil
         videoWriterInput = nil
@@ -252,6 +258,7 @@ final class RecordingEngine: @unchecked Sendable {
             return
         }
 
+        if trimToLastVideoFrame, let videoEnd { writer.endSession(atSourceTime: videoEnd) }
         videoInput?.markAsFinished()
         audioInput?.markAsFinished()
         let writerBox = AssetWriterBox(writer)
@@ -259,6 +266,7 @@ final class RecordingEngine: @unchecked Sendable {
             if writerBox.writer.status == .completed {
                 completion(outputURL)
             } else {
+                if let outputURL { try? FileManager.default.removeItem(at: outputURL) }
                 completion(nil)
             }
         }

@@ -7,6 +7,7 @@ struct HomeTabView: View {
     @State private var shareErrorMessage: String?
     @State private var confirmsVideoLocation = false
     @State private var videoPlanToStart: PlannedTrip?
+    @State private var videoStartUsesDualCamera = false
     @State private var noticeHeight: CGFloat = 520
     @State private var showsLocationPrimer = false
     @State private var primerPlan: PlannedTrip?
@@ -30,7 +31,7 @@ struct HomeTabView: View {
                 viewModel: container.makeHomeViewModel(),
                 settings: container.appSettings,
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
-                onStartRecording: { requestVideoStart() },
+                onStartRecording: { requestVideoStart(dualCamera: $0) },
                 onTrackDrive: { startTripOnly() },
                 onPlanDrive: { coordinator.showPlanner() },
                 tracking: container.trackingTrip,
@@ -53,9 +54,9 @@ struct HomeTabView: View {
                 }
                 .navigationDestination(for: RecordingDestination.self) { destination in
                     switch destination {
-                    case .activeSession(let planID, let reason):
+                    case .activeSession(let planID, let reason, let dualCamera):
                         ActiveSessionView(
-                            viewModel: container.makeActiveSessionViewModel(),
+                            viewModel: container.makeActiveSessionViewModel(dualCamera: dualCamera),
                             planID: planID,
                             startReason: reason,
                             onStopSession: { sessionId in
@@ -103,8 +104,8 @@ struct HomeTabView: View {
                     case .videoPlayer(let sessionId):
                         VideoPlayerView(
                             viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId),
-                            onTrim: {
-                                coordinator.showTrim(sessionId: sessionId)
+                            onTrimCamera: { role in
+                                coordinator.showTrim(sessionId: sessionId, role: role)
                             },
                             onMerge: {
                                 coordinator.showMerge(sessionId: sessionId)
@@ -161,9 +162,9 @@ struct HomeTabView: View {
         .animation(.easeInOut(duration: 0.2), value: accessOff)
         .sheet(item: $coordinator.sheet) { sheet in
             switch sheet {
-            case .trim(let sessionId):
+            case .trim(let sessionId, let role):
                 TrimView(
-                    viewModel: container.makeTrimViewModel(sessionId: sessionId)
+                    viewModel: container.makeTrimViewModel(sessionId: sessionId, role: role)
                 )
             case .trimClip(let clipId):
                 TrimView(
@@ -209,7 +210,7 @@ struct HomeTabView: View {
                     hasAcknowledgedVideoLocation = true
                     let plan = videoPlanToStart
                     confirmsVideoLocation = false
-                    requestVideoStart(plan)
+                    requestVideoStart(plan, dualCamera: videoStartUsesDualCamera)
                 },
                 onRecordTripOnly: {
                     hasAcknowledgedVideoLocation = true
@@ -279,20 +280,21 @@ private extension HomeTabView {
         }
     }
 
-    func requestVideoStart(_ plan: PlannedTrip? = nil) {
+    func requestVideoStart(_ plan: PlannedTrip? = nil, dualCamera: Bool = false) {
         guard !cameraIsOff else {
             accessOff = .camera
             return
         }
         guard hasAcknowledgedVideoLocation || !container.appSettings.showsLocationOnVideo else {
             videoPlanToStart = plan
+            videoStartUsesDualCamera = dualCamera
             confirmsVideoLocation = true
             return
         }
         if let plan {
             coordinator.startPlannedTrip(plan)
         } else {
-            coordinator.startSession()
+            coordinator.startSession(dualCamera: dualCamera)
         }
     }
 

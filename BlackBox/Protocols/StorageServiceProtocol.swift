@@ -35,6 +35,11 @@ protocol StorageServiceProtocol: Sendable {
     func storageBreakdown() async throws -> StorageBreakdown
     func freeUpSpaceNow(excludingSessionIDs: Set<String>) async throws -> StorageWarningState
 
+    func renderTripVideoOutput(
+        sessionID: String, role: TripVideoRole,
+        using render: @escaping @Sendable (URL) async throws -> [TripVideoOutput.RecordedSpan]
+    ) async throws -> URL?
+    func deleteTrip(sessionID: String) async throws
     func deleteSessionData(sessionId: String) async throws
     func deleteClipData(clipId: String, filePath: String) async throws
     func fetchThumbnailData(clipId: String) async throws -> Data?

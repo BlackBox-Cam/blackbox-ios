@@ -4,9 +4,10 @@ struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var viewModel: HomeViewModel
     @State private var mode: TripRecordingMode = .video
+    @State private var dualCamera = false
     let settings: AppSettings
     let sessionLibraryRefreshController: SessionLibraryRefreshController
-    let onStartRecording: () -> Void
+    let onStartRecording: (Bool) -> Void
     let onTrackDrive: () -> Void
     let onPlanDrive: () -> Void
     let tracking: TrackingTripController?
@@ -19,7 +20,7 @@ struct HomeView: View {
         viewModel: HomeViewModel,
         settings: AppSettings,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
-        onStartRecording: @escaping () -> Void,
+        onStartRecording: @escaping (Bool) -> Void,
         onTrackDrive: @escaping () -> Void,
         onPlanDrive: @escaping () -> Void,
         tracking: TrackingTripController? = nil,
@@ -63,7 +64,10 @@ struct HomeView: View {
                 if let tracking, tracking.ownsDrive {
                     HomeRunningTripCard(tracking: tracking, onOpen: onTrackDrive)
                 } else {
-                    StartRecordingCard(mode: $mode, onStart: mode == .video ? onStartRecording : onTrackDrive)
+                    StartRecordingCard(mode: $mode, dualCamera: $dualCamera) {
+                        if mode == .video { onStartRecording(dualCamera) }
+                        else { onTrackDrive() }
+                    }
                         .disabled(viewModel.recordingCapacity?.hasRecordingSpace == false)
 
                     if let planner, case .armed(let plan) = planner.state {
@@ -164,7 +168,7 @@ struct HomeView: View {
             ),
             settings: AppSettings(),
             sessionLibraryRefreshController: SessionLibraryRefreshController(),
-            onStartRecording: {},
+            onStartRecording: { _ in },
             onTrackDrive: {},
             onPlanDrive: {},
             onOpenLastSession: { _ in }

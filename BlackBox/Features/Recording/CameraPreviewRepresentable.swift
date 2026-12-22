@@ -5,13 +5,22 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
     let session: AVCaptureSession
     let captureEngine: CaptureEngine
     let isSwitchingCamera: Bool
+    var role: TripVideoRole = .single
 
     func makeUIView(context: Context) -> PreviewView {
         let view = PreviewView()
         view.captureEngine = captureEngine
         view.isSwitchingCamera = isSwitchingCamera
         view.previewLayer.videoGravity = .resizeAspectFill
-        view.previewLayer.session = session
+        if role == .single {
+            view.previewLayer.session = session
+        } else {
+            view.previewLayer.setSessionWithNoConnection(session)
+            let preview = DualCameraPreview(layer: view.previewLayer)
+            view.dualPreview = preview
+            view.dualRole = role
+            captureEngine.connectDualPreview(preview, role: role)
+        }
         view.updatePreviewOrientationIfNeeded()
         return view
     }
@@ -19,16 +28,33 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
     func updateUIView(_ uiView: PreviewView, context: Context) {
         uiView.isSwitchingCamera = isSwitchingCamera
         guard !isSwitchingCamera else { return }
-        if uiView.previewLayer.session !== session {
+        if role == .single, uiView.previewLayer.session !== session {
             uiView.previewLayer.session = session
         }
         uiView.captureEngine = captureEngine
         uiView.updatePreviewOrientationIfNeeded()
     }
+
+    static func dismantleUIView(_ uiView: PreviewView, coordinator: ()) {
+        guard let preview = uiView.dualPreview, let role = uiView.dualRole else { return }
+        uiView.captureEngine?.disconnectDualPreview(preview, role: role)
+    }
+}
+
+/// UIKit owns the layer layout on the main actor. The capture engine uses this fixed reference
+/// only to create and remove the layer's connection on its serial session queue.
+final class DualCameraPreview: @unchecked Sendable {
+    nonisolated(unsafe) let layer: AVCaptureVideoPreviewLayer
+
+    init(layer: AVCaptureVideoPreviewLayer) {
+        self.layer = layer
+    }
 }
 
 final class PreviewView: UIView {
     var captureEngine: CaptureEngine?
+    var dualPreview: DualCameraPreview?
+    var dualRole: TripVideoRole?
     var isSwitchingCamera = false
     private var rotationCoordinator: AVCaptureDevice.RotationCoordinator?
     private var rotationObservation: NSKeyValueObservation?

@@ -1,4 +1,5 @@
 import Foundation
+import GRDB
 import Security
 import Testing
 @testable import BlackBox
@@ -64,6 +65,29 @@ struct Phase2UpgradeBaselineTests {
             }
             try await baseline.saveEditedClip(clip)
             try await baseline.saveTraceBatch(.init(sessionID: drive.id, sequence: 0, fixes: fixes))
+            try await baseline.dbQueue.write { db in
+                try db.execute(sql: """
+                    DROP TABLE tripVideoOutput;
+                    DROP TABLE tripDeletion;
+                    ALTER TABLE videoChunk DROP COLUMN storedRole;
+                    ALTER TABLE videoChunk DROP COLUMN playableDuration;
+                    ALTER TABLE session DROP COLUMN usesDualCamera;
+                    CREATE INDEX tripVideoOutput ON session(status);
+                    """)
+            }
+
+            // A schema collision after the column additions must roll back the whole migration.
+            #expect(throws: DatabaseError.self) {
+                _ = try DatabaseManager(databaseURL: databaseURL, locationKeyStore: keyStore)
+            }
+            try await baseline.dbQueue.write { db in
+                let columns = try db.columns(in: "videoChunk").map(\.name)
+                #expect(!columns.contains("storedRole"))
+                #expect(!columns.contains("playableDuration"))
+                let sessionColumns = try db.columns(in: "session").map(\.name)
+                #expect(!sessionColumns.contains("usesDualCamera"))
+                try db.execute(sql: "DROP INDEX tripVideoOutput")
+            }
         }
 
         let reopened = try DatabaseManager(databaseURL: databaseURL, locationKeyStore: keyStore)
@@ -80,8 +104,10 @@ struct Phase2UpgradeBaselineTests {
 
         let savedChunks = try await reopened.fetchVideoChunks(sessionId: drive.id)
         #expect(savedChunks.map(\.id) == chunks.map(\.id))
+        #expect(savedChunks.allSatisfy { $0.role == .single && $0.playableDuration == nil })
         let timeline = PlaybackTimeline(chunks: savedChunks)
         #expect(timeline.recordedDuration == 10)
+        #expect(timeline.playbackSeconds(atRecordedDate: start.addingTimeInterval(9), playbackDuration: 10) == nil)
         #expect(timeline.recordedDate(atPlaybackSeconds: 5, playbackDuration: 10) == start.addingTimeInterval(15))
 
         let batches = try await reopened.fetchTraceBatches(sessionID: drive.id)
@@ -90,6 +116,13 @@ struct Phase2UpgradeBaselineTests {
         let result = distance.result(isIncomplete: false)
         #expect(result.coverage == .partial)
         #expect((87...91).contains(result.metres))
+
+        try await reopened.beginTripDeletion(id: drive.id)
+        try await reopened.deleteSession(id: drive.id)
+        #expect(try await reopened.fetchTraceBatches(sessionID: drive.id).isEmpty)
+        #expect(try await reopened.fetchVideoChunks(sessionId: drive.id).isEmpty)
+        let independentClip = try #require(await reopened.fetchEditedClip(id: clip.id))
+        #expect(independentClip.sourceChunkIds == clip.sourceChunkIds)
     }
 
     @Test func traceRetryIsIdempotentAndConflictingRetryPreservesOriginal() async throws {
@@ -143,6 +176,108 @@ struct Phase2UpgradeBaselineTests {
             #expect(try await reopened.fetchPlan(sessionID: compatible.id) == plan)
             let sessions = try await reopened.fetchAllSessions()
             #expect(sessions == [compatible])
+        }
+    }
+
+    @Test func outputRecoveryConvergesAndDeletionInvalidatesPublication() async throws {
+        try await withDatabaseFixture { url, keyStore in
+            let database = try DatabaseManager(databaseURL: url, locationKeyStore: keyStore)
+            let sessions = url.deletingLastPathComponent().appending(path: "sessions")
+            let session = Session(id: "phase3-output", startTime: .now, status: "completed")
+            let id = session.id
+            try await database.saveSession(session)
+
+            let attempt = try #require(await database.reserveTripVideoOutput(
+                sessionID: id, role: .combined, sessionsDirectory: sessions
+            ))
+            let firstDuplicate = try await database.reserveTripVideoOutput(
+                sessionID: id, role: .combined, sessionsDirectory: sessions
+            )
+            #expect(firstDuplicate == nil)
+
+            // Simulate termination immediately after the validated staging file was moved.
+            let directory = attempt.directory(in: sessions)
+            let bytes = Data([1, 2, 3])
+            let span = TripVideoOutput.RecordedSpan(
+                start: session.startTime, end: session.startTime.addingTimeInterval(2),
+                chunkIDs: ["rear", "front"]
+            )
+            try await database.prepareTripVideoOutput(attempt, spans: [span])
+            try bytes.write(to: attempt.finalURL(in: directory))
+            let reopened = try DatabaseManager(databaseURL: url, locationKeyStore: keyStore)
+            try await reopened.recoverTripVideoOutputs(sessionsDirectory: sessions)
+            try await reopened.recoverTripVideoOutputs(sessionsDirectory: sessions)
+            let recovered = try await reopened.fetchTripVideoOutputs(sessionID: id)
+            #expect(recovered.count == 1)
+            #expect(recovered.first?.state == .ready)
+            #expect(recovered.first?.attemptID == attempt.attemptID)
+            let recorded = try #require(recovered.first?.recordedSpans?.first)
+            #expect(abs(recorded.start.timeIntervalSince(span.start)) < 0.001)
+            #expect(abs(recorded.end.timeIntervalSince(span.end)) < 0.001)
+            #expect(recorded.chunkIDs == span.chunkIDs)
+
+            let front = try #require(await reopened.reserveTripVideoOutput(
+                sessionID: id, role: .front, sessionsDirectory: sessions
+            ))
+            let staging = front.stagingURL(in: directory)
+            try bytes.write(to: staging)
+            try await reopened.recoverTripVideoOutputs(sessionsDirectory: sessions)
+            #expect(!FileManager.default.fileExists(atPath: staging.path))
+            let retry = try #require(await reopened.reserveTripVideoOutput(
+                sessionID: id, role: .front, sessionsDirectory: sessions
+            ))
+            #expect(retry.attemptID != front.attemptID)
+            await #expect(throws: DatabaseManager.TripMediaError.staleAttempt) {
+                try await reopened.publishTripVideoOutput(front, sessionsDirectory: sessions)
+            }
+
+            try await reopened.beginTripDeletion(id: id)
+            #expect(try await reopened.pendingTripDeletions() == [id])
+            await #expect(throws: DatabaseManager.TripMediaError.ownerUnavailable) {
+                try await reopened.publishTripVideoOutput(retry, sessionsDirectory: sessions)
+            }
+            try await reopened.deleteSession(id: id)
+            #expect(try await reopened.fetchTripVideoOutputs(sessionID: id).isEmpty)
+            #expect(try await reopened.pendingTripDeletions().isEmpty)
+        }
+    }
+
+    @Test func keepsStopIdentityAndCameraClocksAcrossReopen() async throws {
+        try await withDatabaseFixture { url, keyStore in
+            let database = try DatabaseManager(databaseURL: url, locationKeyStore: keyStore)
+            let origin = PlannedTrip.Endpoint(latitude: 5.6, longitude: -0.2, name: "Origin")
+            let middle = PlannedTrip.Endpoint(latitude: 5.61, longitude: -0.2, name: "Stop")
+            let end = PlannedTrip.Endpoint(latitude: 5.62, longitude: -0.2, name: "End")
+            let stop = PlannedTrip.Stop(id: UUID(), endpoint: middle)
+            let plan = PlannedTrip(start: origin, end: end, requestedMode: .video, stops: [stop])
+            try await database.armPlan(plan)
+            let start = Date(timeIntervalSinceReferenceDate: 780_000_000)
+            let session = Session(id: "phase3-roles", startTime: start)
+            let id = session.id
+            try await database.saveSession(session)
+            let rear = VideoChunk(
+                sessionId: id, filePath: "/fixture/rear.mp4", startTime: start,
+                endTime: start.addingTimeInterval(5), fileSizeBytes: 1, codec: "h264",
+                storedRole: .rear, playableDuration: 4, resolution: "1280x720"
+            )
+            let front = VideoChunk(
+                sessionId: id, filePath: "/fixture/front.mp4", startTime: start.addingTimeInterval(3),
+                endTime: start.addingTimeInterval(8), fileSizeBytes: 1, codec: "h264",
+                storedRole: .front, playableDuration: 6, resolution: "1280x720"
+            )
+            try await database.saveVideoChunk(rear)
+            try await database.saveVideoChunk(front)
+
+            let reopened = try DatabaseManager(databaseURL: url, locationKeyStore: keyStore)
+            #expect(try await reopened.fetchArmedPlan() == plan)
+            #expect(try await reopened.fetchVideoChunks(sessionId: id).isEmpty)
+            let all = try await reopened.fetchVideoChunks(sessionId: id, role: nil)
+            let rearTimeline = PlaybackTimeline(chunks: all, role: .rear)
+            let frontTimeline = PlaybackTimeline(chunks: all, role: .front)
+            let sameMoment = start.addingTimeInterval(4)
+            #expect(rearTimeline.playbackSeconds(atRecordedDate: sameMoment, playbackDuration: 4) == 3.2)
+            #expect(frontTimeline.playbackSeconds(atRecordedDate: start, playbackDuration: 6) == nil)
+            #expect(frontTimeline.recordedDate(atPlaybackSeconds: 1.2, playbackDuration: 6) == sameMoment)
         }
     }
 

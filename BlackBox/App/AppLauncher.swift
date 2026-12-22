@@ -57,11 +57,16 @@ final class AppLauncher {
 
         do {
             let database = try await DatabaseManager.openForLaunch()
+            let storageService = StorageService(database: database)
             // Best effort: a failed recovery never blocks launch.
+            do {
+                try await storageService.recoverTripMedia()
+            } catch {
+                logger.error("Trip media recovery failed: \(String(describing: error), privacy: .public)")
+            }
             await CrashRecoveryService(database: database).recoverIfNeeded()
 
             state = .loading(.checkingStorage)
-            let storageService = StorageService(database: database)
             _ = try? await storageService.storageWarningState()
 
             state = .loading(.loadingSettings)

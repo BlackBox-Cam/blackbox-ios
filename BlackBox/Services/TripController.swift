@@ -40,7 +40,8 @@ final class TripController {
         mode: TripRecordingMode = .video,
         reason: TripStartReason = .manual,
         at startTime: Date = .now,
-        planID: String? = nil
+        planID: String? = nil,
+        usesDualCamera: Bool = false
     ) async throws -> Session? {
         guard case .idle = state else { return nil }
         let session = Session(
@@ -48,7 +49,8 @@ final class TripController {
             recordingMode: mode,
             startReason: reason,
             activeDurationSeconds: 0,
-            distanceCoverage: .unavailable
+            distanceCoverage: .unavailable,
+            usesDualCamera: usesDualCamera && mode == .video ? true : nil
         )
         state = .starting(session)
         do {

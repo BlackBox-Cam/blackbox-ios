@@ -106,8 +106,8 @@ struct SessionSummaryView: View {
     private func actions(_ session: Session) -> some View {
         VStack(spacing: Spacing.s10) {
             if session.recordingMode == .video {
-                if viewModel.hasPlayableVideo {
-                    Button("Play video", systemImage: Icon.play.systemName, action: onPlay)
+                if session.usesDualCamera == true || viewModel.hasPlayableVideo {
+                    Button(session.usesDualCamera == true ? "Review camera views" : "Play video", systemImage: Icon.play.systemName, action: onPlay)
                         .buttonStyle(.blackBox(.primary))
                         .accessibilityLabel("Play drive video")
                 }

@@ -115,7 +115,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     }
 
     var shareConfirmationItem: ShareConfirmationItem? {
-        guard hasPlayableVideo, case .loaded(let loadedSession) = session else { return nil }
+        guard hasPlayableVideo, case .loaded(let loadedSession) = session, loadedSession.usesDualCamera != true else { return nil }
 
         return ShareConfirmationItem(
             source: .session(loadedSession.id),
@@ -133,8 +133,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         defer { isDeleting = false }
 
         do {
-            try await storageService.deleteSessionData(sessionId: sessionId)
-            try await database.deleteSession(id: sessionId)
+            try await storageService.deleteTrip(sessionID: sessionId)
             recordedRoute.invalidate()
             sessionLibraryRefreshController.invalidate()
             return true

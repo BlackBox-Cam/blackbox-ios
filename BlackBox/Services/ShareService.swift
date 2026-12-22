@@ -100,36 +100,46 @@ final class ShareService {
             }
             return resolvedURL
         case .session(let sessionId):
-            guard let session = try await database.fetchSession(id: sessionId) else {
-                throw ShareServiceError.sessionNotFound
-            }
-
-            let chunks = try await database.fetchVideoChunks(sessionId: sessionId)
-            guard !chunks.isEmpty else {
-                throw ShareServiceError.noVideoChunks
-            }
-
-            let resolvedChunkURLs = try resolveChunkURLs(for: chunks)
-
-            if resolvedChunkURLs.count == 1, let chunkURL = resolvedChunkURLs.first {
-                return chunkURL
-            }
-
-            let requiresReencode = Set(chunks.map(\.codec)).count > 1 || Set(chunks.map(\.resolution)).count > 1
-            let outputURL = shareExportURL(for: session)
-            do {
-                try await videoEditorService.exportMergedFile(
-                    inputURLs: resolvedChunkURLs,
-                    outputURL: outputURL,
-                    requiresReencode: requiresReencode,
-                    progressHandler: { _ in }
-                )
-            } catch {
-                cleanup([outputURL])
-                throw error
-            }
-            return outputURL
+            return try await shareSession(sessionId, role: .single, database: database, videoEditorService: videoEditorService)
+        case .cameraView(let sessionId, let role):
+            return try await shareSession(sessionId, role: role, database: database, videoEditorService: videoEditorService)
         }
+    }
+
+    private func shareSession(
+        _ sessionId: String, role: TripVideoRole,
+        database: DatabaseManagerProtocol, videoEditorService: VideoEditorService
+    ) async throws -> URL {
+        guard let session = try await database.fetchSession(id: sessionId) else {
+            throw ShareServiceError.sessionNotFound
+        }
+        if role == .combined {
+            let outputs = try await database.fetchTripVideoOutputs(sessionID: sessionId)
+            guard let output = outputs.first(where: { $0.role == .combined }),
+                  let url = MediaPathResolver.resolveTripVideoOutputURL(for: output)
+            else { throw ShareServiceError.missingFile }
+            return url
+        }
+
+        let chunks = try await database.fetchVideoChunks(sessionId: sessionId, role: role)
+        guard !chunks.isEmpty else { throw ShareServiceError.noVideoChunks }
+        let resolvedChunkURLs = try resolveChunkURLs(for: chunks)
+        if resolvedChunkURLs.count == 1, let chunkURL = resolvedChunkURLs.first {
+            return chunkURL
+        }
+
+        let requiresReencode = Set(chunks.map(\.codec)).count > 1 || Set(chunks.map(\.resolution)).count > 1
+        let outputURL = shareExportURL(for: session, role: role)
+        do {
+            try await videoEditorService.exportMergedFile(
+                inputURLs: resolvedChunkURLs, outputURL: outputURL,
+                requiresReencode: requiresReencode, progressHandler: { _ in }
+            )
+        } catch {
+            cleanup([outputURL])
+            throw error
+        }
+        return outputURL
     }
 
     private func resolveChunkURLs(for chunks: [VideoChunk]) throws -> [URL] {
@@ -152,14 +162,14 @@ final class ShareService {
         return resolvedUrl
     }
 
-    private func shareExportURL(for session: Session) -> URL {
+    private func shareExportURL(for session: Session, role: TripVideoRole) -> URL {
         let safeStem = session.startTime.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacing(":", with: "-")
         let directory = URL.temporaryDirectory
             .appending(path: "BlackBoxShares", directoryHint: .isDirectory)
 
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        return directory.appending(path: "Session-\(safeStem)-\(session.id).mp4")
+        return directory.appending(path: "Session-\(safeStem)-\(role.rawValue)-\(UUID().uuidString).mp4")
     }
 
     private func present(_ request: ShareRequest) throws {

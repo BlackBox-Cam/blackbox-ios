@@ -19,6 +19,7 @@ struct Session: Codable, Identifiable, Sendable, Equatable {
     var videoOverlayIncomplete: Bool?
     var videoLocationEnabled: Bool?
     var distanceCoverage: TripDistance.Coverage?
+    var usesDualCamera: Bool?
 
     func duration(asOf now: Date = .now) -> TimeInterval {
         max(0, activeDurationSeconds ?? (endTime ?? now).timeIntervalSince(startTime))

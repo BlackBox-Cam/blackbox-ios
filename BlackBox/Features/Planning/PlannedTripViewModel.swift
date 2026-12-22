@@ -18,6 +18,7 @@ final class PlannedTripViewModel {
     var start: PlannedTrip.Endpoint? { didSet { preview = .idle } }
     var end: PlannedTrip.Endpoint? { didSet { preview = .idle } }
     var mode: TripRecordingMode = .video
+    var usesDualCamera = false
     /// On by default, as the design shows it: the plan starts and stops by itself.
     var automatic = true
 
@@ -84,13 +85,16 @@ final class PlannedTripViewModel {
         defer { isSaving = false }
         message = nil
         let route: PlannedRoute? = if case .loaded(let route) = preview { route } else { nil }
-        let plan = PlannedTrip(start: start, end: end, requestedMode: mode, route: route, automatic: automatic)
+        let plan = PlannedTrip(
+            start: start, end: end, requestedMode: mode, route: route, automatic: automatic,
+            stops: originalPlan?.stops ?? [], usesDualCamera: mode == .video && usesDualCamera ? true : nil
+        )
         do {
             let saved: PlannedTrip
             if let originalPlan {
                 let unchanged = originalPlan.start == start && originalPlan.end == end
                     && originalPlan.requestedMode == mode && (originalPlan.automatic == true) == automatic
-                    && originalPlan.route == route
+                    && originalPlan.route == route && originalPlan.usesDualCamera == plan.usesDualCamera
                 if unchanged {
                     guard try await database.fetchArmedPlan() == originalPlan else {
                         await reload()
@@ -131,6 +135,7 @@ final class PlannedTripViewModel {
         start = plan.start
         end = plan.end
         mode = plan.requestedMode
+        usesDualCamera = plan.usesDualCamera == true
         automatic = plan.automatic == true
         if let route = plan.route { preview = .loaded(route) }
         state = .editing
@@ -142,6 +147,7 @@ final class PlannedTripViewModel {
         start = nil
         end = nil
         mode = .video
+        usesDualCamera = false
         automatic = true
     }
 
@@ -158,6 +164,7 @@ final class PlannedTripViewModel {
             }
             clearDraft()
             mode = plan.requestedMode
+        usesDualCamera = plan.usesDualCamera == true
             automatic = plan.automatic == true
             state = .editing
             await automation?.restore()

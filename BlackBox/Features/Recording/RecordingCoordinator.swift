@@ -7,8 +7,8 @@ final class RecordingCoordinator {
     var sheet: RecordingSheet?
     var mergeFlow: MergeFlowRequest?
 
-    func startSession() {
-        path.append(.activeSession(planID: nil, reason: .manual))
+    func startSession(dualCamera: Bool = false) {
+        path.append(.activeSession(planID: nil, reason: .manual, dualCamera: dualCamera))
     }
 
     func showTrackingTrip() {
@@ -21,7 +21,7 @@ final class RecordingCoordinator {
 
     func startPlannedTrip(_ plan: PlannedTrip, reason: TripStartReason = .manual) {
         switch plan.requestedMode {
-        case .video: path.append(.activeSession(planID: plan.id, reason: reason))
+        case .video: path.append(.activeSession(planID: plan.id, reason: reason, dualCamera: plan.usesDualCamera == true))
         case .noMedia: path.append(.trackingTrip(planID: plan.id))
         }
     }
@@ -38,8 +38,8 @@ final class RecordingCoordinator {
         path.append(.videoPlayer(sessionId: sessionId))
     }
 
-    func showTrim(sessionId: String) {
-        sheet = .trim(sessionId: sessionId)
+    func showTrim(sessionId: String, role: TripVideoRole = .single) {
+        sheet = .trim(sessionId: sessionId, role: role)
     }
 
     func showMerge(sessionId: String) {

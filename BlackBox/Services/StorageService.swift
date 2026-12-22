@@ -1,13 +1,19 @@
+internal import AVFoundation
 import Foundation
+import OSLog
 
 @MainActor
 final class StorageService: StorageServiceProtocol {
     private let database: DatabaseManagerProtocol
+    private let logger = Logger(subsystem: "blackbox", category: "trip-storage")
+    private var tripDeletions: [String: Task<Void, Error>] = [:]
+    private var videoWork: [String: [UUID: Task<Void, Error>]] = [:]
 
     enum StorageError: Error {
         case failedToResolveDocumentsDirectory
         case invalidAverageByteRate
         case failedToReadVolumeCapacity
+        case unplayableTripOutput
     }
 
     init(database: DatabaseManagerProtocol) {
@@ -171,11 +177,11 @@ final class StorageService: StorageServiceProtocol {
         guard capBytes > 0 else { return }
         while try await totalUsedBytes() > capBytes {
             let sessions = try await database.fetchAllSessions()
-                .filter { $0.recordingMode == .video && !excludingSessionIDs.contains($0.id) }
+                .filter { $0.recordingMode == .video && $0.status == "completed" &&
+                    !excludingSessionIDs.contains($0.id) && videoWork[$0.id] == nil }
 
             guard let oldestSession = sessions.last else { return }
-            try await deleteSessionData(sessionId: oldestSession.id)
-            try await database.deleteSession(id: oldestSession.id)
+            try await deleteTrip(sessionID: oldestSession.id)
         }
     }
 
@@ -190,6 +196,110 @@ final class StorageService: StorageServiceProtocol {
             try await deleteClipData(clipId: clipToDelete.id, filePath: clipToDelete.filePath)
             try await database.deleteClip(id: clipToDelete.id)
         }
+    }
+
+    func deleteTrip(sessionID: String) async throws {
+        if let existing = tripDeletions[sessionID] {
+            return try await existing.value
+        }
+
+        let deletion = Task { [weak self] in
+            guard let self else { throw CancellationError() }
+            try await database.beginTripDeletion(id: sessionID)
+            if let work = videoWork[sessionID] {
+                for task in work.values { task.cancel() }
+                for task in work.values { _ = await task.result }
+            }
+            try await deleteSessionData(sessionId: sessionID)
+            try await database.deleteSession(id: sessionID)
+        }
+        tripDeletions[sessionID] = deletion
+        defer { tripDeletions[sessionID] = nil }
+        try await deletion.value
+    }
+
+    deinit {
+        for deletion in tripDeletions.values { deletion.cancel() }
+        for work in videoWork.values {
+            for task in work.values { task.cancel() }
+        }
+    }
+
+    func recoverTripMedia() async throws {
+        let deletionIDs = try await database.pendingTripDeletions()
+        for sessionID in deletionIDs {
+            try Task.checkCancellation()
+            do {
+                try await deleteTrip(sessionID: sessionID)
+            } catch {
+                logger.error("Could not resume trip deletion: \(String(describing: error), privacy: .private)")
+            }
+        }
+        try await database.recoverTripVideoOutputs(sessionsDirectory: sessionsDirectory())
+    }
+
+    /// The renderer writes only to its assigned staging file and cooperates with cancellation.
+    func renderTripVideoOutput(
+        sessionID: String, role: TripVideoRole,
+        using render: @escaping @Sendable (URL) async throws -> [TripVideoOutput.RecordedSpan]
+    ) async throws -> URL? {
+        let sessions = try sessionsDirectory()
+        guard tripDeletions[sessionID] == nil else { return nil }
+        guard let attempt = try await database.reserveTripVideoOutput(
+            sessionID: sessionID, role: role, sessionsDirectory: sessions
+        ) else {
+            let outputs = try await database.fetchTripVideoOutputs(sessionID: sessionID)
+            guard let ready = outputs.first(where: { $0.role == role && $0.state == .ready }) else { return nil }
+            let final = ready.finalURL(in: ready.directory(in: sessions))
+            return FileManager.default.fileExists(atPath: final.path) ? final : nil
+        }
+        guard tripDeletions[sessionID] == nil else { throw CancellationError() }
+
+        let directory = attempt.directory(in: sessions)
+        let work = Task { [weak self] in
+            try Task.checkCancellation()
+            let spans = try await render(attempt.stagingURL(in: directory))
+            try Task.checkCancellation()
+            guard let self else { throw CancellationError() }
+            try await database.prepareTripVideoOutput(attempt, spans: spans)
+            try await publishTripVideoOutput(attempt)
+        }
+
+        videoWork[sessionID, default: [:]][attempt.attemptID] = work
+        defer {
+            videoWork[sessionID]?[attempt.attemptID] = nil
+            if videoWork[sessionID]?.isEmpty == true { videoWork[sessionID] = nil }
+        }
+
+        do {
+            try await withTaskCancellationHandler {
+                try await work.value
+            } onCancel: {
+                work.cancel()
+            }
+            return attempt.finalURL(in: directory)
+        } catch {
+            try? await database.interruptTripVideoOutput(attempt, sessionsDirectory: sessions)
+            throw error
+        }
+    }
+
+    private func publishTripVideoOutput(_ attempt: TripVideoOutput) async throws {
+        let sessions = try sessionsDirectory()
+        let directory = attempt.directory(in: sessions)
+        let staged = attempt.stagingURL(in: directory)
+        let url = FileManager.default.fileExists(atPath: staged.path) ? staged : attempt.finalURL(in: directory)
+        let asset = AVURLAsset(url: url)
+        guard try await asset.load(.isPlayable),
+              try await asset.load(.duration).seconds > 0,
+              try await !asset.loadTracks(withMediaType: .video).isEmpty
+        else { throw StorageError.unplayableTripOutput }
+        try Task.checkCancellation()
+        try await database.publishTripVideoOutput(attempt, sessionsDirectory: sessions)
+    }
+
+    private func sessionsDirectory() throws -> URL {
+        try Self.storageRootURL(fileManager: .default).appending(path: "sessions", directoryHint: .isDirectory)
     }
 
     func deleteSessionData(sessionId: String) async throws {
@@ -267,12 +377,8 @@ final class StorageService: StorageServiceProtocol {
     }
 
     func saveSessionThumbnailData(_ data: Data, sessionId: String) async throws {
-        try await runFileIO {
-            let fileManager = FileManager.default
-            let root = try Self.storageRootURL(fileManager: fileManager)
-            try Self.ensureBaseLayoutExists(fileManager: fileManager, root: root)
-            try data.write(to: Self.sessionThumbnailURL(root: root, sessionId: sessionId), options: .atomic)
-        }
+        let root = try Self.storageRootURL(fileManager: .default)
+        try await database.writeTripThumbnail(data, sessionID: sessionId, to: Self.sessionThumbnailURL(root: root, sessionId: sessionId))
     }
 
     /// Drive thumbnails sit beside clip thumbnails, prefixed so the two never collide.

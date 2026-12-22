@@ -1,57 +1,92 @@
 import Foundation
 
-/// Maps a position in played-back footage to the moment it was recorded. A drive plays its
-/// segments back to back, so time spent paused between segments is skipped.
+/// Maps between the trip's recording clock and one camera view's playback clock.
 struct PlaybackTimeline: Equatable {
     struct Segment: Equatable {
-        /// When this segment's recording began.
         let recordedStart: Date
-        /// Where it begins in playback, in seconds.
+        let recordedDuration: Double
         let offset: Double
         let duration: Double
+
+        var recordedEnd: Date { recordedStart.addingTimeInterval(recordedDuration) }
     }
 
     let segments: [Segment]
+    private let hasMeasuredDurations: Bool
 
-    /// A drive: one segment per video chunk, in recording order.
-    init(chunks: [VideoChunk]) {
+    init(chunks: [VideoChunk], role: TripVideoRole = .single) {
         var offset = 0.0
-        segments = chunks
-            .sorted { $0.startTime < $1.startTime }
-            .map { chunk in
-                let duration = max(chunk.endTime.timeIntervalSince(chunk.startTime), 0)
-                defer { offset += duration }
-                return Segment(recordedStart: chunk.startTime, offset: offset, duration: duration)
-            }
+        let selected = chunks.filter { $0.role == role && $0.endTime > $0.startTime }
+        hasMeasuredDurations = !selected.isEmpty && selected.allSatisfy { Self.measuredDuration($0) != nil }
+        segments = selected.sorted { ($0.startTime, $0.id) < ($1.startTime, $1.id) }.map { chunk in
+            let recordedDuration = chunk.endTime.timeIntervalSince(chunk.startTime)
+            let duration = Self.measuredDuration(chunk) ?? recordedDuration
+            defer { offset += duration }
+            return Segment(
+                recordedStart: chunk.startTime, recordedDuration: recordedDuration,
+                offset: offset, duration: duration
+            )
+        }
     }
 
-    /// A trimmed clip: one continuous stretch of a drive.
     init(recordedStart: Date, duration: Double) {
-        segments = [Segment(recordedStart: recordedStart, offset: 0, duration: max(duration, 0))]
+        hasMeasuredDurations = false
+        let duration = duration.isFinite ? max(duration, 0) : 0
+        segments = duration > 0
+            ? [Segment(recordedStart: recordedStart, recordedDuration: duration, offset: 0, duration: duration)]
+            : []
     }
 
-    /// Total recorded length, by the segments' own start and end times.
+    init(ranges: [Range<Date>]) {
+        hasMeasuredDurations = false
+        var offset = 0.0
+        segments = ranges.compactMap { range in
+            let duration = range.upperBound.timeIntervalSince(range.lowerBound)
+            guard duration > 0 else { return nil }
+            defer { offset += duration }
+            return Segment(recordedStart: range.lowerBound, recordedDuration: duration, offset: offset, duration: duration)
+        }
+    }
+
+    private static func measuredDuration(_ chunk: VideoChunk) -> Double? {
+        guard let duration = chunk.playableDuration, duration.isFinite, duration > 0 else { return nil }
+        return duration
+    }
+
     var recordedDuration: Double {
+        segments.reduce(0) { $0 + $1.recordedDuration }
+    }
+
+    private var mediaDuration: Double {
         segments.last.map { $0.offset + $0.duration } ?? 0
     }
 
-    /// Where each segment after the first starts, as a fraction of the whole (scrubber marks).
     var segmentBoundaryFractions: [Double] {
-        let total = recordedDuration
+        let total = mediaDuration
         guard total > 0 else { return [] }
         return segments.dropFirst().map { $0.offset / total }
     }
 
-    /// When the frame `seconds` into playback was recorded. Video files can run a fraction of a
-    /// second longer or shorter than their recorded times, so the position is scaled by
-    /// `playbackDuration` to keep the ends aligned.
     func recordedDate(atPlaybackSeconds seconds: Double, playbackDuration: Double) -> Date? {
-        let total = recordedDuration
-        guard !segments.isEmpty, total > 0 else { return nil }
+        guard seconds.isFinite, let first = segments.first else { return nil }
+        let position = min(max(seconds * scale(playbackDuration), 0), mediaDuration)
+        let segment = segments.last { $0.offset <= position } ?? first
+        let fraction = min((position - segment.offset) / segment.duration, 1)
+        return segment.recordedStart.addingTimeInterval(segment.recordedDuration * fraction)
+    }
 
-        let scale = playbackDuration > 0 ? total / playbackDuration : 1
-        let position = min(max(seconds * scale, 0), total)
-        let segment = segments.last { $0.offset <= position } ?? segments[0]
-        return segment.recordedStart.addingTimeInterval(min(position - segment.offset, segment.duration))
+    /// Returns nil in a pause, missing chunk, or uncovered camera interval.
+    func playbackSeconds(atRecordedDate date: Date, playbackDuration: Double) -> Double? {
+        let matching = segments.last { $0.recordedStart <= date && date < $0.recordedEnd }
+        guard let segment = matching ?? segments.last.flatMap({ $0.recordedEnd == date ? $0 : nil })
+        else { return nil }
+        let fraction = date.timeIntervalSince(segment.recordedStart) / segment.recordedDuration
+        return (segment.offset + fraction * segment.duration) / scale(playbackDuration)
+    }
+
+    private func scale(_ playbackDuration: Double) -> Double {
+        // Legacy metadata only gives wall-clock spans. Maintain the player's existing global correction.
+        guard !hasMeasuredDurations, playbackDuration.isFinite, playbackDuration > 0 else { return 1 }
+        return mediaDuration / playbackDuration
     }
 }

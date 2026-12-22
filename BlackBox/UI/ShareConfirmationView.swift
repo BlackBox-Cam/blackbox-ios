@@ -6,6 +6,7 @@ struct ShareConfirmationItem: Identifiable, Hashable {
     let durationSeconds: Double
     let fileSizeBytes: Int64
     var videoLocationEnabled: Bool?
+    var audioIncluded: Bool?
 
     var id: String {
         switch source {
@@ -13,6 +14,8 @@ struct ShareConfirmationItem: Identifiable, Hashable {
             return "file-\(url.path())"
         case .session(let sessionId):
             return "session-\(sessionId)"
+        case .cameraView(let sessionId, let role):
+            return "session-\(sessionId)-\(role.rawValue)"
         }
     }
 
@@ -24,6 +27,7 @@ struct ShareConfirmationItem: Identifiable, Hashable {
 enum ShareSource: Hashable {
     case file(URL)
     case session(String)
+    case cameraView(String, TripVideoRole)
 }
 
 struct ShareConfirmationView: View {
@@ -90,6 +94,17 @@ struct ShareConfirmationView: View {
 
                 locationNotice
 
+                if case .cameraView(_, let role) = item.source {
+                    if role == .front || role == .combined {
+                        Label("This view can show the cabin", systemImage: "person.crop.rectangle")
+                            .textStyle(.caption)
+                    }
+                    if item.audioIncluded == true {
+                        Label("Includes recorded audio", systemImage: "waveform")
+                            .textStyle(.caption)
+                    }
+                }
+
                 if item.isLargeFileWarningRequired {
                     Text("Large files may take a while to send over mobile data. \(isClip ? "Your clip stays in Clips." : "Your original recording stays on this phone.")")
                         .textStyle(.caption)
@@ -131,7 +146,8 @@ struct ShareConfirmationView: View {
     }
 
     private var itemName: String {
-        isClip ? "Clip" : "Drive"
+        if case .cameraView(_, let role) = item.source { return role.title }
+        return isClip ? "Clip" : "Drive"
     }
 
     /// Whether the picture carries place names and coordinates. Recordings made with

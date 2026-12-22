@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-22 — Phase 3 M2 dual-camera recording and review
+
+- Added foreground dual-camera recording, live front preview and per-camera chunk coverage.
+- Added the Combined render and retry flow, with missing-feed labels and selected-view playback, trim and sharing.
+
+## 2026-12-22 — Phase 3 M1 shared trip persistence
+
+- Added camera-role chunk metadata, bidirectional playback timing and stable encrypted itinerary stops.
+- Added recoverable video output staging and centralized trip deletion across History, Summary, Settings and storage cleanup.
+- Extended the Phase 2 fixture tests with migration rollback, camera gaps, output recovery and deletion invalidation.
+
 ## 2026-12-22 — Phase 3 M0 baseline
 
 - Added a synthetic Phase 2 store fixture test for single-camera chunks, clip provenance, encrypted plans and trace boundaries.

@@ -367,3 +367,20 @@ The capture screen retains one preview layer across lens changes. It suppresses 
 ## Phase 3 M0
 
 The [M0 baseline](phase3-m0-baseline.md) records the Phase 2 compatibility fixture, pause and GPS gap expectations, and seven-point routing smoke check. The fixture tests also cover idempotent trace writes and recovery after a rejected plan claim. The approved Ghana deployment check remains open.
+
+## Phase 3 M1 — Shared media and itinerary persistence
+
+- `VideoChunk` persists an optional camera role and playable duration. The existing single-view queries include pre-Phase 3 chunks. Role-aware queries return selected views and crash recovery explicitly reads all roles.
+- `PlaybackTimeline` translates playback and recording time in both directions. The player obtains per-file durations when loading available assets. Metadata-only callers still use the legacy duration correction. At concatenation boundaries, playback enters the next chunk and recording times inside a gap have no seek target.
+- `PlannedTrip` stores zero to five ordered stops with stable IDs. Existing two-point payloads decode with an empty stop list. Preview data, stops and endpoints remain inside the existing encrypted record and claim transaction.
+- `StorageService.renderTripVideoOutput` reserves a role and an attempt, stages and checks the video, then publishes it under the database write reservation. Startup recognizes a completed rename and marks unfinished attempts interrupted. Trip deletion is shared by History, Summary, Settings and storage cleanup. It records the deletion first, cancels render tasks, removes owned files, then deletes the trip row and its dependent records. Independent clips keep their existing provenance.
+- Synthetic tests cover opening the Phase 2 layout after an injected migration rollback, legacy timeline gaps, role-specific durations, ordered stop identity, interrupted output recovery, duplicate reservation and deletion invalidation.
+- Xcode built the app and test target for iPhone 17 Simulator. The focused `Phase2UpgradeBaselineTests` suite passed on that simulator. Physical-device validation and a separate checkout-to-checkout database handoff remain pending.
+
+## Phase 3 M2 — Dual-camera recording and review
+
+- Home and the planner offer Dual Camera for supported foreground video configurations. Discovery checks the actual wide-angle front/rear pair and a compatible 720p/24 format. Startup also checks session hardware and system pressure cost. Dual capture uses H.264 and preserves the existing single-camera presets.
+- Both cameras share one capture session, microphone and HUD. Their writers rotate and detach together. Each finalized view records its own accepted sample span. A stalled feed is disabled after two seconds of surviving footage. Elevated thermal pressure can disable Front while Rear continues. If neither writer produces footage for six seconds, the drive takes the interrupted-save path.
+- Stop queues a Combined export from the saved originals. The export composes Rear full-frame and Front inset, labels missing views, and takes audio from one original at a time. It publishes the recorded time spans and source chunk IDs with the output. Automatic cleanup skips drives with active rendering. An interrupted job is retryable from the player.
+- Summary and History open a camera selector for rear, front and Combined. The player requests the same trip time across views and displays uncovered intervals. Trim and Share use the selected view. Share indicates cabin footage, detected audio and visible location information.
+- Xcode built the app and test target, and the full suite passed on the iPhone 17 simulator running iOS 27.0 with 25 tests and 32 test runs. The packaged synthetic media exported one video track and one audio track across a dual-feed interval and a rear-only interval. Camera-pair admission, live synchronization, system pressure, thermal behavior, and long-drive resource use still require physical-device validation.

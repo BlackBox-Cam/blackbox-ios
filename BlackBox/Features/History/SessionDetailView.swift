@@ -177,8 +177,8 @@ private extension SessionDetailView {
     func actions(_ session: Session) -> some View {
         VStack(spacing: Spacing.s10) {
             if session.recordingMode == .video {
-                if viewModel.hasPlayableVideo {
-                    Button("Play video", systemImage: Icon.play.systemName) {
+                if session.usesDualCamera == true || viewModel.hasPlayableVideo {
+                    Button(session.usesDualCamera == true ? "Review camera views" : "Play video", systemImage: Icon.play.systemName) {
                         onPlay(session.id)
                     }
                     .buttonStyle(.blackBox(.primary))
@@ -193,11 +193,13 @@ private extension SessionDetailView {
                             .accessibilityLabel("Share drive")
                         }
 
-                        Button("Merge", systemImage: Icon.merge.systemName) {
-                            onMerge(session.id)
+                        if session.usesDualCamera != true {
+                            Button("Merge", systemImage: Icon.merge.systemName) {
+                                onMerge(session.id)
+                            }
+                            .buttonStyle(.blackBox(.secondary))
+                            .accessibilityLabel("Merge this drive with others")
                         }
-                        .buttonStyle(.blackBox(.secondary))
-                        .accessibilityLabel("Merge this drive with others")
                     }
                 }
 

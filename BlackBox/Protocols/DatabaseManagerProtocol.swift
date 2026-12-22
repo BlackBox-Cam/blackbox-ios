@@ -5,6 +5,15 @@ protocol DatabaseManagerProtocol: Sendable {
     func fetchSession(id: String) async throws -> Session?
     func fetchAllSessions() async throws -> [Session]
     func deleteSession(id: String) async throws
+    func beginTripDeletion(id: String) async throws
+    func pendingTripDeletions() async throws -> [String]
+    func writeTripThumbnail(_ data: Data, sessionID: String, to url: URL) async throws
+    func fetchTripVideoOutputs(sessionID: String) async throws -> [TripVideoOutput]
+    func reserveTripVideoOutput(sessionID: String, role: TripVideoRole, sessionsDirectory: URL) async throws -> TripVideoOutput?
+    func prepareTripVideoOutput(_ attempt: TripVideoOutput, spans: [TripVideoOutput.RecordedSpan]) async throws
+    func publishTripVideoOutput(_ attempt: TripVideoOutput, sessionsDirectory: URL) async throws
+    func interruptTripVideoOutput(_ attempt: TripVideoOutput, sessionsDirectory: URL) async throws
+    func recoverTripVideoOutputs(sessionsDirectory: URL) async throws
     func fetchMostRecentSession() async throws -> Session?
 
     func armPlan(_ plan: PlannedTrip) async throws
@@ -24,6 +33,7 @@ protocol DatabaseManagerProtocol: Sendable {
 
     func saveVideoChunk(_ chunk: VideoChunk) async throws
     func fetchVideoChunks(sessionId: String) async throws -> [VideoChunk]
+    func fetchVideoChunks(sessionId: String, role: TripVideoRole?) async throws -> [VideoChunk]
 
     func saveEditedClip(_ clip: EditedClip) async throws
     func fetchEditedClip(id: String) async throws -> EditedClip?
