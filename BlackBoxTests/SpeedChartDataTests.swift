@@ -31,4 +31,20 @@ struct SpeedChartDataTests {
         #expect(zoomed.upperBound == data.end)
         #expect(data.nearestIndex(to: start, in: zoomed).map { zoomed.contains(data.samples[$0].time) } == true)
     }
+
+    @Test func estimatedPointsNameTheLastGoodFixTheyRepeat() throws {
+        let start = Date(timeIntervalSinceReferenceDate: 780_000_000)
+        let points: [LocationPoint] = (0..<5).map { index in
+            LocationPoint(
+                sessionId: "drive", latitude: 5.5, longitude: -0.2, altitudeMetres: nil,
+                speedKmh: 40, accuracyMetres: 5, timestamp: start.addingTimeInterval(Double(index) * 60),
+                isEstimated: index == 2 || index == 3
+            )
+        }
+        let data = try #require(SpeedChartData.make(from: points, averageSpeedKmh: 40, usesMph: false, unitLabel: "km/h"))
+
+        #expect(data.lastGoodFix(before: 3)?.point == points[1])
+        #expect(data.lastGoodFix(before: 2)?.point == points[1])
+        #expect(data.lastGoodFix(before: 0) == nil)
+    }
 }

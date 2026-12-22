@@ -25,6 +25,13 @@ All notable changes to this project will be documented in this file.
 - Added database regression cases for duplicate and conflicting trace writes and retrying a rejected plan claim after reopen.
 - Recorded the app and test-target build, seven-point public OSRM smoke check, and outstanding Ghana deployment verification.
 
+## 2026-12-22 — Speed chart to the updated design
+
+- The interactive Speed over time chart now follows the updated design. It shows every saved GPS point as a dot on the line, with speed gridlines, the dashed average, and the top speed marked. Estimated points are drawn hollow.
+- Tap or drag the chart, or use the slider and ‹ ›, to choose a point. Below the chart it shows the point's time, speed, "Point N of M", coordinates with Copy, GPS accuracy and altitude ("Not saved" when none was recorded). An estimated point instead says which good fix it repeats.
+- Pinch, or use − and +, to zoom to 2×, 4× or 8×. Drag the bar under the times to pan, and Reset goes back to 1×.
+- The slider under the chart matches the design: a plain track with a ringed thumb, grey until a point is chosen.
+
 ## 2026-12-21 — Interactive speed chart
 
 - Added zoom, point selection, and scrubbing to the shared speed chart. Selected points display their saved GPS coordinates and available accuracy and altitude.
@@ -227,27 +234,32 @@ All notable changes to this project will be documented in this file.
 ## 2026-12-17 — Landscape recording screen
 
 ### Changed
+
 - The recording screen is now landscape only, as in the updated design: footage on the left with the HUD over it, and Mute, Stop and Pause in a rail on the right. The rest of the app still turns with the phone.
 - Segment status and distance moved onto the footage, bottom right. The zoom selector and Muted pill stay.
 - The overheating and storage-full dialogs are wider, with their two buttons side by side.
 - The back button only shows before recording starts; Stop is the way out of a drive.
 
 ### Added
+
 - The "Phone is warm" and "Storage almost full" banners can be dismissed; they come back if the warning ends and returns.
 
 ## 2026-12-17 — Launch and loading
 
 ### Added
+
 - Launch screen with the BlackBox mark on the app background, in light and dark.
 - Loading screen: the full logo draws in over the launch mark, then lists the start-up steps (Opening your drives, Checking storage, Getting the camera ready) if starting takes longer.
 - "BlackBox couldn’t start" screen with Try again, replacing the plain error message.
 
 ### Changed
+
 - The loading screen stays up for about 2 seconds on a normal launch so the logo can finish drawing (skipped with Reduce Motion, and when retrying).
 
 ## 2026-12-17 — Merge flow
 
 ### Added
+
 - Five-step merge flow from the design: Choose (drives and clips, in order), Review (joined preview, colour timeline, reorder, remove, trim), Trim a part, Merging (progress ring, time left, per-part ticks, Cancel) and the new clip opening with a "Made from N parts" summary.
 - Merging now joins drives and clips together, each optionally trimmed, in one export.
 
@@ -255,14 +267,17 @@ All notable changes to this project will be documented in this file.
 - Clip players have Trim, Share and Delete, as in the design; Trim can now cut a saved clip into a new clip.
 
 ### Fixed
+
 - A clip trimmed from a merged clip is now tagged "Trimmed" instead of "Merged".
 
 ### Removed
+
 - The old merge sheet (Whole drive / Part of drive) and the Clips grid's merge-selection mode.
 
 ## Unreleased (2026-04-04)
 
 ### Added
+
 - Created the initial feature/module folder structure under `BlackBox/BlackBox/` (`App/`, `Models/`, `Protocols/`, `Services/`, `Features/` with subfolders, `UI/`).
 - Added GRDB models: `Session`, `LocationPoint`, `VideoChunk`, `EditedClip`, plus `Loadable<Value>`.
 - Added database layer: `DatabaseManagerProtocol` and `DatabaseManager` (async GRDB I/O via `Task.detached`).
@@ -391,6 +406,7 @@ All notable changes to this project will be documented in this file.
 - Escalated system-pressure capture interruptions from log-only recording events into shared thermal warning episodes, with explicit clearing when interruptions end or the recording flow tears down.
 
 ### Changed
+
 - Moved app entry point to `BlackBox/BlackBox/App/BlackBoxApp.swift`.
 - Moved the initial SwiftUI root view to `BlackBox/BlackBox/UI/ContentView.swift`.
 - Updated `BlackBox.xcodeproj/project.pbxproj` to:
@@ -400,12 +416,14 @@ All notable changes to this project will be documented in this file.
 - Updated `CameraService` to configure `CaptureEngine` at init (no external sample-buffer delegate wiring).
 
 ### Notes
+
 - Local builds require selecting a Development Team in Xcode (`Signing & Capabilities`) to satisfy code signing.
 - M2 recording defaults documented: foreground recording + prevent auto-lock; presets for High/Standard/Compact with bitrate caps; 5-minute chunks with a dev override; HUD burned into recorded video; speed placeholder `0` until M3.
 - Default camera preference is persisted in `UserDefaults` (`blackbox.defaultCameraPosition`).
 - `DependencyContainer` now instantiates and owns `ThermalMonitor`, preparing the recording and app-shell flows for upcoming M6 thermal-warning wiring.
 
 ### Changed
+
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
 - Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.
 - Clarified the pre-implementation M6 policy: thermal throttling always falls back to `Compact`, recovery prefers exact prior format/frame-duration restoration, Home/History/Settings also show dismissible thermal/system-pressure banners, and system-pressure interruptions are treated as escalated user-visible warnings.
