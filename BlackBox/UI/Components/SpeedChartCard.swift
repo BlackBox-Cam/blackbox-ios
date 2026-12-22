@@ -204,17 +204,12 @@ struct SpeedChartCard: View {
                 select(selectedIndex.map { $0 - 1 } ?? 0)
             }
 
-            Slider(
-                value: Binding(
-                    get: { Double(selectedIndex ?? 0) },
-                    set: { select(Int($0.rounded())) }
-                ),
-                in: 0...Double(data.samples.count - 1),
-                step: 1
+            PointScrubber(
+                index: selectedIndex,
+                count: data.samples.count,
+                accessibilityValue: sliderValue,
+                onChange: select
             )
-            .tint(selectedIndex == nil ? Palette.inkMuted : Palette.accent)
-            .accessibilityLabel("Scrub saved speed points")
-            .accessibilityValue(sliderValue)
 
             stepButton("Next saved point", systemImage: "chevron.right", enabled: selectedIndex != data.samples.count - 1) {
                 select(selectedIndex.map { $0 + 1 } ?? 0)
