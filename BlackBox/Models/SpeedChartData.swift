@@ -1,67 +1,82 @@
 import Foundation
 
-/// A drive's speed over time, in the user's speed unit, for the Speed over time chart.
+/// A drive's saved GPS points for the Speed over time chart, with speeds in the user's unit.
+/// Every point is kept, so each dot on the chart can be selected and its details shown.
 struct SpeedChartData: Equatable {
-    struct Sample: Identifiable, Equatable {
+    struct Point: Identifiable, Equatable {
+        /// Position in `points`, from 0.
+        let id: Int
         let time: Date
+        /// In the user's speed unit, never negative.
         let speed: Double
-
-        var id: Date { time }
+        let latitude: Double
+        let longitude: Double
+        let accuracyMetres: Double
+        /// `nil` when the phone didn't report an altitude.
+        let altitudeMetres: Double?
+        /// Signal was lost, so this repeats the last good fix.
+        let isEstimated: Bool
     }
 
-    /// Enough points for a smooth line on a phone; more only costs drawing time.
-    static let maximumSampleCount = 240
-
-    let samples: [Sample]
-    /// The fastest moment, kept exactly even when samples are averaged.
-    let peak: Sample
+    let points: [Point]
+    /// Index of the fastest point.
+    let peakIndex: Int
     let averageSpeed: Double
-    let start: Date
-    let end: Date
     let unitLabel: String
 
+    var peak: Point { points[peakIndex] }
+    var start: Date { points[0].time }
+    var end: Date { points[points.count - 1].time }
+    /// Seconds from the first point to the last, at least 1 so the chart always has width.
+    var duration: TimeInterval { max(1, end.timeIntervalSince(start)) }
+
     /// Builds chart data from a drive's location points, or `nil` with fewer than two points.
-    /// Estimated points (dead reckoning between fixes) are kept so the line has no gaps.
     static func make(
-        from points: [LocationPoint],
+        from locationPoints: [LocationPoint],
         averageSpeedKmh: Double,
         usesMph: Bool,
         unitLabel: String
     ) -> SpeedChartData? {
         let factor = usesMph ? 0.621371 : 1
-        let sorted = points.sorted { $0.timestamp < $1.timestamp }
-        guard sorted.count >= 2,
-              let first = sorted.first,
-              let last = sorted.last,
-              let fastest = sorted.max(by: { $0.speedKmh < $1.speedKmh })
-        else { return nil }
+        let sorted = locationPoints.sorted { $0.timestamp < $1.timestamp }
+        guard sorted.count >= 2 else { return nil }
 
-        let peak = Sample(time: fastest.timestamp, speed: max(0, fastest.speedKmh) * factor)
-        var samples = bucketed(sorted, factor: factor)
-        if !samples.contains(peak) {
-            samples.removeAll { $0.time == peak.time }
-            let index = samples.firstIndex { $0.time > peak.time } ?? samples.endIndex
-            samples.insert(peak, at: index)
+        let points = sorted.enumerated().map { index, point in
+            Point(
+                id: index,
+                time: point.timestamp,
+                speed: max(0, point.speedKmh) * factor,
+                latitude: point.latitude,
+                longitude: point.longitude,
+                accuracyMetres: point.accuracyMetres,
+                altitudeMetres: point.altitudeMetres,
+                isEstimated: point.isEstimated
+            )
         }
+        let peakIndex = points.indices.max { points[$0].speed < points[$1].speed } ?? 0
 
         return SpeedChartData(
-            samples: samples,
-            peak: peak,
+            points: points,
+            peakIndex: peakIndex,
             averageSpeed: averageSpeedKmh * factor,
-            start: first.timestamp,
-            end: last.timestamp,
             unitLabel: unitLabel
         )
     }
 
-    /// Averages runs of points down to `maximumSampleCount`; short drives keep every point.
-    private static func bucketed(_ points: [LocationPoint], factor: Double) -> [Sample] {
-        let bucketSize = max(1, Int((Double(points.count) / Double(maximumSampleCount)).rounded(.up)))
+    /// Seconds from the start of the drive to `point`.
+    func offset(of point: Point) -> TimeInterval {
+        point.time.timeIntervalSince(start)
+    }
 
-        return stride(from: 0, to: points.count, by: bucketSize).map { startIndex in
-            let bucket = points[startIndex..<min(startIndex + bucketSize, points.count)]
-            let averageKmh = bucket.reduce(0) { $0 + max(0, $1.speedKmh) } / Double(bucket.count)
-            return Sample(time: bucket[bucket.startIndex].timestamp, speed: averageKmh * factor)
-        }
+    /// The last good fix an estimated point repeats, or `nil` if there is none before it.
+    func lastGoodFix(before index: Int) -> Point? {
+        points[..<index].last { !$0.isEstimated }
+    }
+
+    /// The point nearest `offset` seconds from the start, among those inside `window`.
+    func nearestPoint(to offset: TimeInterval, in window: ClosedRange<TimeInterval>) -> Point? {
+        points
+            .filter { (window.lowerBound - 1)...(window.upperBound + 1) ~= self.offset(of: $0) }
+            .min { abs(self.offset(of: $0) - offset) < abs(self.offset(of: $1) - offset) }
     }
 }
