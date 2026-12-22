@@ -26,6 +26,7 @@ final class PlannedTripAutomation {
         }
     }
 
+    private(set) var stopTracker: TripStopTracker?
     private(set) var pendingVideoPlan: PlannedTrip?
     private let database: DatabaseManagerProtocol
     private let tracking: TrackingTripController
@@ -72,13 +73,26 @@ final class PlannedTripAutomation {
     ) async {
         let plan = try? await database.fetchPlan(sessionID: sessionID)
         guard isActive() else { return }
-        guard let plan, plan.id == planID, plan.automatic == true else { return }
+        guard let plan, plan.id == planID else { return }
+        if !plan.stops.isEmpty {
+            stopTracker = TripStopTracker(sessionID: sessionID, stops: plan.stops, database: database)
+        }
+        guard plan.automatic == true else { return }
         stopAtArrival = stop
         hasLeftDestination = false
         await configure(.arrival(plan, sessionID: sessionID, startedAt: startedAt))
     }
 
-    func didStop(sessionID: String) async {
+    func receiveStopFix(_ fix: TripTraceFix, sessionID: String) async {
+        guard let stopTracker, stopTracker.sessionID == sessionID else { return }
+        await stopTracker.receive(fix)
+    }
+
+    func didStop(sessionID: String, at date: Date) async {
+        if let stopTracker, stopTracker.sessionID == sessionID {
+            await stopTracker.finish(at: date)
+            if self.stopTracker === stopTracker { self.stopTracker = nil }
+        }
         guard case .arrival(_, let activeID, _) = target, activeID == sessionID else { return }
         stopAtArrival = nil
         await configure(nil)

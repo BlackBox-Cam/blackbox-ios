@@ -44,6 +44,14 @@ nonisolated struct TripTraceSampler: Sendable {
         lastTrusted = nil
     }
 
+    var latestTrustedFix: TripTraceFix? {
+        lastTrusted.map {
+            TripTraceFix(timestamp: $0.timestamp, latitude: $0.coordinate.latitude,
+                         longitude: $0.coordinate.longitude, accuracyMetres: $0.horizontalAccuracy,
+                         speedMetresPerSecond: Self.validSpeed($0), precedingBoundary: nil)
+        }
+    }
+
     mutating func accept(_ location: CLLocation, receivedAt now: Date) -> [TripTraceFix] {
         let age = now.timeIntervalSince(location.timestamp)
         let accuracy = location.horizontalAccuracy

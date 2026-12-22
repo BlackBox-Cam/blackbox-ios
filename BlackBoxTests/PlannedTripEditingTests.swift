@@ -5,6 +5,19 @@ import Testing
 
 @MainActor
 struct PlannedTripEditingTests {
+    @Test func routeRequestPreservesSevenWaypointOrder() throws {
+        let baseURL = try #require(URL(string: "https://routing.example"))
+        let waypoints = (0..<7).map {
+            PlannedTrip.Endpoint(latitude: Double($0), longitude: -3, name: "Point \($0)")
+        }
+        let request = try OSRMRouteClient.requestURL(baseURL: baseURL, waypoints: waypoints)
+        let coordinates = request.lastPathComponent.split(separator: ";")
+        #expect(coordinates == ["-3.0,0.0", "-3.0,1.0", "-3.0,2.0", "-3.0,3.0", "-3.0,4.0", "-3.0,5.0", "-3.0,6.0"])
+        #expect(throws: OSRMRouteClient.RouteError.invalidResponse) {
+            try OSRMRouteClient.requestURL(baseURL: baseURL, waypoints: waypoints + [waypoints[0]])
+        }
+    }
+
     @Test func leavingTheEditorRestoresTheOriginalArmedPlan() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -43,7 +56,13 @@ struct PlannedTripEditingTests {
 
         #expect(planner.beginEditing(plan))
         planner.mode = .noMedia
+        let firstStop = UUID()
+        let secondStop = UUID()
+        planner.setStop(id: firstStop, endpoint: start)
+        planner.setStop(id: secondStop, endpoint: end)
+        planner.moveStop(id: secondStop, by: -1)
         let updated = try #require(await planner.arm())
+        #expect(updated.stops.map(\.id) == [secondStop, firstStop])
         #expect(updated.requestedMode == .noMedia)
         #expect(try await database.fetchArmedPlan() == updated)
 

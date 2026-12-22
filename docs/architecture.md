@@ -904,3 +904,7 @@ BlackBox/
 ### Phase 2 video location preference
 
 The recording view model reads the preference before opening the video writer, passes it to the capture HUD snapshot, and starts the place lookup service only when requested. Completed sessions store the nullable videoLocationEnabled field for sharing disclosure. Existing sessions retain unknown status.
+
+### Intermediate stop visits
+
+`TripTraceSampler` exposes its latest trusted GPS fix before route thinning so stationary samples can confirm arrival. `PlannedTripAutomation` owns the active trip’s `TripStopTracker`, shared by video and GPS-only recording. The tracker persists one encrypted snapshot per session and waypoint. The snapshot retains the observed arrival coordinate for departure and resume thresholds. The session foreign key cascades on deletion. Summary and History load visits alongside the confirmed itinerary.

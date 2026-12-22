@@ -116,6 +116,8 @@ final class TrackingTripController {
         }
     }
 
+    var stopTracker: TripStopTracker? { automation?.stopTracker }
+
     func prepareNewDrive() {
         if case .completed = state { state = .idle }
         if case .startFailed = state { state = .idle }
@@ -171,7 +173,9 @@ final class TrackingTripController {
 
             let recorder = TripTraceRecorder(sessionID: session.id, startedAt: session.startTime, database: database, showsLiveRoute: true)
             trace = recorder
-            recorder.start(updates: location.traceLocations())
+            recorder.start(updates: location.traceLocations()) { [weak automation] fix in
+                await automation?.receiveStopFix(fix, sessionID: session.id)
+            }
             location.startUpdating()
             trips.activate(id: session.id)
             state = .recording
@@ -257,7 +261,7 @@ final class TrackingTripController {
         completed.averageSpeedKmh = movingSpeedCount == 0 ? 0 : movingSpeedSum / Double(movingSpeedCount)
         speed.reset()
         unsavedSession = completed
-        await automation?.didStop(sessionID: sessionID)
+        await automation?.didStop(sessionID: sessionID, at: stoppedAt)
         await saveCompletion()
     }
 

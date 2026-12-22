@@ -1,6 +1,8 @@
 import Foundation
 
 nonisolated struct PlannedTrip: Identifiable, Equatable, Sendable {
+    static let maximumStops = 5
+
     struct Endpoint: Codable, Hashable, Sendable {
         let latitude: Double
         let longitude: Double

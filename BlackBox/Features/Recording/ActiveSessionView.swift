@@ -173,6 +173,9 @@ struct ActiveSessionView: View {
 
                 if viewModel.sessionState == .recording || viewModel.sessionState == .paused {
                     HStack {
+                        if let tracker = viewModel.stopTracker {
+                            TripStopControls(tracker: tracker)
+                        }
                         Button("Mark moment", systemImage: "bookmark") {
                             Task { await viewModel.markMoment() }
                         }

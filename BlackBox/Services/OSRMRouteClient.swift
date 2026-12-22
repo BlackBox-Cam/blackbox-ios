@@ -26,16 +26,10 @@ nonisolated struct OSRMRouteClient: Sendable {
         return Self(baseURL: value.flatMap { URL(string: $0) })
     }
 
-    func route(from start: PlannedTrip.Endpoint, to end: PlannedTrip.Endpoint) async throws -> PlannedRoute {
-        guard isConfigured, let baseURL, start.isValid, end.isValid else { throw RouteError.unavailable }
-        let coordinates = "\(start.longitude),\(start.latitude);\(end.longitude),\(end.latitude)"
-        let path = baseURL.appending(path: "route/v1/driving").appending(path: coordinates)
-        let url = path.appending(queryItems: [
-            URLQueryItem(name: "geometries", value: "geojson"),
-            URLQueryItem(name: "overview", value: "simplified"),
-            URLQueryItem(name: "steps", value: "false"),
-            URLQueryItem(name: "generate_hints", value: "false")
-        ])
+    func route(waypoints: [PlannedTrip.Endpoint]) async throws -> PlannedRoute {
+        guard isConfigured, let baseURL else { throw RouteError.unavailable }
+        let url = try Self.requestURL(baseURL: baseURL, waypoints: waypoints)
+
         let configuration = URLSessionConfiguration.ephemeral
         configuration.urlCache = nil
         configuration.timeoutIntervalForResource = 12
@@ -50,6 +44,19 @@ nonisolated struct OSRMRouteClient: Sendable {
             data.append(byte)
         }
         return try Self.decode(data)
+    }
+
+    static func requestURL(baseURL: URL, waypoints: [PlannedTrip.Endpoint]) throws -> URL {
+        guard (2...(PlannedTrip.maximumStops + 2)).contains(waypoints.count),
+              waypoints.allSatisfy(\.isValid) else { throw RouteError.invalidResponse }
+        let coordinates = waypoints.map { "\($0.longitude),\($0.latitude)" }.joined(separator: ";")
+        let path = baseURL.appending(path: "route/v1/driving").appending(path: coordinates)
+        return path.appending(queryItems: [
+            URLQueryItem(name: "geometries", value: "geojson"),
+            URLQueryItem(name: "overview", value: "simplified"),
+            URLQueryItem(name: "steps", value: "false"),
+            URLQueryItem(name: "generate_hints", value: "false")
+        ])
     }
 
     private final class NoRedirects: NSObject, URLSessionTaskDelegate {

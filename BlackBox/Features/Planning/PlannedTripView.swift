@@ -95,10 +95,11 @@ struct PlannedTripView: View {
             }
         }
         .sheet(item: $picker) { kind in
-            PlannedEndpointPicker(kind: kind, initialEndpoint: kind == .start ? viewModel.start : viewModel.end) { endpoint in
+            PlannedEndpointPicker(kind: kind, initialEndpoint: viewModel.endpoint(for: kind)) { endpoint in
                 switch kind {
                 case .start: viewModel.start = endpoint
                 case .end: viewModel.end = endpoint
+                case .stop(let id): viewModel.setStop(id: id, endpoint: endpoint)
                 }
             }
             .id(kind)

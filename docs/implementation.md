@@ -402,3 +402,11 @@ The [M0 baseline](phase3-m0-baseline.md) records the Phase 2 compatibility fixtu
 - **Clip moment** opens the trimmer for the selected camera role. The editable default covers available footage within 30 seconds before and 15 seconds after the mark. The trimmer discloses skipped gaps. The new clip is protected by default and opens in the existing clip player and share flow.
 - Bookmark exports pin source footage against automatic cleanup and stage an independently playable copy before publication. Explicit source deletion cancels in-progress work. A finished copy retains the original chunk IDs and selected role. Settings shows protected bytes, and the Clips menu can protect, unprotect, or explicitly delete an item.
 - The final iPhone 17 simulator suite passed all 31 tests on iOS 27.0. Synthetic cases cover gaps and loop anchors, the default excerpt, duplicate bookmark writes, interrupted publication, and cleanup protection after source deletion. Live-device interaction checks remain pending.
+
+## Phase 3 M5 — Ordered waypoint planning
+
+The planner supports up to five intermediate stops. The existing place picker handles search, map pins, and current location for each stop. Edits retain waypoint identity, reorder changes invalidate pending previews, and reversing the itinerary reverses the stop order. The preview sends the origin, stops, and destination to OSRM in itinerary order. The encrypted plan retains the selected waypoints when routing is unavailable.
+
+Active video and GPS-only trips now use trusted GPS fixes to detect stationary arrival at the next pending stop. Drivers can also check in at an unvisited stop within 1 km of its planned pin. Dwell ends at manual resume or the first reliable fix at least 500 m from the observed check-in coordinate. A reliable fix at 1.5 km also advances the itinerary. Ending a drive closes any open dwell, and Summary and History show visit times and unvisited stops.
+
+Scheduled starts and trip templates are pending. Real drives are needed to verify stationary arrival and departure thresholds.

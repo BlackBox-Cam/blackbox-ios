@@ -30,6 +30,7 @@ struct PlanEndpointsView: View {
             VStack(alignment: .leading, spacing: Spacing.s14) {
                 header
                 endpointsCard
+                PlanStopsView(viewModel: viewModel, onChoose: onDropPin)
                 chips
 
                 if showsResults {
@@ -285,7 +286,7 @@ struct PlanEndpointsView: View {
         switch focused {
         case .start: startText
         case .end: endText
-        case nil: ""
+        case .stop, nil: ""
         }
     }
 
@@ -324,6 +325,7 @@ struct PlanEndpointsView: View {
         switch kind {
         case .start: viewModel.start = endpoint
         case .end: viewModel.end = endpoint
+        case .stop: break
         }
     }
 
@@ -351,6 +353,7 @@ struct PlanEndpointsView: View {
         let previousStart = viewModel.start
         viewModel.start = viewModel.end
         viewModel.end = previousStart
+        viewModel.stops.reverse()
         (startText, endText) = (endText, startText)
     }
 

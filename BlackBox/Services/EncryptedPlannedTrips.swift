@@ -28,7 +28,7 @@ nonisolated struct EncryptedPlannedTrips: Sendable {
 
     func arm(_ plan: PlannedTrip, in db: Database) throws {
         guard plan.start.isValid, plan.end.isValid,
-              plan.stops.count <= 5,
+              plan.stops.count <= PlannedTrip.maximumStops,
               Set(plan.stops.map(\.id)).count == plan.stops.count,
               plan.stops.allSatisfy({ $0.endpoint.isValid })
         else { throw PlanError.invalidEndpoints }

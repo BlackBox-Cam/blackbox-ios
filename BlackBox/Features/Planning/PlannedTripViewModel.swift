@@ -15,8 +15,33 @@ final class PlannedTripViewModel {
     private(set) var isSaving = false
     private(set) var message: String?
     private(set) var preview: Loadable<PlannedRoute> = .idle
-    var start: PlannedTrip.Endpoint? { didSet { preview = .idle } }
-    var end: PlannedTrip.Endpoint? { didSet { preview = .idle } }
+    var start: PlannedTrip.Endpoint? { didSet { invalidatePreview() } }
+    var end: PlannedTrip.Endpoint? { didSet { invalidatePreview() } }
+    var stops: [PlannedTrip.Stop] = [] { didSet { invalidatePreview() } }
+
+    func endpoint(for kind: PlanEndpointKind) -> PlannedTrip.Endpoint? {
+        switch kind {
+        case .start: start
+        case .end: end
+        case .stop(let id): stops.first { $0.id == id }?.endpoint
+        }
+    }
+
+    func setStop(id: UUID, endpoint: PlannedTrip.Endpoint) {
+        let stop = PlannedTrip.Stop(id: id, endpoint: endpoint)
+        if let index = stops.firstIndex(where: { $0.id == id }) {
+            stops[index] = stop
+        } else if stops.count < PlannedTrip.maximumStops {
+            stops.append(stop)
+        }
+    }
+
+    func moveStop(id: UUID, by offset: Int) {
+        guard let index = stops.firstIndex(where: { $0.id == id }),
+              stops.indices.contains(index + offset) else { return }
+        stops.swapAt(index, index + offset)
+    }
+
     var mode: TripRecordingMode = .video
     var usesDualCamera = false
     /// On by default, as the design shows it: the plan starts and stops by itself.
@@ -61,17 +86,28 @@ final class PlannedTripViewModel {
         }
     }
 
+    private func invalidatePreview() {
+        previewRevision += 1
+        preview = .idle
+    }
+
     func previewRoute() async {
         guard let start, let end else { return }
         previewRevision += 1
         let revision = previewRevision
+        let stops = self.stops
         preview = .loading
         do {
-            let route = try await routing.route(from: start, to: end)
-            guard !Task.isCancelled, revision == previewRevision, self.start == start, self.end == end else { return }
+            let route = try await routing.route(waypoints: [start] + stops.map(\.endpoint) + [end])
+            try Task.checkCancellation()
+            guard revision == previewRevision else { return }
             preview = .loaded(route)
         } catch {
-            guard !Task.isCancelled, revision == previewRevision, self.start == start, self.end == end else { return }
+            guard revision == previewRevision else { return }
+            if Task.isCancelled {
+                preview = .idle
+                return
+            }
             preview = .failed("You can still arm or start this trip. Distance is measured as you drive.")
         }
     }
@@ -87,14 +123,14 @@ final class PlannedTripViewModel {
         let route: PlannedRoute? = if case .loaded(let route) = preview { route } else { nil }
         let plan = PlannedTrip(
             start: start, end: end, requestedMode: mode, route: route, automatic: automatic,
-            stops: originalPlan?.stops ?? [], usesDualCamera: mode == .video && usesDualCamera ? true : nil
+            stops: stops, usesDualCamera: mode == .video && usesDualCamera ? true : nil
         )
         do {
             let saved: PlannedTrip
             if let originalPlan {
                 let unchanged = originalPlan.start == start && originalPlan.end == end
                     && originalPlan.requestedMode == mode && (originalPlan.automatic == true) == automatic
-                    && originalPlan.route == route && originalPlan.usesDualCamera == plan.usesDualCamera
+                    && originalPlan.stops == stops && originalPlan.route == route && originalPlan.usesDualCamera == plan.usesDualCamera
                 if unchanged {
                     guard try await database.fetchArmedPlan() == originalPlan else {
                         await reload()
@@ -134,6 +170,7 @@ final class PlannedTripViewModel {
         message = nil
         start = plan.start
         end = plan.end
+        stops = plan.stops
         mode = plan.requestedMode
         usesDualCamera = plan.usesDualCamera == true
         automatic = plan.automatic == true
@@ -146,6 +183,7 @@ final class PlannedTripViewModel {
         originalPlan = nil
         start = nil
         end = nil
+        stops = []
         mode = .video
         usesDualCamera = false
         automatic = true

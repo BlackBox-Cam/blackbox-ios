@@ -19,7 +19,7 @@ struct PlanPreviewView: View {
     var body: some View {
         ZStack(alignment: .top) {
             VStack(spacing: 0) {
-                PlannedRouteMap(start: start, end: end, route: route)
+                PlannedRouteMap(start: start, end: end, route: route, stops: viewModel.stops)
                     .safeAreaPadding(.top, 90)
                     .safeAreaPadding(.bottom, Radius.xxl)
                     .frame(height: Self.mapHeight)
@@ -46,8 +46,11 @@ struct PlanPreviewView: View {
                 .padding(.leading, Spacing.s16)
         }
         .background(Palette.surface)
-        .task(id: PreviewKey(start: start, end: end)) {
-            if case .idle = viewModel.preview { await viewModel.previewRoute() }
+        .task(id: PreviewKey(start: start, end: end, stops: viewModel.stops)) {
+            switch viewModel.preview {
+            case .idle, .loading: await viewModel.previewRoute()
+            case .loaded, .failed: break
+            }
         }
     }
 
@@ -104,13 +107,17 @@ struct PlanPreviewView: View {
                 endpointLine(start.name) {
                     Circle().fill(Palette.accent)
                 }
+                ForEach(Array(viewModel.stops.enumerated()), id: \.element.id) { index, stop in
+                    endpointLine("Stop \(index + 1) · \(stop.endpoint.name)") {
+                        Circle().fill(Palette.part2)
+                    }
+                }
                 endpointLine(end.name) {
                     RoundedRectangle(cornerRadius: 3).fill(Palette.ink)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("From \(start.name) to \(end.name)")
+            .accessibilityElement(children: .combine)
 
             Button("Edit", action: onBack)
                 .textStyle(.body, weight: .semibold)
@@ -253,4 +260,5 @@ struct PlanPreviewView: View {
 private struct PreviewKey: Hashable {
     let start: PlannedTrip.Endpoint
     let end: PlannedTrip.Endpoint
+    let stops: [PlannedTrip.Stop]
 }

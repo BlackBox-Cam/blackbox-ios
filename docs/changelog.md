@@ -433,3 +433,13 @@ All notable changes to this project will be documented in this file.
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
 - Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.
 - Clarified the pre-implementation M6 policy: thermal throttling always falls back to `Compact`, recovery prefers exact prior format/frame-duration restoration, Home/History/Settings also show dismissible thermal/system-pressure banners, and system-pressure interruptions are treated as escalated user-visible warnings.
+
+## 2026-12-22 — Phase 3 ordered waypoint planning
+
+- Added stable intermediate stops to Planning, including editing, reordering, and removal.
+- Extended OSRM route previews to seven ordered waypoints and added regression coverage for request ordering and encrypted plan persistence.
+
+## 2026-12-22 — Phase 3 stop visits and dwell
+
+- Added automatic and manual check-in, dwell, departure detection, and manual and automatic itinerary resume to both recording modes.
+- Stored encrypted stop visits and added arrival, departure and dwell to Summary and History.

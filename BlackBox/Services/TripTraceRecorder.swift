@@ -44,12 +44,15 @@ final class TripTraceRecorder {
         flushTask?.cancel()
     }
 
-    func start(updates: AsyncStream<LocationTraceUpdate>) {
+    func start(
+        updates: AsyncStream<LocationTraceUpdate>,
+        onTrustedFix: (@MainActor (TripTraceFix) async -> Void)? = nil
+    ) {
         guard updateTask == nil, !isFinishing else { return }
         updateTask = Task { [weak self] in
             for await update in updates {
                 guard !Task.isCancelled, let self else { return }
-                self.receive(update, at: .now)
+                await self.receive(update, at: .now, onTrustedFix: onTrustedFix)
             }
         }
         timerTask = Task { [weak self] in
@@ -95,7 +98,10 @@ final class TripTraceRecorder {
         return (committedDistance.result(isIncomplete: incomplete), incomplete)
     }
 
-    private func receive(_ update: LocationTraceUpdate, at receivedAt: Date) {
+    private func receive(
+        _ update: LocationTraceUpdate, at receivedAt: Date,
+        onTrustedFix: (@MainActor (TripTraceFix) async -> Void)?
+    ) async {
         guard !isFinishing else { return }
         if !sampler.isPaused, update.sequence != nextUpdateSequence {
             incompleteCoverage = true
@@ -104,8 +110,13 @@ final class TripTraceRecorder {
         nextUpdateSequence = update.sequence + 1
 
         updates: for location in update.locations {
-            for sample in sampler.accept(location, receivedAt: receivedAt) {
+            guard !isFinishing, !sampler.isPaused else { break }
+            let samples = sampler.accept(location, receivedAt: receivedAt)
+            for sample in samples {
                 guard append(sample) else { break updates }
+            }
+            if let onTrustedFix, let fix = sampler.latestTrustedFix, fix.timestamp == location.timestamp {
+                await onTrustedFix(fix)
             }
         }
         if buffer.count >= TripTraceBatch.maximumFixCount {

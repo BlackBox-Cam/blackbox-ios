@@ -43,6 +43,9 @@ struct TrackingTripView: View {
                         }
                     }
                 }
+                if let tracker = controller.stopTracker, controller.state == .recording {
+                    TripStopControls(tracker: tracker)
+                }
                 TripControlPanel(
                     phase: phase,
                     speed: controller.speedValue,

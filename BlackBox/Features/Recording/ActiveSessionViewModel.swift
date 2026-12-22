@@ -42,6 +42,8 @@ final class ActiveSessionViewModel {
     private let storageService: StorageServiceProtocol
     private let database: DatabaseManagerProtocol
     private let tripController: TripController
+    var stopTracker: TripStopTracker? { plannedAutomation?.stopTracker }
+
     private let plannedAutomation: PlannedTripAutomation?
     private let retainWhileRecording: (ActiveSessionViewModel?) -> Void
     private let activeVideoCodec: VideoCodec
@@ -610,7 +612,7 @@ final class ActiveSessionViewModel {
             tripController.releaseFailedStop(id: completed.id)
         }
         sessionState = .completed(completed)
-        await plannedAutomation?.didStop(sessionID: session.id)
+        await plannedAutomation?.didStop(sessionID: session.id, at: stoppedAt)
 
         currentSessionID = nil
         retainWhileRecording(nil)
@@ -679,7 +681,9 @@ final class ActiveSessionViewModel {
         tripController.activate(id: session.id)
         let traceRecorder = TripTraceRecorder(sessionID: session.id, startedAt: .now, database: database)
         self.traceRecorder = traceRecorder
-        traceRecorder.start(updates: locationService.traceLocations())
+        traceRecorder.start(updates: locationService.traceLocations()) { [weak plannedAutomation] fix in
+            await plannedAutomation?.receiveStopFix(fix, sessionID: session.id)
+        }
         sessionState = .recording
         setIdleTimerDisabled(true, reason: "start recording")
         completedSessionID = nil

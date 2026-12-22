@@ -40,6 +40,10 @@ struct DriveReviewCards: View {
                 }
             }
 
+            if let plan = route.plan, !plan.stops.isEmpty {
+                TripStopReview(stops: plan.stops, visits: route.stopVisits, tripEnd: session.endTime)
+            }
+
             DriveReviewNotices(session: session, plan: route.plan)
 
             if let speedChartData {
