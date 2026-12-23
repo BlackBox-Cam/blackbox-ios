@@ -1,4 +1,5 @@
 import SwiftUI
+internal import AVFoundation
 
 struct HomeView: View {
     @Environment(\.scenePhase) private var scenePhase
