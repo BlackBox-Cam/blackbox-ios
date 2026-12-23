@@ -57,7 +57,21 @@ nonisolated struct RecordedRoute: Sendable {
     }
 
     /// A map tap may resolve to an original fix or a point inside a recorded section.
-    func playbackAnchor(near coordinate: CLLocationCoordinate2D, preferredTime: Date?) -> Date? {
+    /// The fix recorded closest to `time`.
+    func fix(closestTo time: Date) -> Fix? {
+        guard !fixes.isEmpty else { return nil }
+        var low = 0, high = fixes.count - 1
+        while low < high {
+            let mid = (low + high) / 2
+            if fixes[mid].timestamp < time { low = mid + 1 } else { high = mid }
+        }
+        guard low > 0 else { return fixes[low] }
+        let before = fixes[low - 1], after = fixes[low]
+        return time.timeIntervalSince(before.timestamp) <= after.timestamp.timeIntervalSince(time) ? before : after
+    }
+
+    /// The time on the recorded route nearest `coordinate`, no further than `within` metres away.
+    func playbackAnchor(near coordinate: CLLocationCoordinate2D, preferredTime: Date?, within: Double = 75) -> Date? {
         guard CLLocationCoordinate2DIsValid(coordinate) else { return nil }
         let target = MKMapPoint(coordinate)
         let world = MKMapRect.world.width
@@ -75,7 +89,7 @@ nonisolated struct RecordedRoute: Sendable {
 
         func consider(_ time: Date, x: Double, y: Double) {
             let metres = hypot(x, y) * metresPerPoint
-            guard metres <= 75 else { return }
+            guard metres <= within else { return }
             if let best {
                 if metres > best.metres + 0.5 { return }
                 if abs(metres - best.metres) <= 0.5 {
