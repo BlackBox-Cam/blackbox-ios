@@ -89,6 +89,11 @@ struct PlannedTripView: View {
         .toolbar(.hidden, for: .navigationBar)
         .toolbar(.hidden, for: .tabBar)
         .task { if case .loading = viewModel.state { await viewModel.load() } }
+        .task(id: viewModel.requestsSavedRoutes) {
+            guard viewModel.requestsSavedRoutes else { return }
+            viewModel.requestsSavedRoutes = false
+            showsTemplates = true
+        }
         .sheet(isPresented: $showsSchedules) {
             TripSchedulesView(viewModel: viewModel, onStart: onStart) { schedule in
                 viewModel.editSchedule(schedule)

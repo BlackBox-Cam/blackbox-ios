@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import Observation
 
 @MainActor
@@ -23,6 +24,7 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
     private let sessionLibraryRefreshController: SessionLibraryRefreshController
     private let appSettings: AppSettings
     private let thermalMonitor: ThermalMonitorProtocol
+    private let thumbnailStore: ThumbnailStore?
 
     @ObservationIgnored private var loadTask: Task<Void, Never>?
 
@@ -32,9 +34,11 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         storageService: StorageServiceProtocol,
         sessionLibraryRefreshController: SessionLibraryRefreshController,
         appSettings: AppSettings,
-        thermalMonitor: ThermalMonitorProtocol
+        thermalMonitor: ThermalMonitorProtocol,
+        thumbnailStore: ThumbnailStore? = nil
     ) {
         self.sessionId = sessionId
+        self.thumbnailStore = thumbnailStore
         self.database = database
         bookmarkReview = TripBookmarkReviewModel(database: database)
         self.storageService = storageService
@@ -42,6 +46,15 @@ final class SessionDetailViewModel: ThermalWarningPresenting {
         self.appSettings = appSettings
         self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
         self.thermalMonitor = thermalMonitor
+    }
+
+    /// The drive's first frame, for the video at the top.
+    var thumbnail: UIImage? {
+        thumbnailStore?.thumbnail(forSession: sessionId)
+    }
+
+    func loadThumbnail() async {
+        await thumbnailStore?.loadThumbnail(forSession: sessionId)
     }
 
     var thermalWarningMonitor: ThermalMonitorProtocol {

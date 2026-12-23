@@ -6,20 +6,24 @@ struct MainTabView: View {
     @Environment(\.scenePhase) private var scenePhase
     @State private var destination: Destination = .home
     @State private var routeToReuse: PlannedTrip?
+    @State private var opensSavedRoutes = false
     let container: DependencyContainer
 
     var body: some View {
         TabView(selection: $destination) {
             Tab("Home", systemImage: Icon.home.systemName, value: .home) {
-                HomeTabView(container: container, routeToReuse: $routeToReuse)
+                HomeTabView(container: container, routeToReuse: $routeToReuse, opensSavedRoutes: $opensSavedRoutes)
                     .tabBarSurface()
             }
 
             Tab("History", systemImage: Icon.history.systemName, value: .history) {
-                HistoryTabView(container: container) { plan in
+                HistoryTabView(container: container, onReuse: { plan in
                     routeToReuse = plan
                     destination = .home
-                }
+                }, onSavedRoutes: {
+                    opensSavedRoutes = true
+                    destination = .home
+                })
                     .tabBarSurface()
             }
 

@@ -4,6 +4,7 @@ struct SessionDetailView: View {
     @State private var viewModel: SessionDetailViewModel
     @State private var showDeleteConfirmation = false
     @State private var showsRoute = false
+    @State private var videoRole: TripVideoRole = .rear
     @Environment(\.dismiss) private var dismiss
     let onPlay: (_ sessionId: String) -> Void
     let onBookmark: (Date) -> Void
@@ -11,11 +12,15 @@ struct SessionDetailView: View {
     let onMerge: (_ sessionId: String) -> Void
     let onDelete: () -> Void
     let onReuse: ((PlannedTrip) -> Void)?
+    let onPlayView: ((TripVideoRole) -> Void)?
+    let onSaveClip: ((TripBookmark, TripVideoRole) -> Void)?
 
     init(
         viewModel: SessionDetailViewModel,
         onPlay: @escaping (_ sessionId: String) -> Void,
+        onPlayView: ((TripVideoRole) -> Void)? = nil,
         onBookmark: @escaping (Date) -> Void = { _ in },
+        onSaveClip: ((TripBookmark, TripVideoRole) -> Void)? = nil,
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onMerge: @escaping (_ sessionId: String) -> Void,
         onDelete: @escaping () -> Void,
@@ -28,6 +33,8 @@ struct SessionDetailView: View {
         self.onMerge = onMerge
         self.onDelete = onDelete
         self.onReuse = onReuse
+        self.onPlayView = onPlayView
+        self.onSaveClip = onSaveClip
     }
 
     var body: some View {
@@ -65,6 +72,7 @@ struct SessionDetailView: View {
         .task(id: videoSessionID) {
             guard let id = videoSessionID else { return }
             await viewModel.bookmarkReview.load(sessionID: id)
+            await viewModel.loadThumbnail()
         }
         .alert("Marked moments", isPresented: Binding(
             get: { viewModel.bookmarkReview.error != nil }, set: { if !$0 { viewModel.bookmarkReview.error = nil } }
@@ -128,10 +136,15 @@ private extension SessionDetailView {
         return session.recordingMode == .noMedia
     }
 
-    /// "Video · planned trip · 08:12 – 08:38", or "Trip only · 07:42 – 08:08".
+    /// "Video · both cameras · 08:12 – 08:54", "Video · planned trip · 08:12 – 08:38", or
+    /// "Trip only · 07:42 – 08:08".
     func subtitle(_ session: Session) -> String {
         var parts = [session.recordingMode == .video ? "Video" : "Trip only"]
-        if viewModel.recordedRoute.plan != nil { parts.append("planned trip") }
+        if session.usesDualCamera == true {
+            parts.append("both cameras")
+        } else if viewModel.recordedRoute.plan != nil {
+            parts.append("planned trip")
+        }
         let start = DisplayFormatting.timeOfDay(session.startTime)
         parts.append(session.endTime.map { "\(start) – \(DisplayFormatting.timeOfDay($0))" } ?? start)
         return parts.joined(separator: " · ")
@@ -171,9 +184,14 @@ private extension SessionDetailView {
             VStack(spacing: Spacing.s12) {
                 header(session)
 
-                if session.endTime != nil, let plan = viewModel.recordedRoute.plan, let onReuse {
-                    Button("Use this route again", systemImage: "arrow.clockwise") { onReuse(plan) }
-                        .buttonStyle(.blackBox(.secondary))
+                if session.recordingMode == .video, canPlay(session) {
+                    DriveVideoHero(
+                        thumbnail: viewModel.thumbnail,
+                        duration: viewModel.formattedDuration,
+                        usesDualCamera: session.usesDualCamera == true,
+                        role: $videoRole,
+                        onPlay: { play(session) }
+                    )
                 }
 
                 DriveReviewCards(
@@ -191,12 +209,16 @@ private extension SessionDetailView {
                     onShare: onShare
                 )
                 if session.recordingMode == .video {
-                    TripIncidentSuggestionList(review: viewModel.bookmarkReview)
-                    TripBookmarkList(
-                        bookmarks: viewModel.bookmarkReview.bookmarks,
-                        onSelect: { onBookmark($0.timestamp) },
-                        onDelete: { bookmark in Task { await viewModel.bookmarkReview.delete(bookmark) } }
+                    TripMomentsCard(
+                        review: viewModel.bookmarkReview,
+                        onPlay: { onBookmark($0.timestamp) },
+                        onSaveClip: onSaveClip.map { save -> (TripBookmark) -> Void in
+                            { bookmark in save(bookmark, clipRole(session)) }
+                        }
                     )
+                }
+                if session.endTime != nil, let plan = viewModel.recordedRoute.plan, let onReuse {
+                    ReuseRouteRow(plan: plan, mode: session.recordingMode) { onReuse(plan) }
                 }
                 if session.recordingMode == .noMedia {
                     TripAttachmentReview(
@@ -218,41 +240,34 @@ private extension SessionDetailView {
         }
     }
 
-    /// Video: Play video, Share and Merge, then Delete drive. Trip: View route, then Delete trip.
+    /// Video: Share, Merge (one camera) and Delete drive side by side; the video above plays it.
+    /// Trip: View route, then Delete trip.
     func actions(_ session: Session) -> some View {
         VStack(spacing: Spacing.s10) {
             if session.recordingMode == .video {
-                if session.usesDualCamera == true || viewModel.hasPlayableVideo {
-                    Button(session.usesDualCamera == true ? "Review camera views" : "Play video", systemImage: Icon.play.systemName) {
-                        onPlay(session.id)
-                    }
-                    .buttonStyle(.blackBox(.primary))
-                    .accessibilityLabel("Play drive video")
-
-                    HStack(spacing: Spacing.s10) {
-                        if let item = viewModel.shareConfirmationItem {
-                            Button("Share", systemImage: Icon.share.systemName) {
-                                onShare(item)
-                            }
-                            .buttonStyle(.blackBox(.secondary))
-                            .accessibilityLabel("Share drive")
+                HStack(spacing: Spacing.s10) {
+                    if let item = viewModel.shareConfirmationItem {
+                        Button("Share", systemImage: Icon.share.systemName) {
+                            onShare(item)
                         }
-
-                        if session.usesDualCamera != true {
-                            Button("Merge", systemImage: Icon.merge.systemName) {
-                                onMerge(session.id)
-                            }
-                            .buttonStyle(.blackBox(.secondary))
-                            .accessibilityLabel("Merge this drive with others")
-                        }
+                        .buttonStyle(.blackBox(.secondary))
+                        .accessibilityLabel("Share drive")
                     }
-                }
 
-                Button("Delete drive") {
-                    showDeleteConfirmation = true
+                    if session.usesDualCamera != true, viewModel.hasPlayableVideo {
+                        Button("Merge", systemImage: Icon.merge.systemName) {
+                            onMerge(session.id)
+                        }
+                        .buttonStyle(.blackBox(.secondary))
+                        .accessibilityLabel("Merge this drive with others")
+                    }
+
+                    Button("Delete drive") {
+                        showDeleteConfirmation = true
+                    }
+                    .buttonStyle(.blackBox(.destructive))
+                    .disabled(viewModel.isDeleting)
                 }
-                .buttonStyle(.blackBox(.destructive))
-                .disabled(viewModel.isDeleting)
             } else {
                 if case .loaded(.some) = viewModel.recordedRoute.route {
                     Button("View route") { showsRoute = true }
@@ -266,5 +281,63 @@ private extension SessionDetailView {
                 .disabled(viewModel.isDeleting)
             }
         }
+    }
+
+    func canPlay(_ session: Session) -> Bool {
+        session.usesDualCamera == true || viewModel.hasPlayableVideo
+    }
+
+    /// Opens the player on the chosen view of a both-cameras drive, or plays the one video.
+    func play(_ session: Session) {
+        if session.usesDualCamera == true, let onPlayView {
+            onPlayView(videoRole)
+        } else {
+            onPlay(session.id)
+        }
+    }
+
+    /// A clip is cut from one camera: the chosen one, or Rear when Combined is showing.
+    func clipRole(_ session: Session) -> TripVideoRole {
+        guard session.usesDualCamera == true else { return .single }
+        return videoRole == .front ? .front : .rear
+    }
+}
+
+/// "Use this route again" with the route under it: "Osu → 2 stops → East Legon · Video".
+private struct ReuseRouteRow: View {
+    let plan: PlannedTrip
+    let mode: TripRecordingMode
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.s12) {
+                Image(systemName: Icon.route.systemName)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Palette.accentSoft, in: .rect(cornerRadius: Radius.sm))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Use this route again")
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(Palette.ink)
+                    Text("\(HomeScheduledTripCard.title(for: plan)) · \(mode == .video ? "Video" : "Trip only")")
+                        .textStyle(.label, weight: .medium)
+                        .foregroundStyle(Palette.inkMuted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: Icon.chevronRight.systemName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.inkMuted)
+                    .accessibilityHidden(true)
+            }
+            .padding(.vertical, Spacing.s12)
+            .padding(.horizontal, Spacing.s14)
+            .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xl))
+            .contentShape(.rect(cornerRadius: Radius.xl))
+        }
+        .buttonStyle(.plain)
     }
 }

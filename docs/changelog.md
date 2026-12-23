@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: History and Drive detail
+
+- History rows show what each drive holds: "3 views" or "2 of 3 views", moments, suggested moments, "Combined not finished", Trip only captures, and GPS notes or "Planned". Both-cameras drives show a cabin inset on the picture, and planned trips name their stops. A "Saved routes" button opens the planner's saved routes.
+- Drive detail opens with the video: the picture, a play button and the length. Both-cameras drives also get Rear only / Front only / Combined, and Play opens the player on the chosen view.
+- Marked and suggested moments share one "Moments" card on Drive detail and Drive saved. Marked moments have Play and Save a clip; suggested ones have Keep and Dismiss. A long press deletes a mark.
+- "Use this route again" is a row with the route under it. Share, Merge and Delete drive sit side by side.
+
 ## 2026-12-23 — Phase 3 design: recording and Drive saved
 
 - On a both-cameras drive the front feed is a 160 × 90 inset under the top pills. Tapping it swaps the two previews. A stopped feed shows a "Front stopped" tile and a dismissible "Front camera stopped" card, and the speed panel reads "Rear camera only".

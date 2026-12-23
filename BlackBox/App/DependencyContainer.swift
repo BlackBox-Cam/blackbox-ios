@@ -252,7 +252,8 @@ final class DependencyContainer {
             storageService: storageService,
             sessionLibraryRefreshController: sessionLibraryRefreshController,
             appSettings: appSettings,
-            thermalMonitor: thermalMonitor
+            thermalMonitor: thermalMonitor,
+            thumbnailStore: thumbnailStore
         )
     }
 

@@ -7,6 +7,7 @@ struct HistoryTabView: View {
     @State private var shareErrorMessage: String?
     let container: DependencyContainer
     let onReuse: (PlannedTrip) -> Void
+    let onSavedRoutes: () -> Void
 
     var body: some View {
         NavigationStack(path: $coordinator.path) {
@@ -15,7 +16,8 @@ struct HistoryTabView: View {
                 settings: container.appSettings,
                 onOpenSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
-                }
+                },
+                onSavedRoutes: onSavedRoutes
             )
             .id(historyRevision)
             .navigationDestination(for: HistoryDestination.self) { destination in
@@ -26,8 +28,14 @@ struct HistoryTabView: View {
                         onPlay: { id in
                             coordinator.showPlayer(sessionId: id)
                         },
+                        onPlayView: { role in
+                            coordinator.showPlayer(sessionId: sessionId, role: role)
+                        },
                         onBookmark: { time in
                             coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
+                        },
+                        onSaveClip: { bookmark, role in
+                            coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmark.timestamp)
                         },
                         onShare: { item in
                             shareConfirmationItem = item

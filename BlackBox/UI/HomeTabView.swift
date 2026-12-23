@@ -16,10 +16,12 @@ struct HomeTabView: View {
     @AppStorage("hasAcknowledgedVideoLocation") private var hasAcknowledgedVideoLocation = false
     @State private var planner: PlannedTripViewModel
     @Binding private var routeToReuse: PlannedTrip?
+    @Binding private var opensSavedRoutes: Bool
     let container: DependencyContainer
 
-    init(container: DependencyContainer, routeToReuse: Binding<PlannedTrip?>) {
+    init(container: DependencyContainer, routeToReuse: Binding<PlannedTrip?>, opensSavedRoutes: Binding<Bool> = .constant(false)) {
         _routeToReuse = routeToReuse
+        _opensSavedRoutes = opensSavedRoutes
         self.container = container
         _planner = State(initialValue: PlannedTripViewModel(
             database: container.database,
@@ -87,8 +89,14 @@ struct HomeTabView: View {
                             onPlay: { id in
                                 coordinator.showPlayer(sessionId: id)
                             },
+                            onPlayView: { role in
+                                coordinator.showPlayer(sessionId: sessionId, role: role)
+                            },
                             onBookmark: { time in
                                 coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
+                            },
+                            onSaveClip: { bookmark, role in
+                                coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmark.timestamp)
                             },
                             onShare: { item in
                                 coordinator.sheet = .shareConfirmation(item)
@@ -109,6 +117,9 @@ struct HomeTabView: View {
                             },
                             onPlayView: { role in
                                 coordinator.showPlayer(sessionId: sessionId, role: role)
+                            },
+                            onSaveClip: { bookmark, role in
+                                coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmark.timestamp)
                             },
                             onBookmark: { time in
                                 coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
@@ -154,6 +165,13 @@ struct HomeTabView: View {
         .task(id: scenePhase) {
             guard scenePhase == .active, let recovered = container.recoveredVideoTrip else { return }
             coordinator.startSession(dualCamera: recovered.session.usesDualCamera == true)
+        }
+        .task(id: opensSavedRoutes) {
+            guard opensSavedRoutes else { return }
+            opensSavedRoutes = false
+            guard !container.trackingTrip.ownsDrive else { return }
+            planner.requestsSavedRoutes = true
+            if !coordinator.path.contains(.plannedTrip) { coordinator.showPlanner() }
         }
         .task(id: routeToReuse?.id) {
             guard let plan = routeToReuse else { return }

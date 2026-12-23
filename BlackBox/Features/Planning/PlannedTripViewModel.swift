@@ -49,6 +49,8 @@ final class PlannedTripViewModel {
 
     var canStartScheduledTrip: Bool { automation?.canStartScheduledTrip ?? true }
     private(set) var schedules: [TripSchedule] = []
+    /// Set from History's "Saved routes": the planner opens its saved routes when it appears.
+    var requestsSavedRoutes = false
     private(set) var editingSchedule: TripSchedule?
     private(set) var scheduleError: String?
     private let scheduleReminders = TripScheduleReminders()

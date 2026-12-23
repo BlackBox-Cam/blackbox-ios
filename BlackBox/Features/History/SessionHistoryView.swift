@@ -15,15 +15,18 @@ struct SessionHistoryView: View {
 
     let settings: AppSettings
     let onOpenSession: (String) -> Void
+    let onSavedRoutes: () -> Void
 
     init(
         viewModel: SessionHistoryViewModel,
         settings: AppSettings,
-        onOpenSession: @escaping (String) -> Void
+        onOpenSession: @escaping (String) -> Void,
+        onSavedRoutes: @escaping () -> Void = {}
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.settings = settings
         self.onOpenSession = onOpenSession
+        self.onSavedRoutes = onSavedRoutes
     }
 
     private struct HistoryModeFilters: View {
@@ -41,7 +44,15 @@ struct SessionHistoryView: View {
     var body: some View {
         VStack(spacing: Spacing.s8) {
             ScreenHeader(title: "History", subtitle: viewModel.librarySummary) {
-                if canEditSessions {
+                HStack(spacing: Spacing.s8) {
+                    if !editMode.isEditing {
+                        Button(action: onSavedRoutes) {
+                            Label("Saved routes", systemImage: Icon.route.systemName)
+                                .labelStyle(PillLabelStyle())
+                        }
+                        .buttonStyle(.blackBox(.pill))
+                    }
+                    if canEditSessions {
                     Button(editMode.isEditing ? "Done" : "Select") {
                         withAnimation {
                             editMode = editMode.isEditing ? .inactive : .active
@@ -49,6 +60,7 @@ struct SessionHistoryView: View {
                         }
                     }
                     .buttonStyle(.blackBox(.pill))
+                    }
                 }
             }
             .padding(.horizontal, Spacing.s20)
@@ -224,24 +236,36 @@ private struct HistorySessionRow: View {
                     RouteThumbnail(route: details?.route, plannedRoute: details?.plan?.route)
                 } else {
                     VideoThumbnail(image: thumbnail)
+                        .overlay(alignment: .topLeading) {
+                            if session.usesDualCamera == true {
+                                // The cabin inset of a both-cameras drive.
+                                RoundedRectangle(cornerRadius: 3)
+                                    .fill(Palette.camera)
+                                    .overlay {
+                                        Image(systemName: "person.fill")
+                                            .font(.system(size: 8))
+                                            .foregroundStyle(Palette.onFootage.opacity(0.8))
+                                    }
+                                    .frame(width: 26, height: 16)
+                                    .overlay { RoundedRectangle(cornerRadius: 3).strokeBorder(.white, lineWidth: 1) }
+                                    .padding(Spacing.s4)
+                            }
+                        }
                 }
             }
-            .frame(width: Metrics.thumbnailWidth, height: 52)
+            .frame(width: Metrics.thumbnailWidth, height: 54)
+            .clipShape(.rect(cornerRadius: Radius.sm))
 
             VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .textStyle(.bodyStrong)
+                    .font(.custom(FontName.numericSemiBold, size: 16, relativeTo: .callout).monospacedDigit())
                     .foregroundStyle(Palette.ink)
                 Text(subtitle)
-                    .textStyle(.caption)
+                    .textStyle(.label, weight: .medium)
                     .foregroundStyle(Palette.inkMuted)
-                HStack(spacing: Spacing.s6) {
-                    HistoryTag(text: isTrip ? "Trip only" : "Video", tone: isTrip ? .accent : .neutral)
-                    if let note {
-                        HistoryTag(text: note.text, tone: note.tone)
-                    }
-                }
-                .padding(.top, 3)
+                    .truncationMode(.tail)
+                FlowChips(chips: chips)
+                    .padding(.top, Spacing.s4)
             }
             .lineLimit(1)
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -253,15 +277,15 @@ private struct HistorySessionRow: View {
         .padding(.vertical, Spacing.s10)
         .padding(.leading, Spacing.s10)
         .padding(.trailing, Spacing.s14)
-        .frame(minHeight: 72)
-        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
+        .frame(minHeight: 74)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: 18))
         .overlay {
             if isSelected {
-                RoundedRectangle(cornerRadius: Radius.lg)
+                RoundedRectangle(cornerRadius: 18)
                     .strokeBorder(Palette.accent, lineWidth: 2)
             }
         }
-        .contentShape(.rect(cornerRadius: Radius.lg))
+        .contentShape(.rect(cornerRadius: 18))
         .accessibilityElement(children: .combine)
         .accessibilityHint("Opens the drive's details")
     }
@@ -274,53 +298,109 @@ private struct HistorySessionRow: View {
         guard session.distanceCoverage != .unavailable else { return "Distance unavailable" }
         let distance = DisplayFormatting.distance(session.totalDistanceMetres)
         if let plan = details?.plan {
-            return "\(plan.start.name) → \(plan.end.name) · \(distance)"
+            return "\(HomeScheduledTripCard.title(for: plan)) · \(distance)"
         }
         return "\(distance) · avg \(settings.formatSpeed(session.averageSpeedKmh))"
     }
 
-    /// One note at most: GPS problems first, since they explain the figures, then "Planned".
-    private var note: (text: String, tone: HistoryTag.Tone)? {
-        if session.distanceCoverage == .unavailable { return ("Too few GPS points", .warning) }
-        if session.distanceCoverage == .partial || session.traceIncomplete == true { return ("Partial GPS", .warning) }
-        if details?.plan != nil { return ("Planned", .neutral) }
-        return nil
+    /// What the drive holds, as the design's chips: its views or kind, moments and suggestions
+    /// for video, captures for a trip, then a GPS problem or "Planned".
+    private var chips: [FlowChips.Chip] {
+        var chips: [FlowChips.Chip] = []
+        if isTrip {
+            chips.append(.init(text: "Trip only", tone: .positive))
+            if let captures = details?.captures, captures > 0 {
+                chips.append(.init(text: captures == 1 ? "1 capture" : "\(captures) captures", icon: .camera))
+            }
+        } else if session.usesDualCamera == true {
+            let views = details?.savedViews ?? 3
+            chips.append(.init(text: views >= 3 ? "3 views" : "\(views) of 3 views", icon: .views))
+        } else {
+            chips.append(.init(text: "Video"))
+        }
+        if let moments = details?.moments, moments > 0 {
+            chips.append(.init(text: moments == 1 ? "1 moment" : "\(moments) moments", icon: .moment))
+        }
+        if let suggestions = details?.suggestions, suggestions > 0 {
+            chips.append(.init(text: "\(suggestions) suggested", tone: .warning))
+        }
+        if details?.combinedUnfinished == true {
+            chips.append(.init(text: "Combined not finished", tone: .warning))
+        }
+        if session.distanceCoverage == .unavailable {
+            chips.append(.init(text: "Too few GPS points", tone: .warning))
+        } else if session.distanceCoverage == .partial || session.traceIncomplete == true {
+            chips.append(.init(text: "Partial GPS", tone: .warning))
+        } else if details?.plan != nil {
+            chips.append(.init(text: "Planned"))
+        }
+        return chips
     }
 }
 
-/// A small label on a History row: "Video", "Trip only", "Partial GPS".
-private struct HistoryTag: View {
-    enum Tone {
-        case neutral
-        case accent
-        case warning
+/// A row of `InfoChip`s that wraps onto a second line when it runs out of width.
+private struct FlowChips: View {
+    struct Chip: Hashable {
+        let text: String
+        var icon: Icon?
+        var tone: StatusChip.Tone = .neutral
     }
 
-    let text: String
-    let tone: Tone
+    let chips: [Chip]
 
     var body: some View {
-        Text(text)
-            .textStyle(.tabLabel, weight: .semibold)
-            .foregroundStyle(foreground)
-            .padding(.vertical, 3)
-            .padding(.horizontal, 7)
-            .background(background, in: .rect(cornerRadius: Radius.xs))
-    }
-
-    private var foreground: Color {
-        switch tone {
-        case .neutral: Palette.inkMuted
-        case .accent: Palette.accent
-        case .warning: Palette.warning
+        WrappingRow(spacing: 5) {
+            ForEach(chips, id: \.self) { chip in
+                InfoChip(text: chip.text, icon: chip.icon, tone: chip.tone)
+            }
         }
     }
+}
 
-    private var background: Color {
-        switch tone {
-        case .neutral: Palette.surfaceControl
-        case .accent: Palette.accentSoft
-        case .warning: Palette.warningSoft
+/// Lays children left to right and starts a new line when the next one doesn't fit.
+private struct WrappingRow: Layout {
+    let spacing: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let width = proposal.width ?? .infinity
+        var x: CGFloat = 0, y: CGFloat = 0, lineHeight: CGFloat = 0, maxX: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > 0, x + size.width > width {
+                x = 0
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            x += size.width + spacing
+            maxX = max(maxX, x - spacing)
+            lineHeight = max(lineHeight, size.height)
+        }
+        return CGSize(width: min(maxX, width), height: y + lineHeight)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        var x = bounds.minX, y = bounds.minY, lineHeight: CGFloat = 0
+        for subview in subviews {
+            let size = subview.sizeThatFits(.unspecified)
+            if x > bounds.minX, x + size.width > bounds.maxX {
+                x = bounds.minX
+                y += lineHeight + spacing
+                lineHeight = 0
+            }
+            subview.place(at: CGPoint(x: x, y: y), proposal: ProposedViewSize(size))
+            x += size.width + spacing
+            lineHeight = max(lineHeight, size.height)
+        }
+    }
+}
+
+/// Icon and title 6pt apart inside a pill button ("Saved routes").
+private struct PillLabelStyle: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View {
+        HStack(spacing: Spacing.s6) {
+            configuration.icon
+                .font(.system(size: 13, weight: .semibold))
+            configuration.title
         }
     }
 }

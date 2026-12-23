@@ -13,6 +13,12 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
     struct Details {
         let route: RecordedRoute?
         let plan: PlannedTrip?
+        var moments = 0
+        var suggestions = 0
+        var captures = 0
+        /// Saved views of a both-cameras drive (up to 3), and whether Combined is still unfinished.
+        var savedViews: Int?
+        var combinedUnfinished = false
     }
 
     private let database: DatabaseManagerProtocol
@@ -69,17 +75,37 @@ final class SessionHistoryViewModel: ThermalWarningPresenting {
         await thumbnailStore.loadThumbnail(forSession: sessionId)
     }
 
-    /// Loads a row's plan, and for a trip-only drive its route, once. A failed load leaves the row plain.
+    /// Loads a row's plan, its moments, captures and saved views, and for a trip-only drive its
+    /// route, once. A failed load leaves the row plain.
     func loadDetails(for session: Session) async {
         guard details[session.id] == nil else { return }
         async let fetchedPlan = database.fetchPlan(sessionID: session.id)
         var route: RecordedRoute?
+        var row = Details(route: nil, plan: nil)
         if session.recordingMode == .noMedia {
             route = try? await RecordedRouteLoader(database: database).load(session)
+            row.captures = ((try? await database.fetchAttachments(sessionID: session.id)) ?? [])
+                .filter { $0.state == .saved }.count
+        } else {
+            row.moments = ((try? await database.fetchBookmarks(sessionID: session.id)) ?? []).count
+            if IncidentPilot.isEnabled {
+                row.suggestions = ((try? await database.fetchIncidentSuggestions(sessionID: session.id)) ?? []).count
+            }
+            if session.usesDualCamera == true {
+                let chunks = (try? await database.fetchVideoChunks(sessionId: session.id, role: nil)) ?? []
+                let outputs = (try? await database.fetchTripVideoOutputs(sessionID: session.id)) ?? []
+                let combinedReady = outputs.contains { $0.role == .combined && $0.state == .ready }
+                let originals = Set(chunks.map(\.role)).intersection([.rear, .front]).count
+                row.savedViews = originals + (combinedReady ? 1 : 0)
+                row.combinedUnfinished = !combinedReady
+            }
         }
         let plan = try? await fetchedPlan
         guard !Task.isCancelled else { return }
-        details[session.id] = Details(route: route, plan: plan)
+        details[session.id] = Details(
+            route: route, plan: plan, moments: row.moments, suggestions: row.suggestions,
+            captures: row.captures, savedViews: row.savedViews, combinedUnfinished: row.combinedUnfinished
+        )
     }
 
     func loadOrRefresh() {

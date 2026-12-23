@@ -7,6 +7,7 @@ struct SessionSummaryView: View {
 
     let onPlay: () -> Void
     let onPlayView: (TripVideoRole) -> Void
+    let onSaveClip: ((TripBookmark, TripVideoRole) -> Void)?
     let onBookmark: (Date) -> Void
     let onShare: (ShareConfirmationItem) -> Void
     let onDismiss: () -> Void
@@ -15,6 +16,7 @@ struct SessionSummaryView: View {
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
         onPlayView: @escaping (TripVideoRole) -> Void = { _ in },
+        onSaveClip: ((TripBookmark, TripVideoRole) -> Void)? = nil,
         onBookmark: @escaping (Date) -> Void = { _ in },
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onDismiss: @escaping () -> Void
@@ -22,6 +24,7 @@ struct SessionSummaryView: View {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
         self.onPlayView = onPlayView
+        self.onSaveClip = onSaveClip
         self.onBookmark = onBookmark
         self.onShare = onShare
         self.onDismiss = onDismiss
@@ -119,11 +122,12 @@ struct SessionSummaryView: View {
                     onShare: onShare
                 )
                 if session.recordingMode == .video {
-                    TripIncidentSuggestionList(review: viewModel.bookmarkReview)
-                    TripBookmarkList(
-                        bookmarks: viewModel.bookmarkReview.bookmarks,
-                        onSelect: { onBookmark($0.timestamp) },
-                        onDelete: { bookmark in Task { await viewModel.bookmarkReview.delete(bookmark) } }
+                    TripMomentsCard(
+                        review: viewModel.bookmarkReview,
+                        onPlay: { onBookmark($0.timestamp) },
+                        onSaveClip: onSaveClip.map { save -> (TripBookmark) -> Void in
+                            { bookmark in save(bookmark, session.usesDualCamera == true ? .rear : .single) }
+                        }
                     )
                 }
                 if session.recordingMode == .noMedia {
