@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Plan a trip with stops
+
+- Plan a trip is now one itinerary card: START, numbered STOP rows and END, each with a remove button, and "Add stop · 2 of 5" at the bottom. Stops are drawn with plan-coloured numbered rings, the start as a green dot and the end as a dark square.
+- Drag a stop onto another to reorder. VoiceOver offers Move earlier and Move later.
+- Current location and Drop a pin sit under the card, with "Drag stops to change the order. Up to 5 stops between start and end." Saved routes is a row with your route names, and Scheduled trips appears once something is scheduled. Reverse the trip moved to the header.
+
 ## 2026-12-23 — Phase 3 design: Trip media review, viewer and placing a capture
 
 - "Trip media" is now a Captures card: the route with a camera pin for each placed capture, a strip of 70pt thumbnails in the order they were taken (clip lengths, a no-location badge, Draft), and a line for the chosen capture with Open, Play, Place or Review. Tapping a pin chooses its capture.

@@ -51,6 +51,7 @@ enum Icon: String {
     /// Stacked layers: the "3 views" chip on a both-cameras drive.
     case views = "square.3.layers.3d"
     case calendar = "calendar"
+    case bookmark = "bookmark"
     /// Two overlapping frames: "tap the small view to swap".
     case swapViews = "rectangle.on.rectangle"
 

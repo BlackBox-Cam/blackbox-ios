@@ -32,23 +32,16 @@ struct PlanEndpointsView: View {
             VStack(alignment: .leading, spacing: Spacing.s14) {
                 header
                 if let template = viewModel.editingTemplate {
-                    Text("Editing \(template.name)")
-                        .textStyle(.bodyStrong)
+                    InfoChip(text: "Editing \(template.name)", icon: .bookmark)
                 } else if viewModel.editingSchedule != nil {
-                    Text("Editing scheduled trip")
-                        .textStyle(.bodyStrong)
-                } else {
-                    Button("Scheduled trips", systemImage: "calendar", action: onSchedules)
-                        .buttonStyle(.blackBox(.secondary))
-                    Button("Trip templates", systemImage: "bookmark", action: onTemplates)
-                        .buttonStyle(.blackBox(.secondary))
+                    InfoChip(text: "Editing scheduled trip", icon: .calendar)
                 }
                 if let notice = viewModel.reuseNotice {
-                    Text(notice).textStyle(.caption)
+                    Text(notice)
+                        .textStyle(.caption)
+                        .foregroundStyle(Palette.inkMuted)
                 }
-                endpointsCard
-                PlanStopsView(viewModel: viewModel, onChoose: onDropPin)
-                chips
+                itineraryCard
 
                 if showsResults {
                     resultsCard
@@ -57,6 +50,32 @@ struct PlanEndpointsView: View {
                         .textStyle(.caption)
                         .foregroundStyle(Palette.inkMuted)
                         .fixedSize(horizontal: false, vertical: true)
+                }
+
+                chips
+
+                Text("Drag stops to change the order. Up to \(PlannedTrip.maximumStops) stops between start and end.")
+                    .textStyle(.label)
+                    .foregroundStyle(Palette.inkMuted)
+                    .fixedSize(horizontal: false, vertical: true)
+
+                if viewModel.editingTemplate == nil && viewModel.editingSchedule == nil {
+                    linkRow(
+                        "Saved routes",
+                        detail: viewModel.templates.isEmpty
+                            ? "Save a route from its preview to reuse it"
+                            : viewModel.templates.prefix(3).map(\.name).joined(separator: " · "),
+                        icon: Icon.bookmark.systemName,
+                        action: onTemplates
+                    )
+                    if !viewModel.schedules.isEmpty {
+                        linkRow(
+                            "Scheduled trips",
+                            detail: viewModel.schedules.count == 1 ? "1 scheduled" : "\(viewModel.schedules.count) scheduled",
+                            icon: Icon.calendar.systemName,
+                            action: onSchedules
+                        )
+                    }
                 }
 
                 Text("Apple Maps receives search terms and coordinates for place lookup. Your saved trips stay on this phone.")
@@ -91,6 +110,10 @@ struct PlanEndpointsView: View {
         .onChange(of: focused) { _, field in
             if let field { lastField = field }
         }
+        .task {
+            await viewModel.loadTemplates()
+            await viewModel.loadSchedules()
+        }
         .task(id: currentLocationTarget) {
             if let currentLocationTarget { await useCurrentLocation(for: currentLocationTarget) }
         }
@@ -116,70 +139,96 @@ struct PlanEndpointsView: View {
                     .textStyle(.title)
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
-                Text("Choose where it starts and ends")
+                Text("Start, stops in order, then where it ends")
                     .textStyle(.caption)
                     .foregroundStyle(Palette.inkMuted)
             }
+
+            Spacer(minLength: 0)
+
+            Button("Reverse the trip", systemImage: "arrow.up.arrow.down", action: swap)
+                .labelStyle(.iconOnly)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.ink)
+                .frame(width: Metrics.touch, height: Metrics.touch)
+                .background(Palette.surfaceControl, in: .circle)
+                .buttonStyle(.plain)
+                .disabled(viewModel.start == nil && viewModel.end == nil && startText.isEmpty && endText.isEmpty)
         }
         .padding(.leading, -12)
     }
 
     // MARK: Endpoints
 
-    private var endpointsCard: some View {
+    private var itineraryCard: some View {
         VStack(spacing: 0) {
             endpointRow(.start)
-            Rectangle()
-                .fill(Palette.line)
-                .frame(height: 1)
-                .padding(.leading, 32)
-            endpointRow(.end)
-        }
-        .padding(.vertical, 6)
-        .padding(.leading, Spacing.s14)
-        .padding(.trailing, 60)
-        .overlay(alignment: .topLeading) {
-            // The dotted line joining the start and end markers.
-            Path { path in
-                path.move(to: CGPoint(x: 1, y: 0))
-                path.addLine(to: CGPoint(x: 1, y: 36))
+            ForEach(Array(viewModel.stops.enumerated()), id: \.element.id) { index, stop in
+                divider
+                stopRow(stop, index: index)
             }
-            .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 2, dash: [2, 3]))
-            .frame(width: 2, height: 36)
-            .padding(.leading, 23)
-            .padding(.top, 38)
+            divider
+            endpointRow(.end)
+            divider
+            Button {
+                onDropPin(.stop(UUID()))
+            } label: {
+                HStack(spacing: Spacing.s12) {
+                    Image(systemName: "plus")
+                        .font(.system(size: 16, weight: .semibold))
+                        .frame(width: 28)
+                    Text("Add stop")
+                        .textStyle(.body, weight: .semibold)
+                    Spacer()
+                    Text("\(viewModel.stops.count) of \(PlannedTrip.maximumStops)")
+                        .textStyle(.numericLabel)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+                .foregroundStyle(Palette.accent)
+                .padding(.horizontal, Spacing.s16)
+                .frame(minHeight: 48)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .disabled(viewModel.stops.count >= PlannedTrip.maximumStops)
+            .opacity(viewModel.stops.count >= PlannedTrip.maximumStops ? 0.5 : 1)
+            .accessibilityValue("\(viewModel.stops.count) of \(PlannedTrip.maximumStops) stops")
+        }
+        .padding(.vertical, 4)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
+        .animation(.easeInOut(duration: 0.2), value: viewModel.stops.map(\.id))
+    }
+
+    private var divider: some View {
+        Rectangle()
+            .fill(Palette.line)
+            .frame(height: 1)
+    }
+
+    private func rowLabel(_ text: String) -> some View {
+        Text(text)
+            .textStyle(.tabLabel)
+            .foregroundStyle(Palette.inkMuted)
             .accessibilityHidden(true)
-        }
-        .overlay(alignment: .trailing) {
-            Button("Swap start and end", systemImage: "arrow.up.arrow.down", action: swap)
-                .labelStyle(.iconOnly)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(Palette.ink)
-                .frame(width: Metrics.touch, height: Metrics.touch)
-                .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
-                .buttonStyle(.plain)
-                .padding(.trailing, Spacing.s10)
-                .disabled(viewModel.start == nil && viewModel.end == nil && startText.isEmpty && endText.isEmpty)
-        }
-        .background(Palette.surfaceRaised, in: .rect(cornerRadius: 20))
+    }
+
+    private func removeButton(_ label: String, action: @escaping () -> Void) -> some View {
+        Button(label, systemImage: Icon.close.systemName, action: action)
+            .labelStyle(.iconOnly)
+            .font(.system(size: 13, weight: .bold))
+            .foregroundStyle(Palette.inkMuted)
+            .frame(width: Metrics.touch, height: Metrics.touch)
+            .contentShape(.rect)
+            .buttonStyle(.plain)
     }
 
     private func endpointRow(_ kind: PlanEndpointKind) -> some View {
         HStack(spacing: Spacing.s12) {
-            Group {
-                if kind == .start {
-                    RouteStartMarker(isPlanned: true)
-                } else {
-                    RouteEndMarker(isPlanned: true)
-                }
-            }
-            .frame(width: 20, height: 20)
+            Color.clear.frame(width: 20, height: 1)
+            ItineraryMarker(kind: kind == .start ? .start : .end)
 
-            VStack(alignment: .leading, spacing: 0) {
-                Text(kind.label)
-                    .textStyle(.tabLabel)
-                    .foregroundStyle(Palette.inkMuted)
-                    .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                rowLabel(kind.label)
                 TextField(kind.placeholder, text: text(for: kind))
                     .textStyle(.bodyStrong)
                     .foregroundStyle(Palette.ink)
@@ -190,21 +239,94 @@ struct PlanEndpointsView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
 
-            if focused == kind, !currentText(kind).isEmpty {
-                Button(kind == .start ? "Clear start point" : "Clear end point", systemImage: Icon.close.systemName) {
-                    clear(kind)
-                }
-                .labelStyle(.iconOnly)
-                .font(.system(size: 12, weight: .bold))
-                .foregroundStyle(Palette.inkMuted)
-                .frame(width: 32, height: 32)
-                .background(Palette.surfaceControl, in: .circle)
-                .frame(width: Metrics.touch, height: Metrics.touch)
-                .contentShape(.rect)
-                .buttonStyle(.plain)
+            if !currentText(kind).isEmpty {
+                removeButton(kind == .start ? "Remove start" : "Remove end") { clear(kind) }
             }
         }
-        .frame(minHeight: 52)
+        .padding(.leading, Spacing.s8)
+        .padding(.trailing, Spacing.s4)
+        .frame(minHeight: 60)
+    }
+
+    private func stopRow(_ stop: PlannedTrip.Stop, index: Int) -> some View {
+        HStack(spacing: Spacing.s12) {
+            Image(systemName: Icon.dragHandle.systemName)
+                .font(.system(size: 14, weight: .semibold))
+                .foregroundStyle(Palette.inkMuted)
+                .frame(width: 20)
+                .accessibilityHidden(true)
+            ItineraryMarker(kind: .stop(index + 1))
+
+            Button {
+                onDropPin(.stop(stop.id))
+            } label: {
+                VStack(alignment: .leading, spacing: 1) {
+                    rowLabel("STOP \(index + 1)")
+                    Text(stop.endpoint.name)
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(Palette.ink)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(.rect)
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop \(index + 1), \(stop.endpoint.name)")
+            .accessibilityHint("Changes this stop")
+
+            removeButton("Remove stop \(index + 1)") {
+                viewModel.stops.removeAll { $0.id == stop.id }
+            }
+        }
+        .padding(.leading, Spacing.s8)
+        .padding(.trailing, Spacing.s4)
+        .frame(minHeight: 60)
+        .background(Palette.surfaceRaised)
+        .draggable(stop.id.uuidString) {
+            Text("Stop \(index + 1) · \(stop.endpoint.name)")
+                .textStyle(.bodyStrong)
+                .padding(Spacing.s12)
+                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.md))
+        }
+        .dropDestination(for: String.self) { items, _ in
+            guard let dragged = items.first.flatMap(UUID.init(uuidString:)) else { return false }
+            viewModel.moveStop(id: dragged, to: stop.id)
+            return true
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityAction(named: "Move earlier") { viewModel.moveStop(id: stop.id, by: -1) }
+        .accessibilityAction(named: "Move later") { viewModel.moveStop(id: stop.id, by: 1) }
+    }
+
+    private func linkRow(_ title: String, detail: String, icon: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack(spacing: Spacing.s12) {
+                Image(systemName: icon)
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 36, height: 36)
+                    .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.sm))
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(Palette.ink)
+                    Text(detail)
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.inkMuted)
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: Icon.chevronRight.systemName)
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Palette.inkMuted)
+            }
+            .padding(.horizontal, Spacing.s14)
+            .padding(.vertical, Spacing.s12)
+            .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
+            .contentShape(.rect(cornerRadius: Radius.lg))
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .combine)
     }
 
     // MARK: Chips
@@ -230,8 +352,8 @@ struct PlanEndpointsView: View {
             Label(title, systemImage: icon)
                 .textStyle(.body, weight: .semibold)
                 .foregroundStyle(Palette.ink)
-                .frame(maxWidth: .infinity, minHeight: Metrics.touch)
-                .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.md))
+                .frame(maxWidth: .infinity, minHeight: 46)
+                .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
                 .contentShape(.rect)
         }
         .buttonStyle(.plain)

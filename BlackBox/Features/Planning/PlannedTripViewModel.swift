@@ -36,6 +36,14 @@ final class PlannedTripViewModel {
         }
     }
 
+    /// Puts a dragged stop where another stop is, shifting the rest.
+    func moveStop(id: UUID, to target: UUID) {
+        guard let from = stops.firstIndex(where: { $0.id == id }),
+              let to = stops.firstIndex(where: { $0.id == target }), from != to else { return }
+        let stop = stops.remove(at: from)
+        stops.insert(stop, at: to)
+    }
+
     func moveStop(id: UUID, by offset: Int) {
         guard let index = stops.firstIndex(where: { $0.id == id }),
               stops.indices.contains(index + offset) else { return }
