@@ -10,7 +10,7 @@ All notable changes to this project will be documented in this file.
   - Play from a place moves the chosen moment.
   - Place a capture slides the pin.
 - A drag that starts off the route still moves the map. Taps on marked moments still open them.
-- Fix: the touch area sat lower than the drawn route by the height of the top bar, so many taps still missed. It now lines up with the route.
+- Fix: taps on the route still missed while taps beside it selected it, differently at each zoom. The touch position and the map's conversion were measured in different coordinate spaces, offset by the map's padding for the header and sheet. Both now use screen coordinates, and the gesture is on the map itself instead of a drawn touch area.
 - Fix: Play from a place's back button and title sat in the middle of the top; they are on the left again. The hint reads "Tap or drag along the route".
 
 ## 2026-12-23 — Dual-camera startup

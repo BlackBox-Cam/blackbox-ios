@@ -22,7 +22,7 @@ struct PlayFromPlaceScreen: View {
 
     @State private var selection: Selection?
     @State private var position: MapCameraPosition = .automatic
-    @State private var cameraRevision = 0
+    @State private var isScrubbing = false
     @State private var sheetHeight: CGFloat = 220
 
     var body: some View {
@@ -61,7 +61,7 @@ struct PlayFromPlaceScreen: View {
 
     private var map: some View {
         MapReader { proxy in
-            Map(position: $position, interactionModes: [.pan, .zoom]) {
+            Map(position: $position, interactionModes: isScrubbing ? [] : [.pan, .zoom]) {
                 ForEach(Array(gaps.enumerated()), id: \.offset) { _, gap in
                     MapPolyline(coordinates: [gap.from, gap.to])
                         .stroke(Palette.inkMuted, style: StrokeStyle(lineWidth: 4, lineCap: .round, dash: [1, 8]))
@@ -110,16 +110,12 @@ struct PlayFromPlaceScreen: View {
             .mapControlVisibility(.hidden)
             .safeAreaPadding(.top, 130)
             .safeAreaPadding(.bottom, sheetHeight + 20)
-            .onMapCameraChange(frequency: .continuous) { cameraRevision &+= 1 }
-            .overlay {
-                RouteScrubOverlay(
-                    proxy: proxy,
-                    lines: route.sections.map(\.coordinates) + gaps.map { [$0.from, $0.to] },
-                    cameraRevision: cameraRevision,
-                    onScrub: { selectPoint(at: $0, proxy: proxy, reach: 64) },
-                    onTap: { tapRoute(at: $0, proxy: proxy) }
-                )
-            }
+            .routeScrubbing(
+                isScrubbing: $isScrubbing,
+                startsOnRoute: { proxy.routeTime(on: route, at: $0, reach: 32, preferredTime: selectedTime) != nil },
+                onScrub: { selectPoint(at: $0, proxy: proxy, reach: 64) },
+                onTap: { tapRoute(at: $0, proxy: proxy) }
+            )
             .accessibilityLabel("Route map. Tap or drag along the route to choose where to play from.")
         }
     }
@@ -129,7 +125,7 @@ struct PlayFromPlaceScreen: View {
     private func select(at point: CGPoint, proxy: MapProxy) {
         if selectPoint(at: point, proxy: proxy, reach: 32) { return }
         let nearest = gaps.compactMap { gap -> (gap: Gap, distance: CGFloat)? in
-            guard let a = proxy.convert(gap.from, to: .local), let b = proxy.convert(gap.to, to: .local) else { return nil }
+            guard let a = proxy.convert(gap.from, to: .global), let b = proxy.convert(gap.to, to: .global) else { return nil }
             return (gap, Self.distance(from: point, toSegment: a, b))
         }.min { $0.distance < $1.distance }
         if let nearest, nearest.distance <= 24 {
@@ -140,27 +136,21 @@ struct PlayFromPlaceScreen: View {
     /// Picks the moment on the recorded line nearest the finger, within `reach` screen points.
     @discardableResult
     private func selectPoint(at point: CGPoint, proxy: MapProxy, reach: CGFloat) -> Bool {
-        guard let coordinate = proxy.convert(point, from: .local),
-              let metres = proxy.metres(across: reach, at: point),
-              let time = route.playbackAnchor(near: coordinate, preferredTime: selectedTime, within: metres)
-        else { return false }
+        guard let time = proxy.routeTime(on: route, at: point, reach: reach, preferredTime: selectedTime) else { return false }
         selection = .point(time)
         return true
     }
 
-    /// A tap on a moment marker picks that moment; otherwise the route or a dotted stretch.
+    /// A tap on the route or a dotted stretch picks it. A moment marker's own button handles
+    /// taps on it, so those are left alone here.
     private func tapRoute(at point: CGPoint, proxy: MapProxy) {
-        let hit = bookmarks.first { bookmark in
+        let onMoment = bookmarks.contains { bookmark in
             guard let position = bookmark.position,
-                  let screen = proxy.convert(.init(latitude: position.latitude, longitude: position.longitude), to: .local)
+                  let screen = proxy.convert(.init(latitude: position.latitude, longitude: position.longitude), to: .global)
             else { return false }
             return hypot(screen.x - point.x, screen.y - point.y) <= Metrics.touch / 2
         }
-        if let hit {
-            selection = .point(hit.timestamp)
-        } else {
-            select(at: point, proxy: proxy)
-        }
+        if !onMoment { select(at: point, proxy: proxy) }
     }
 
     private static func distance(from p: CGPoint, toSegment a: CGPoint, _ b: CGPoint) -> CGFloat {

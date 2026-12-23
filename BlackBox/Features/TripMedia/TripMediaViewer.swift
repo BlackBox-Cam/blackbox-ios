@@ -206,7 +206,7 @@ struct TripPlaceCaptureScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var candidate: RecordedRoute.Fix?
     @State private var isSaving = false
-    @State private var cameraRevision = 0
+    @State private var isScrubbing = false
 
     /// Fixes within this many seconds of the capture count as "around that time".
     private static let window: TimeInterval = 120
@@ -214,7 +214,7 @@ struct TripPlaceCaptureScreen: View {
     var body: some View {
         ZStack(alignment: .top) {
             MapReader { proxy in
-                Map(initialPosition: .region(route.region)) {
+                Map(initialPosition: .region(route.region), interactionModes: isScrubbing ? [] : [.pan, .zoom]) {
                     ForEach(route.sections) { section in
                         MapPolyline(coordinates: section.coordinates).stroke(Palette.accent.opacity(0.55), lineWidth: 4)
                     }
@@ -229,15 +229,12 @@ struct TripPlaceCaptureScreen: View {
                     }
                 }
                 .mapControlVisibility(.hidden)
-                .onTapGesture { point in movePin(to: point, proxy: proxy) }
-                .onMapCameraChange(frequency: .continuous) { cameraRevision &+= 1 }
-                .overlay {
-                    RouteScrubOverlay(
-                        proxy: proxy, lines: route.sections.map(\.coordinates), cameraRevision: cameraRevision,
-                        onScrub: { movePin(to: $0, proxy: proxy) },
-                        onTap: { movePin(to: $0, proxy: proxy) }
-                    )
-                }
+                .routeScrubbing(
+                    isScrubbing: $isScrubbing,
+                    startsOnRoute: { proxy.routeTime(on: route, at: $0, reach: 40, preferredTime: nil) != nil },
+                    onScrub: { movePin(to: $0, proxy: proxy) },
+                    onTap: { movePin(to: $0, proxy: proxy) }
+                )
                 .accessibilityLabel("Your route")
             }
             .ignoresSafeArea()
@@ -330,7 +327,7 @@ struct TripPlaceCaptureScreen: View {
     }
 
     private func movePin(to point: CGPoint, proxy: MapProxy) {
-        guard let coordinate = proxy.convert(point, from: .local),
+        guard let coordinate = proxy.convert(point, from: .global),
               let fix = route.nearestFix(to: coordinate), fix.id != candidate?.id else { return }
         candidate = fix
     }

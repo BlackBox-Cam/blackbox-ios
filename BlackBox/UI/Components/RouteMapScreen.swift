@@ -27,7 +27,7 @@ struct RouteMapScreen: View {
     @State private var dragMarkerOffset = CGSize.zero
     @GestureState private var dragTranslation: CGSize?
     @State private var sheetHeight: CGFloat = 276
-    @State private var cameraRevision = 0
+    @State private var isScrubbing = false
 
     /// Room the back button, title and map key take at the top.
     private static let topOverlayHeight: CGFloat = 130
@@ -83,7 +83,7 @@ struct RouteMapScreen: View {
 
     private var map: some View {
         MapReader { proxy in
-            Map(position: cameraPosition, interactionModes: [.pan, .zoom]) {
+            Map(position: cameraPosition, interactionModes: isScrubbing ? [] : [.pan, .zoom]) {
                 if let visiblePlannedRoute {
                     MapPolyline(coordinates: visiblePlannedRoute.points.map {
                         CLLocationCoordinate2D(latitude: $0.latitude, longitude: $0.longitude)
@@ -143,16 +143,12 @@ struct RouteMapScreen: View {
             .mapControlVisibility(.hidden)
             .safeAreaPadding(.top, Self.topOverlayHeight)
             .safeAreaPadding(.bottom, sheetHeight + 60)
-            .onMapCameraChange(frequency: .continuous) { cameraRevision &+= 1 }
-            .overlay {
-                if style == .map {
-                    RouteScrubOverlay(
-                        proxy: proxy, lines: route.sections.map(\.coordinates), cameraRevision: cameraRevision,
-                        onScrub: { selectFix(near: $0, proxy: proxy, reach: 64) },
-                        onTap: { tapRoute(at: $0, proxy: proxy) }
-                    )
-                }
-            }
+            .routeScrubbing(
+                isScrubbing: $isScrubbing,
+                startsOnRoute: { fix(near: $0, proxy: proxy) != nil },
+                onScrub: { selectFix(near: $0, proxy: proxy, reach: 64) },
+                onTap: { tapRoute(at: $0, proxy: proxy) }
+            )
             .task(id: dragTranslation) {
                 guard let translation = dragTranslation else {
                     dragAnchor = nil
@@ -422,7 +418,7 @@ struct RouteMapScreen: View {
 
     private func updateDrag(_ translation: CGSize, proxy: MapProxy) {
         guard let anchor = dragAnchor ?? selectedFix,
-              let origin = proxy.convert(anchor.coordinate, to: .local) else { return }
+              let origin = proxy.convert(anchor.coordinate, to: .global) else { return }
         let target = CGPoint(x: origin.x + translation.width, y: origin.y + translation.height)
         guard let match = fix(near: target, proxy: proxy, reach: 64), selectedID != match.fix.id else { return }
         dragAnchor = anchor
@@ -436,29 +432,25 @@ struct RouteMapScreen: View {
         }
     }
 
-    /// A tap on a marked moment opens it; anywhere else on the route picks the point there.
+    /// A tap on the route picks the point there. A marked moment's own button handles taps on
+    /// it, so those are left alone here.
     private func tapRoute(at point: CGPoint, proxy: MapProxy) {
-        let hit = bookmarks.first { bookmark in
+        let onMoment = bookmarks.contains { bookmark in
             guard let position = bookmark.position,
-                  let screen = proxy.convert(.init(latitude: position.latitude, longitude: position.longitude), to: .local)
+                  let screen = proxy.convert(.init(latitude: position.latitude, longitude: position.longitude), to: .global)
             else { return false }
             return hypot(screen.x - point.x, screen.y - point.y) <= Metrics.touch / 2
         }
-        if let hit, let onBookmark {
-            onBookmark(hit)
-        } else {
-            selectFix(near: point, proxy: proxy)
-        }
+        if !onMoment { selectFix(near: point, proxy: proxy) }
     }
 
     /// The recorded point nearest the finger, measured along the whole line rather than only at
-    /// fixes, so a touch between two far-apart fixes still lands. `reach` is in screen points.
+    /// fixes, so a touch between two far-apart fixes still lands. Points are in screen
+    /// coordinates; `reach` is in screen points.
     private func fix(near point: CGPoint, proxy: MapProxy, reach: CGFloat = 32) -> (fix: RecordedRoute.Fix, screenPoint: CGPoint)? {
-        guard let coordinate = proxy.convert(point, from: .local),
-              let metres = proxy.metres(across: reach, at: point),
-              let time = route.playbackAnchor(near: coordinate, preferredTime: selectedFix?.timestamp, within: metres),
+        guard let time = proxy.routeTime(on: route, at: point, reach: reach, preferredTime: selectedFix?.timestamp),
               let fix = route.fix(closestTo: time),
-              let screenPoint = proxy.convert(fix.coordinate, to: .local) else { return nil }
+              let screenPoint = proxy.convert(fix.coordinate, to: .global) else { return nil }
         return (fix, screenPoint)
     }
 
