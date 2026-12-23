@@ -38,6 +38,13 @@ final class VideoPlayerViewModel {
     private(set) var bookmarkMessage: String?
     private(set) var isMarking = false
     private(set) var selectedBookmark: TripBookmark?
+    static let noFootageNotice = "This view has no footage at that moment."
+
+    /// True when the chosen view has nothing at the requested time, so the footage area says so.
+    var isMissingFootageHere: Bool { cameraNotice == Self.noFootageNotice }
+
+    /// Times of suggested moments still waiting for Keep or Dismiss, while the pilot is on.
+    private(set) var suggestionTimes: [Date] = []
     @ObservationIgnored private var pendingBookmark: TripBookmark?
     @ObservationIgnored private var reviewTask: Task<Void, Never>?
     @ObservationIgnored private var cameraTimelines: [TripVideoRole: PlaybackTimeline] = [:]
@@ -262,7 +269,7 @@ final class VideoPlayerViewModel {
                 ? "\(role.title) footage is unavailable."
                 : "This drive’s video files are no longer on this phone.")
             if usesDualCamera, requestedRecordedDate != nil {
-                cameraNotice = "This view has no footage at that moment."
+                cameraNotice = Self.noFootageNotice
             }
             return
         }
@@ -355,7 +362,7 @@ final class VideoPlayerViewModel {
               let position = timeline?.playbackSeconds(atRecordedDate: date, playbackDuration: durationSeconds)
         else {
             pause()
-            cameraNotice = "This view has no footage at that moment."
+            cameraNotice = Self.noFootageNotice
             return
         }
         seek(toSeconds: position, preserveRecordedRequest: true)
@@ -426,6 +433,10 @@ final class VideoPlayerViewModel {
             guard let self else { return }
             do {
                 guard let session = try await database.fetchSession(id: id) else { route = .loaded(nil); return }
+                if IncidentPilot.isEnabled,
+                   let pending = try? await database.fetchIncidentSuggestions(sessionID: id), !Task.isCancelled {
+                    suggestionTimes = pending.map(\.timestamp)
+                }
                 if let saved = try? await database.fetchBookmarks(sessionID: id), !Task.isCancelled {
                     bookmarks = saved
                     if selectedBookmark == nil, let date = initialBookmarkTime {
@@ -587,11 +598,69 @@ final class VideoPlayerViewModel {
         }
     }
 
-    /// "42:18 · 9 segments joined" for a drive in several segments, else the length.
+    /// "42:18 · 3 views · 3 moments" for a both-cameras drive, "42:18 · 9 segments joined · 2
+    /// moments" for a drive in several segments, else the length.
     var formattedSubtitle: String {
-        let length = formattedSessionDuration
-        guard case .session = source, segmentCount > 1 else { return length }
-        return "\(length) · \(segmentCount.formatted(.number)) segments joined"
+        var parts = [formattedSessionDuration]
+        guard case .session = source else { return parts[0] }
+        if usesDualCamera {
+            parts.append("3 views")
+        } else if segmentCount > 1 {
+            parts.append("\(segmentCount.formatted(.number)) segments joined")
+        }
+        let moments = bookmarks.count + suggestionTimes.count
+        if moments > 0 { parts.append(moments == 1 ? "1 moment" : "\(moments.formatted(.number)) moments") }
+        return parts.joined(separator: " · ")
+    }
+
+    /// A moment on the playback bar: where it falls, and whether it's a suggestion.
+    struct MomentMark: Identifiable, Hashable {
+        let id: Date
+        let fraction: Double
+        let isSuggested: Bool
+    }
+
+    /// Marked and suggested moments this view has footage for, placed on the playback bar.
+    var momentMarks: [MomentMark] {
+        guard let timeline, durationSeconds > 0 else { return [] }
+        func mark(_ date: Date, suggested: Bool) -> MomentMark? {
+            guard let seconds = timeline.playbackSeconds(atRecordedDate: date, playbackDuration: durationSeconds) else { return nil }
+            return MomentMark(id: date, fraction: min(max(seconds / durationSeconds, 0), 1), isSuggested: suggested)
+        }
+        return bookmarks.compactMap { mark($0.timestamp, suggested: false) }
+            + suggestionTimes.compactMap { mark($0, suggested: true) }
+    }
+
+    /// Where Rear only or Front only skips a stretch the other camera recorded, as fractions
+    /// of the bar: the camera stopped there, rather than the drive pausing.
+    var cameraGapFractions: [Double] {
+        guard usesDualCamera, let role = selectedCameraRole, role == .rear || role == .front,
+              let timeline, let other = cameraTimelines[role == .rear ? .front : .rear],
+              durationSeconds > 0 else { return [] }
+        return zip(timeline.segments, timeline.segments.dropFirst()).compactMap { previous, next in
+            let gap = next.recordedStart.timeIntervalSince(previous.recordedEnd)
+            guard gap > 1 else { return nil }
+            let middle = previous.recordedEnd.addingTimeInterval(gap / 2)
+            guard other.playbackSeconds(atRecordedDate: middle, playbackDuration: 0) != nil,
+                  let seconds = timeline.playbackSeconds(atRecordedDate: next.recordedStart, playbackDuration: durationSeconds)
+            else { return nil }
+            return min(max(seconds / durationSeconds, 0), 1)
+        }
+    }
+
+    /// True for two seconds either side of a marked moment, so Mark reads "Marked".
+    var isAtMarkedMoment: Bool {
+        guard let recordedDate else { return false }
+        return bookmarks.contains { abs($0.timestamp.timeIntervalSince(recordedDate)) <= 2 }
+    }
+
+    /// Seeks to a recorded time and starts playing, for Play from a place.
+    func play(fromRecordedTime date: Date) {
+        seek(toRecordedTime: date)
+        if case .loaded(let player) = playerState, cameraNotice == nil, !isPlaying {
+            player.play()
+            isPlaying = true
+        }
     }
 
     /// What a merged clip was made from, as saved with it.
@@ -645,7 +714,7 @@ final class VideoPlayerViewModel {
             if let position = timeline?.playbackSeconds(atRecordedDate: requestedRecordedDate, playbackDuration: durationSeconds) {
                 seek(toSeconds: position, preserveRecordedRequest: true)
             } else {
-                cameraNotice = "This view has no footage at that moment."
+                cameraNotice = Self.noFootageNotice
             }
         }
     }

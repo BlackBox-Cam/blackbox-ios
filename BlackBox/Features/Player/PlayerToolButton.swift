@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// An editing tool under the player (Trim, Merge, Share, Delete): a 56pt tile with its
-/// caption below.
+/// An editing tool under the player (Trim, Keep a clip, Merge, Share, Delete): a 60pt
+/// button with its icon above its caption.
 struct PlayerToolButton: View {
     enum Tone {
         /// `ink` on `surfaceRaised`.
@@ -19,19 +19,19 @@ struct PlayerToolButton: View {
 
     var body: some View {
         Button(action: action) {
-            VStack(spacing: Spacing.s6) {
+            VStack(spacing: 2) {
                 Image(systemName: icon.systemName)
-                    .font(.system(size: 20, weight: .medium))
+                    .font(.system(size: 18, weight: .medium))
                     .foregroundStyle(glyphColor)
-                    .frame(width: Metrics.button, height: Metrics.button)
-                    .background(tileColor, in: .rect(cornerRadius: Radius.lg))
-
+                    .frame(height: 24)
                 Text(title)
                     .textStyle(.label, weight: .semibold)
-                    .foregroundStyle(tone == .destructive ? Palette.record : Palette.ink)
+                    .foregroundStyle(glyphColor)
             }
             .frame(maxWidth: .infinity)
-            .contentShape(.rect)
+            .frame(height: 60)
+            .background(tileColor, in: .rect(cornerRadius: 16))
+            .contentShape(.rect(cornerRadius: 16))
         }
         .buttonStyle(.plain)
     }
@@ -46,7 +46,7 @@ struct PlayerToolButton: View {
 
     private var tileColor: Color {
         switch tone {
-        case .standard: Palette.surfaceRaised
+        case .standard: Palette.surfaceControl
         case .accent: Palette.accent
         case .destructive: Palette.recordSoft
         }

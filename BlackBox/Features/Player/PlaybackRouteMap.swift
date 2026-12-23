@@ -1,69 +1,82 @@
 import MapKit
 import SwiftUI
 
+/// "Where you were" under the player: the route with a dot that follows the video and the
+/// moments, then the time and speed at the frame on screen. Tapping the map opens Play from a
+/// place.
 struct PlaybackRouteMap: View {
     let player: VideoPlayerViewModel
     let route: RecordedRoute
-
-    @State private var selectedFixID: Int?
+    let onOpen: () -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.s8) {
-            MapReader { proxy in
-                Map(initialPosition: .region(route.region)) {
+        VStack(spacing: 0) {
+            Button(action: onOpen) {
+                Map(initialPosition: .region(route.region), interactionModes: []) {
                     ForEach(route.sections) { section in
-                        MapPolyline(coordinates: section.coordinates).stroke(.tint, lineWidth: 3)
-                    }
-                    if let coordinate = player.playbackCoordinate {
-                        Marker("Playback position", systemImage: "play.fill", coordinate: coordinate)
-                            .tint(Palette.accent)
+                        if section.coordinates.count > 1 {
+                            MapPolyline(coordinates: section.coordinates)
+                                .stroke(Palette.accent, style: StrokeStyle(lineWidth: 4, lineCap: .round, lineJoin: .round))
+                        }
                     }
                     ForEach(player.bookmarks) { bookmark in
                         if let position = bookmark.position {
-                            Annotation("Marked moment", coordinate: .init(latitude: position.latitude, longitude: position.longitude)) {
-                                Button("Seek to marked moment", systemImage: "bookmark.fill") {
-                                    player.selectBookmark(bookmark)
-                                }
-                                .labelStyle(.iconOnly)
-                                .frame(width: Metrics.touch, height: Metrics.touch)
-                                .background(.regularMaterial, in: .circle)
+                            Annotation("Moment", coordinate: .init(latitude: position.latitude, longitude: position.longitude)) {
+                                Image(systemName: Icon.moment.systemName)
+                                    .font(.system(size: 9, weight: .bold))
+                                    .foregroundStyle(Palette.onHud)
+                                    .frame(width: 20, height: 20)
+                                    .background(Palette.hud, in: .circle)
                             }
                         }
                     }
+                    if let coordinate = player.playbackCoordinate {
+                        Annotation("Playback position", coordinate: coordinate) {
+                            Circle()
+                                .fill(.white)
+                                .frame(width: 16, height: 16)
+                                .overlay { Circle().fill(Palette.accent).padding(3) }
+                                .shadow(color: .black.opacity(0.35), radius: 2, y: 1)
+                        }
+                    }
                 }
-                .onTapGesture { point in
-                    guard let coordinate = proxy.convert(point, from: .local) else { return }
-                    selectedFixID = nil
-                    player.seek(from: coordinate)
-                }
+                .mapStyle(.standard(emphasis: .muted, pointsOfInterest: .excludingAll))
+                .mapControlVisibility(.hidden)
+                .allowsHitTesting(false)
+                .frame(height: 136)
             }
-            .frame(height: 180)
-            .clipShape(.rect(cornerRadius: Radius.md))
+            .buttonStyle(.plain)
+            .accessibilityLabel("Open the route to play from a place")
 
-            HStack {
-                Button("Previous recorded point", systemImage: "chevron.left") { step(-1) }
-                    .labelStyle(.iconOnly)
-                    .frame(width: Metrics.touch, height: Metrics.touch)
-                Spacer()
-                Text(route.coverage == .checkpoints
-                     ? "Sparse GPS checkpoints"
-                     : (player.playbackCoordinate == nil ? "No GPS position at the playhead" : "Recorded route"))
-                    .font(.caption)
-                Spacer()
-                Button("Next recorded point", systemImage: "chevron.right") { step(1) }
-                    .labelStyle(.iconOnly)
-                    .frame(width: Metrics.touch, height: Metrics.touch)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(placeLine)
+                    .font(.custom(FontName.numericSemiBold, size: 14, relativeTo: .subheadline).monospacedDigit())
+                    .foregroundStyle(Palette.ink)
+                    .contentTransition(.numericText())
+                Text(player.playbackCoordinate == nil
+                     ? "No GPS position at this moment. Tap the route to jump."
+                     : "The dot follows the video. Tap the route to jump.")
+                    .textStyle(.label)
+                    .foregroundStyle(Palette.inkMuted)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.vertical, Spacing.s10)
+            .padding(.horizontal, Spacing.s14)
         }
+        .background(Palette.surfaceRaised)
+        .clipShape(.rect(cornerRadius: Radius.xl))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Where you were")
     }
 
-    private func step(_ amount: Int) {
-        guard !route.fixes.isEmpty else { return }
-        let index = route.fixes.firstIndex { $0.id == selectedFixID }
-            ?? player.recordedDate.flatMap { time in route.fixes.lastIndex { $0.timestamp <= time } }
-            ?? (amount > 0 ? -1 : route.fixes.count)
-        let fix = route.fixes[min(max(index + amount, 0), route.fixes.count - 1)]
-        selectedFixID = fix.id
-        player.seek(toRecordedTime: fix.timestamp)
+    /// "08:31:18 · 46 km/h · 12.4 km so far".
+    private var placeLine: String {
+        guard let date = player.recordedDate else { return "—" }
+        var parts = [DisplayFormatting.timeWithSeconds(date)]
+        if let reading = player.currentReading {
+            parts.append("\(player.formattedSpeedValue(reading.speedKmh)) \(player.speedUnitLabel)")
+            parts.append("\(DisplayFormatting.distance(reading.distanceMetres)) so far")
+        }
+        return parts.joined(separator: " · ")
     }
 }

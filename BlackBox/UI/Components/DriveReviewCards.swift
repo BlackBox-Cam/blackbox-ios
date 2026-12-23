@@ -18,6 +18,8 @@ struct DriveReviewCards: View {
     let fileSize: String?
     let speedChartData: SpeedChartData?
     var onShare: ((ShareConfirmationItem) -> Void)?
+    var onPlayFromPlace: ((Date) -> Void)?
+    var playViewTitle: String?
 
     private var exportMetrics: TripExportRequest.Metrics {
         let hasSpeed: Bool
@@ -39,7 +41,8 @@ struct DriveReviewCards: View {
         VStack(spacing: Spacing.s12) {
             RecordedRouteCard(
                 session: session, viewModel: route, distance: distance, showsRoute: $showsRoute,
-                bookmarks: bookmarks, onBookmark: onBookmark
+                bookmarks: bookmarks, onBookmark: onBookmark,
+                onPlayFromPlace: onPlayFromPlace, playViewTitle: playViewTitle
             )
 
             DrivenDistanceCard(session: session, value: distance, plan: route.plan)

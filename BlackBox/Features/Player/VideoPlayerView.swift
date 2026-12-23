@@ -4,7 +4,7 @@ struct VideoPlayerView: View {
     @State private var viewModel: VideoPlayerViewModel
     @State private var isFullScreen = false
     @State private var isConfirmingDelete = false
-    @State private var showsMapAndMoments = false
+    @State private var showsPlayFromPlace = false
 
     let onTrim: (() -> Void)?
     let onTrimCamera: ((TripVideoRole, Date?) -> Void)?
@@ -62,11 +62,6 @@ struct VideoPlayerView: View {
                     .padding(.horizontal, Spacing.s20)
             }
 
-            if viewModel.usesDualCamera {
-                CameraViewSelection(viewModel: viewModel)
-                    .padding(.horizontal, Spacing.s20)
-            }
-
             PlayerFootage(
                 playerState: viewModel.playerState,
                 stamp: viewModel.footageStamp,
@@ -75,54 +70,38 @@ struct VideoPlayerView: View {
             )
             .aspectRatio(16 / 9, contentMode: .fit)
             .frame(maxWidth: .infinity)
-
-            if viewModel.isTripPlayback {
-                VStack(alignment: .leading, spacing: Spacing.s8) {
-                    HStack {
-                        Button("Mark moment", systemImage: "bookmark") { Task { await viewModel.markMoment() } }
-                            .frame(minHeight: Metrics.touch)
-                            .disabled(viewModel.recordedDate == nil || viewModel.isMarking)
-                        Spacer()
-                        if let bookmark = viewModel.selectedBookmark, let onTrimCamera {
-                            Button("Clip moment", systemImage: "scissors") {
-                                onTrimCamera(viewModel.selectedCameraRole ?? .single, bookmark.timestamp)
-                            }
-                            .frame(minHeight: Metrics.touch)
-                            .disabled(!viewModel.canClipBookmark)
-                        }
-                    }
-
-                    if let notice = viewModel.cameraNotice {
-                        Text(notice).font(.caption)
-                    }
-                    ForEach(viewModel.alternateCameraRoles, id: \.self) { role in
-                        Button("Switch to \(role.title)") { viewModel.selectCameraRole(role) }
-                            .frame(minHeight: Metrics.touch)
-                    }
-                    if let message = viewModel.bookmarkMessage { Text(message).font(.caption) }
-                    DisclosureGroup("Map & moments", isExpanded: $showsMapAndMoments) {
-                        switch viewModel.route {
-                        case .idle, .loading: ProgressView("Loading route…")
-                        case .loaded(.some(let route)): PlaybackRouteMap(player: viewModel, route: route)
-                        case .loaded(.none): Text("No recorded route is available.").font(.caption)
-                        case .failed(let message): Text(message).font(.caption)
-                        }
-                        TripBookmarkList(
-                            bookmarks: viewModel.bookmarks, selectedID: viewModel.selectedBookmark?.id,
-                            onSelect: viewModel.selectBookmark,
-                            onDelete: { bookmark in Task { await viewModel.deleteBookmark(bookmark) } }
-                        )
-                    }
+            .overlay {
+                if viewModel.usesDualCamera, viewModel.isMissingFootageHere {
+                    MissingFootageNotice(
+                        role: viewModel.selectedCameraRole ?? .rear,
+                        alternative: viewModel.alternateCameraRoles.first,
+                        onSwitch: viewModel.selectCameraRole
+                    )
                 }
-                .padding(.horizontal, Spacing.s20)
+            }
+
+            if viewModel.usesDualCamera {
+                CameraViewSelection(viewModel: viewModel)
+                    .padding(.horizontal, Spacing.s20)
+            }
+
+            if let notice = tripNotice {
+                Text(notice)
+                    .textStyle(.label)
+                    .foregroundStyle(Palette.inkMuted)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, Spacing.s20)
             }
 
             if case .loaded = viewModel.playerState {
-                VStack(spacing: 18) {
+                VStack(spacing: Spacing.s12) {
                     PlayerScrubber(
                         progress: viewModel.progressFraction,
                         segmentBoundaries: partsSummary == nil ? viewModel.segmentBoundaryFractions : [],
                         partFractions: partFractions,
+                        moments: viewModel.momentMarks,
+                        onMoment: { mark in viewModel.play(fromRecordedTime: mark.id) },
+                        gapFractions: viewModel.cameraGapFractions,
                         elapsed: viewModel.formattedElapsed,
                         remaining: viewModel.formattedRemaining,
                         accessibilityPosition: "\(viewModel.formattedElapsed) of \(viewModel.formattedSessionDuration)",
@@ -136,10 +115,18 @@ struct VideoPlayerView: View {
                         isPlaying: viewModel.isPlaying,
                         onSkipBack: { viewModel.skip(by: -VideoPlayerViewModel.skipInterval) },
                         onTogglePlay: viewModel.togglePlayPause,
-                        onSkipForward: { viewModel.skip(by: VideoPlayerViewModel.skipInterval) }
+                        onSkipForward: { viewModel.skip(by: VideoPlayerViewModel.skipInterval) },
+                        mark: markControl
                     )
 
-                    if let reading = viewModel.currentReading {
+                    if viewModel.isTripPlayback {
+                        if case .loaded(.some(let route)) = viewModel.route {
+                            PlaybackRouteMap(player: viewModel, route: route) {
+                                viewModel.pause()
+                                showsPlayFromPlace = true
+                            }
+                        }
+                    } else if let reading = viewModel.currentReading {
                         PlayerLiveStats(
                             reading: reading,
                             unitLabel: viewModel.speedUnitLabel,
@@ -157,8 +144,20 @@ struct VideoPlayerView: View {
             Spacer(minLength: 0)
 
             if hasTools {
-                HStack {
-                    if onTrim != nil || onTrimCamera != nil {
+                HStack(spacing: Spacing.s10) {
+                    if let onTrimCamera, viewModel.isTripPlayback {
+                        PlayerToolButton(title: "Trim", icon: .scissors) {
+                            onTrimCamera(clipRole, nil)
+                        }
+                        .disabled(viewModel.shareConfirmationItem == nil)
+                        .accessibilityLabel("Trim this video")
+
+                        PlayerToolButton(title: "Keep a clip", icon: .moment) {
+                            onTrimCamera(clipRole, viewModel.recordedDate)
+                        }
+                        .disabled(viewModel.recordedDate == nil)
+                        .accessibilityLabel("Keep a clip around this moment")
+                    } else if onTrim != nil || onTrimCamera != nil {
                         PlayerToolButton(title: "Trim", icon: .scissors) {
                             onTrim?()
                             onTrimCamera?(viewModel.selectedCameraRole ?? .single, nil)
@@ -198,6 +197,23 @@ struct VideoPlayerView: View {
         .screenBackground()
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(.hidden, for: .tabBar)
+        .fullScreenCover(isPresented: $showsPlayFromPlace) {
+            if case .loaded(.some(let route)) = viewModel.route, case .loaded(let session) = viewModel.session {
+                PlayFromPlaceScreen(
+                    route: route,
+                    bookmarks: viewModel.bookmarks,
+                    driveStart: session.startTime,
+                    viewTitle: viewModel.usesDualCamera ? (viewModel.selectedCameraRole ?? .rear).title : nil,
+                    initialTime: viewModel.recordedDate,
+                    formatSpeed: formattedSpeed,
+                    onPlay: { time in
+                        showsPlayFromPlace = false
+                        viewModel.play(fromRecordedTime: time)
+                    },
+                    onClose: { showsPlayFromPlace = false }
+                )
+            }
+        }
         .fullScreenCover(isPresented: $isFullScreen) {
             PlayerFullScreenView(viewModel: viewModel) {
                 isFullScreen = false
@@ -238,6 +254,35 @@ struct VideoPlayerView: View {
                 viewModel.stopWhenLeaving()
             }
         }
+    }
+
+    /// Mark at the end of the transport row, on a drive only.
+    private var markControl: PlayerTransportControls.Mark? {
+        guard viewModel.isTripPlayback else { return nil }
+        return PlayerTransportControls.Mark(
+            isMarked: viewModel.isAtMarkedMoment,
+            isEnabled: viewModel.recordedDate != nil && !viewModel.isMarking && !viewModel.isAtMarkedMoment,
+            action: { Task { await viewModel.markMoment() } }
+        )
+    }
+
+    private func formattedSpeed(_ speed: Double?) -> String {
+        guard let speed else { return "—" }
+        return "\(viewModel.formattedSpeedValue(speed)) \(viewModel.speedUnitLabel)"
+    }
+
+    /// A clip is cut from one camera: the one showing, or Rear when Combined is showing.
+    private var clipRole: TripVideoRole {
+        guard viewModel.usesDualCamera else { return .single }
+        return viewModel.selectedCameraRole == .front ? .front : .rear
+    }
+
+    /// A note under the video that isn't shown on the footage itself: a failed mark, or no GPS
+    /// where the map was tapped.
+    private var tripNotice: String? {
+        if let message = viewModel.bookmarkMessage, message != "Moment marked" { return message }
+        if let notice = viewModel.cameraNotice, !(viewModel.usesDualCamera && viewModel.isMissingFootageHere) { return notice }
+        return nil
     }
 
     /// The merged clip's parts: from the merge just made, or as saved with the clip.
@@ -304,5 +349,62 @@ private struct PlayerHeader: View {
             onMerge: {},
             onShare: { _ in }
         )
+    }
+}
+
+/// Over the footage when this view has nothing at the chosen moment: "No front camera footage
+/// here", why, and a button to watch a view that has it.
+private struct MissingFootageNotice: View {
+    let role: TripVideoRole
+    let alternative: TripVideoRole?
+    let onSwitch: (TripVideoRole) -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.s8) {
+            Image(systemName: Icon.warning.systemName)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(Palette.warning)
+                .frame(width: 40, height: 40)
+                .background(Palette.warningSoft, in: .circle)
+                .accessibilityHidden(true)
+            Text(title)
+                .textStyle(.bodyStrong, weight: .bold)
+            Text(detail)
+                .textStyle(.caption)
+                .foregroundStyle(Palette.onFootage.opacity(0.75))
+            if let alternative {
+                Button("Watch \(alternative.title)") { onSwitch(alternative) }
+                    .textStyle(.body, weight: .bold)
+                    .foregroundStyle(Palette.onAccent)
+                    .padding(.horizontal, Spacing.s16)
+                    .frame(height: 40)
+                    .background(Palette.accent, in: .capsule)
+                    .buttonStyle(.plain)
+                    .frame(minHeight: Metrics.touch)
+                    .padding(.top, Spacing.s4)
+            }
+        }
+        .foregroundStyle(Palette.onFootage)
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Palette.camera)
+        .accessibilityElement(children: .contain)
+    }
+
+    private var title: String {
+        switch role {
+        case .front: "No front camera footage here"
+        case .rear: "No rear camera footage here"
+        default: "No footage here"
+        }
+    }
+
+    private var detail: String {
+        switch role {
+        case .front: "The front camera stopped at this moment."
+        case .rear: "The rear camera stopped at this moment."
+        default: "This view has nothing recorded at this moment."
+        }
     }
 }

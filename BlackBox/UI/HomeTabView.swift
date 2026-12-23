@@ -98,6 +98,9 @@ struct HomeTabView: View {
                             onSaveClip: { bookmark, role in
                                 coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmark.timestamp)
                             },
+                            onPlayFrom: { time, role in
+                                coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time, role: role)
+                            },
                             onShare: { item in
                                 coordinator.sheet = .shareConfirmation(item)
                             },

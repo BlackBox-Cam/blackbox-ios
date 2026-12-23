@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Player and Play from a place
+
+- The drive player puts Rear only / Front only / Combined under the video. Moment flags sit above the playback bar (suggested ones in orange) and play from that moment when tapped. Hatched marks show where the chosen camera stopped. Mark sits beside the controls and reads "Marked" at a marked moment.
+- When a view has no footage at the chosen moment, the video area says so ("No front camera footage here") and offers "Watch Rear only".
+- "Where you were" shows the route with a dot that follows the video, plus the time, speed and distance so far. Tapping it opens Play from a place.
+- Play from a place shows the whole route: tap anywhere to see the time, speed and how far into the drive it is, then Play from there. Tapping a dotted stretch explains there was no GPS and plays from its start. Drive detail opens it from "Tap the route to play from there".
+- The player's tools are Trim, Keep a clip and Share (plus Merge for one camera), as 60pt buttons.
+
 ## 2026-12-23 — Phase 3 design: History and Drive detail
 
 - History rows show what each drive holds: "3 views" or "2 of 3 views", moments, suggested moments, "Combined not finished", Trip only captures, and GPS notes or "Planned". Both-cameras drives show a cabin inset on the picture, and planned trips name their stops. A "Saved routes" button opens the planner's saved routes.

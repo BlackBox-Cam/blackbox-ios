@@ -12,7 +12,13 @@ struct RecordedRouteCard: View {
     var showsRoute: Binding<Bool>?
     var bookmarks: [TripBookmark] = []
     var onBookmark: ((TripBookmark) -> Void)?
+    /// A video drive's route plays from a tapped place: tapping the map opens Play from a place.
+    var onPlayFromPlace: ((Date) -> Void)?
+    /// The camera view Play from a place will play, on a both-cameras drive.
+    var playViewTitle: String?
     @State private var pendingBookmark: TripBookmark?
+    @State private var showsPlayFromPlace = false
+    @State private var pendingPlayTime: Date?
 
     @State private var showsRouteLocally = false
 
@@ -30,7 +36,44 @@ struct RecordedRouteCard: View {
                     .foregroundStyle(Palette.inkMuted)
             case .loaded(.some(let route)):
                 RecordedRoutePreview(route: route, plannedRoute: viewModel.plannedRoute)
-                    .onTapGesture { isShowingRoute.wrappedValue = true }
+                    .onTapGesture {
+                        if onPlayFromPlace != nil {
+                            showsPlayFromPlace = true
+                        } else {
+                            isShowingRoute.wrappedValue = true
+                        }
+                    }
+                    .overlay(alignment: .bottomLeading) {
+                        if onPlayFromPlace != nil {
+                            Button { showsPlayFromPlace = true } label: {
+                                Label("Tap the route to play from there", systemImage: Icon.play.systemName)
+                                    .textStyle(.label, weight: .semibold)
+                                    .foregroundStyle(Palette.ink)
+                                    .padding(.vertical, Spacing.s6)
+                                    .padding(.horizontal, Spacing.s10)
+                                    .background(Palette.surface, in: .capsule)
+                                    .frame(minHeight: Metrics.touch)
+                            }
+                            .buttonStyle(.plain)
+                            .padding(.leading, Spacing.s10)
+                            .padding(.bottom, Spacing.s4)
+                        }
+                    }
+                    .fullScreenCover(isPresented: $showsPlayFromPlace, onDismiss: openPendingPlayTime) {
+                        PlayFromPlaceScreen(
+                            route: route,
+                            bookmarks: bookmarks,
+                            driveStart: session.startTime,
+                            viewTitle: playViewTitle,
+                            initialTime: nil,
+                            formatSpeed: viewModel.formattedSpeed,
+                            onPlay: { time in
+                                pendingPlayTime = time
+                                showsPlayFromPlace = false
+                            },
+                            onClose: { showsPlayFromPlace = false }
+                        )
+                    }
                     .overlay(alignment: .topTrailing) {
                         Button("View route", systemImage: Icon.route.systemName) {
                             isShowingRoute.wrappedValue = true
@@ -73,6 +116,12 @@ struct RecordedRouteCard: View {
         .task(id: session.id) {
             await viewModel.load(session)
         }
+    }
+
+    private func openPendingPlayTime() {
+        guard let pendingPlayTime else { return }
+        self.pendingPlayTime = nil
+        onPlayFromPlace?(pendingPlayTime)
     }
 
     private func openPendingBookmark() {

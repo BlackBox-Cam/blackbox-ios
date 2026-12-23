@@ -5,29 +5,31 @@ struct CameraViewSelection: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s4) {
-            Picker("Camera view", selection: Binding(
-                get: { viewModel.selectedCameraRole ?? .rear },
-                set: { viewModel.selectCameraRole($0) }
-            )) {
-                ForEach([TripVideoRole.rear, .front, .combined], id: \.self) { role in
-                    Text(role.title).tag(role)
-                }
-            }
-            .pickerStyle(.segmented)
-            .frame(minHeight: Metrics.touch)
+            ChoiceSegmentedControl(
+                accessibilityLabel: "Camera view",
+                options: [TripVideoRole.rear, .front, .combined],
+                selection: Binding(
+                    get: { viewModel.selectedCameraRole ?? .rear },
+                    set: { viewModel.selectCameraRole($0) }
+                )
+            ) { $0.title }
 
             if viewModel.cameraNotice == nil, viewModel.selectedCameraRole != .combined, viewModel.hasCameraCoverageGaps {
-                Text("This view skips intervals without footage.").font(.caption)
+                Text("Hatched marks show where this camera stopped. Playback skips them.")
+                    .textStyle(.label)
+                    .foregroundStyle(Palette.inkMuted)
             }
             if viewModel.selectedCameraRole == .combined {
                 if !viewModel.isRetryingCombined, case .failed = viewModel.playerState {
-                    Button("Retry Combined") {
+                    Button("Try again") {
                         Task { await viewModel.retryCombinedCamera() }
                     }
-                    .frame(minHeight: Metrics.touch)
+                    .buttonStyle(.blackBox(.pill))
                 }
                 if let message = viewModel.combinedError {
-                    Text(message).font(.caption)
+                    Text(message)
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.warning)
                 }
             }
         }

@@ -14,6 +14,7 @@ struct SessionDetailView: View {
     let onReuse: ((PlannedTrip) -> Void)?
     let onPlayView: ((TripVideoRole) -> Void)?
     let onSaveClip: ((TripBookmark, TripVideoRole) -> Void)?
+    let onPlayFrom: ((Date, TripVideoRole?) -> Void)?
 
     init(
         viewModel: SessionDetailViewModel,
@@ -21,6 +22,7 @@ struct SessionDetailView: View {
         onPlayView: ((TripVideoRole) -> Void)? = nil,
         onBookmark: @escaping (Date) -> Void = { _ in },
         onSaveClip: ((TripBookmark, TripVideoRole) -> Void)? = nil,
+        onPlayFrom: ((Date, TripVideoRole?) -> Void)? = nil,
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onMerge: @escaping (_ sessionId: String) -> Void,
         onDelete: @escaping () -> Void,
@@ -35,6 +37,7 @@ struct SessionDetailView: View {
         self.onReuse = onReuse
         self.onPlayView = onPlayView
         self.onSaveClip = onSaveClip
+        self.onPlayFrom = onPlayFrom
     }
 
     var body: some View {
@@ -206,7 +209,9 @@ private extension SessionDetailView {
                     locationPoints: viewModel.formattedLocationPointCount,
                     fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
                     speedChartData: viewModel.speedChartData,
-                    onShare: onShare
+                    onShare: onShare,
+                    onPlayFromPlace: playFromPlace(session),
+                    playViewTitle: session.usesDualCamera == true ? videoRole.title : nil
                 )
                 if session.recordingMode == .video {
                     TripMomentsCard(
@@ -281,6 +286,13 @@ private extension SessionDetailView {
                 .disabled(viewModel.isDeleting)
             }
         }
+    }
+
+    /// Play from a place on a video drive with footage, on the chosen view.
+    func playFromPlace(_ session: Session) -> ((Date) -> Void)? {
+        guard session.recordingMode == .video, canPlay(session), let onPlayFrom else { return nil }
+        let role: TripVideoRole? = session.usesDualCamera == true ? videoRole : nil
+        return { time in onPlayFrom(time, role) }
     }
 
     func canPlay(_ session: Session) -> Bool {
