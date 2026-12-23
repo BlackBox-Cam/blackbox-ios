@@ -38,8 +38,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     nonisolated(unsafe) private var dualPreviews: [TripVideoRole: DualCameraPreview] = [:]
     nonisolated private let disabledRoles = Mutex<Set<TripVideoRole>>([])
     nonisolated private let lastAcceptedFrames = Mutex<[TripVideoRole: Date]>([:])
+    nonisolated private let dualOutputRoles = Mutex<[ObjectIdentifier: TripVideoRole]>([:])
     // Only read or replaced on dataOutputQueue alongside the corresponding writers.
-    nonisolated(unsafe) private var writerStartedAt: Date?
+    nonisolated(unsafe) private var feedProgress = DualCameraFeedProgress()
     nonisolated(unsafe) private var frameSpans: [TripVideoRole: (first: Date, end: Date)] = [:]
     // The coordinator and its observation are replaced and read on sessionQueue.
     nonisolated(unsafe) private var frontCaptureRotation: AVCaptureDevice.RotationCoordinator?
@@ -165,7 +166,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 preset: recordingPreset, muted: isMuted
             )
             writers.withLock { $0 = new }
-            writerStartedAt = .now
+            feedProgress = DualCameraFeedProgress()
             frameSpans.removeAll()
             lastAcceptedFrames.withLock { $0.removeAll() }
             completion(!new.isEmpty)
@@ -243,7 +244,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         }
         let spans = frameSpans
         frameSpans.removeAll()
-        writerStartedAt = new.isEmpty ? nil : .now
+        feedProgress = DualCameraFeedProgress()
         return (old, spans)
     }
 
@@ -296,6 +297,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
                 }
                 captureSession.commitConfiguration()
                 applyPreferredVideoRotation()
+                if isDualCamera, hasVideo {
+                    for preview in dualPreviews.values { notifyDualPreviewConnected(preview) }
+                }
                 let fitsHardwareBudget = (captureSession as? AVCaptureMultiCamSession).map {
                     $0.hardwareCost <= 1 && $0.systemPressureCost <= 1
                 } ?? true
@@ -314,7 +318,12 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             }
             attachDualPreview(preview, role: role)
             captureSession.commitConfiguration()
+            notifyDualPreviewConnected(preview)
         }
+    }
+
+    nonisolated private func notifyDualPreviewConnected(_ preview: DualCameraPreview) {
+        Task { @MainActor in preview.onConnected() }
     }
 
     nonisolated func disconnectDualPreview(_ preview: DualCameraPreview, role: TripVideoRole) {
@@ -348,6 +357,9 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
             videoConnection = rear.connection
             frontVideoInput = front.input
             frontVideoConnection = front.connection
+            dualOutputRoles.withLock { roles in
+                roles = [ObjectIdentifier(rear.output): .rear, ObjectIdentifier(front.output): .front]
+            }
             currentPosition = .back
             configuredRecordingPreset = .compact
             hudOverlayRenderer = HUDOverlayRenderer()
@@ -379,6 +391,7 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
         let duration = CMTime(value: 1, timescale: 24)
         device.activeVideoMinFrameDuration = duration
         device.activeVideoMaxFrameDuration = duration
+        applyLandscapeAspectRatio(to: device)
         device.unlockForConfiguration()
         input.videoMinFrameDurationOverride = duration
         output.alwaysDiscardsLateVideoFrames = true
@@ -711,32 +724,32 @@ final class CaptureEngine: NSObject, @unchecked Sendable {
     /// Reacquire the output connection after AVFoundation commits its configuration.
     nonisolated private func applyPreferredVideoRotation() {
         videoConnection = videoOutput?.connection(with: .video)
-        if isDualCamera, let frontVideoConnection {
-            let angle = preferredBackCameraRotation == 180 ? CGFloat(0) : CGFloat(180)
-            if frontVideoConnection.isVideoRotationAngleSupported(angle) {
-                frontVideoConnection.videoRotationAngle = angle
-            }
+        let frontDevice = isDualCamera ? frontVideoInput?.device : videoInput?.device
+        updateFrontCaptureRotation(for: frontDevice)
+        if isDualCamera, let frontDevice, let frontVideoConnection {
+            applyCaptureRotation(to: frontVideoConnection, for: frontDevice)
         }
         guard let videoConnection, let device = videoInput?.device else { return }
-        let nativeSize = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
-        // A dynamic aspect-ratio change takes effect on a later frame. Base rotation on
-        // the requested landscape geometry so a pending portrait frame cannot flip the angle.
-        let portraitNativeFormat = !supportsLandscapeAspectRatio(device) && nativeSize.height > nativeSize.width
-        updateFrontCaptureRotation(for: device)
-        let angle = frontCaptureRotation.map {
-            Self.supportedCaptureAngle($0.videoRotationAngleForHorizonLevelCapture, on: videoConnection)
-        } ?? Self.recordingRotation(
-            backCameraAngle: preferredBackCameraRotation, position: currentPosition,
-            portraitNativeFormat: portraitNativeFormat
-        )
-        if videoConnection.videoRotationAngle != angle, videoConnection.isVideoRotationAngleSupported(angle) {
-            videoConnection.videoRotationAngle = angle
-        }
+        applyCaptureRotation(to: videoConnection, for: device)
         appliedVideoRotation.withLock { $0 = videoConnection.videoRotationAngle }
     }
 
-    nonisolated private func updateFrontCaptureRotation(for device: AVCaptureDevice) {
-        guard device.position == .front else {
+    nonisolated private func applyCaptureRotation(to connection: AVCaptureConnection, for device: AVCaptureDevice) {
+        let nativeSize = CMVideoFormatDescriptionGetDimensions(device.activeFormat.formatDescription)
+        // The requested aspect ratio can take effect after the next frame.
+        let portraitNativeFormat = !supportsLandscapeAspectRatio(device) && nativeSize.height > nativeSize.width
+        let horizon = device.position == .front ? frontCaptureRotation?.videoRotationAngleForHorizonLevelCapture : nil
+        let angle = horizon.map { Self.supportedCaptureAngle($0, on: connection) } ?? Self.recordingRotation(
+            backCameraAngle: preferredBackCameraRotation, position: device.position,
+            portraitNativeFormat: portraitNativeFormat
+        )
+        if connection.videoRotationAngle != angle, connection.isVideoRotationAngleSupported(angle) {
+            connection.videoRotationAngle = angle
+        }
+    }
+
+    nonisolated private func updateFrontCaptureRotation(for device: AVCaptureDevice?) {
+        guard let device, device.position == .front else {
             frontCaptureRotationObservation = nil
             frontCaptureRotation = nil
             return
@@ -963,10 +976,9 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             return
         }
 
-        // The front output is identified by its input port. Graph configuration remains on sessionQueue.
-        let front = connection.inputPorts.contains { ($0.input as? AVCaptureDeviceInput)?.device.position == .front }
-        let role: TripVideoRole = isDualCamera ? (front ? .front : .rear) : .single
-        guard !disabledRoles.withLock({ $0.contains(role) }), let engine = currentWriters[role] else { return }
+        // Route samples by the output registered for each writer when configuring the session.
+        let role = isDualCamera ? dualOutputRoles.withLock { $0[ObjectIdentifier(output)] } : .single
+        guard let role, !disabledRoles.withLock({ $0.contains(role) }), let engine = currentWriters[role] else { return }
 
         let snapshot = hud.withLock { $0 }
         let clock = captureClock.withLock { $0 }
@@ -993,14 +1005,15 @@ extension CaptureEngine: AVCaptureVideoDataOutputSampleBufferDelegate, AVCapture
             let end = time.addingTimeInterval(1.0 / 24)
             frameSpans[role] = (frameSpans[role]?.first ?? time, end)
             lastAcceptedFrames.withLock { $0[role] = time }
-            disableStalledFeed(oppositeOf: role, at: time)
+            if let stalled = feedProgress.acceptFrame(from: role, at: .now) {
+                disableStalledFeed(stalled)
+            }
         }
     }
 
-    nonisolated private func disableStalledFeed(oppositeOf role: TripVideoRole, at now: Date) {
-        let other: TripVideoRole = role == .rear ? .front : .rear
-        let last = lastAcceptedFrames.withLock { $0[other] } ?? writerStartedAt ?? now
-        guard now.timeIntervalSince(last) > 2, disabledRoles.withLock({ $0.insert(other).inserted }) else { return }
+    nonisolated private func disableStalledFeed(_ other: TripVideoRole) {
+        guard disabledRoles.withLock({ $0.insert(other).inserted }) else { return }
+        logger.warning("Stopped the \(other.rawValue, privacy: .public) feed after it stopped delivering usable video frames.")
         sessionQueue.async { [self] in
             let connection = other == .front ? frontVideoConnection : videoConnection
             connection?.isEnabled = false

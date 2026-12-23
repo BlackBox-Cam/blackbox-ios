@@ -16,7 +16,9 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
             view.previewLayer.session = session
         } else {
             view.previewLayer.setSessionWithNoConnection(session)
-            let preview = DualCameraPreview(layer: view.previewLayer)
+            let preview = DualCameraPreview(layer: view.previewLayer) { [weak view] in
+                view?.updatePreviewOrientationIfNeeded()
+            }
             view.dualPreview = preview
             view.dualRole = role
             captureEngine.connectDualPreview(preview, role: role)
@@ -46,8 +48,11 @@ struct CameraPreviewRepresentable: UIViewRepresentable {
 final class DualCameraPreview: @unchecked Sendable {
     nonisolated(unsafe) let layer: AVCaptureVideoPreviewLayer
 
-    init(layer: AVCaptureVideoPreviewLayer) {
+    let onConnected: @MainActor @Sendable () -> Void
+
+    init(layer: AVCaptureVideoPreviewLayer, onConnected: @escaping @MainActor @Sendable () -> Void) {
         self.layer = layer
+        self.onConnected = onConnected
     }
 }
 

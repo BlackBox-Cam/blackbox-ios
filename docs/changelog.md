@@ -13,6 +13,16 @@ All notable changes to this project will be documented in this file.
 - Fix: the touch area sat lower than the drawn route by the height of the top bar, so many taps still missed. It now lines up with the route.
 - Fix: Play from a place's back button and title sat in the middle of the top; they are on the left again. The hint reads "Tap or drag along the route".
 
+## 2026-12-23 — Dual-camera startup
+
+- Started the feed stall timeout when a writer accepts video, so camera warmup does not prematurely disable the other feed.
+- Routed frames by their configured camera output and logged when a feed is disabled.
+
+## 2026-12-23 — Dual-camera front orientation
+
+- Applied the front camera’s horizon-level capture rotation and supported 16:9 framing in Both mode.
+- Refreshed dual-camera preview orientation after its connection is attached.
+
 ## 2026-12-23 — Phase 3 design: the Trip saved page
 
 - A Trip Only drive's summary now follows the Trip saved design:

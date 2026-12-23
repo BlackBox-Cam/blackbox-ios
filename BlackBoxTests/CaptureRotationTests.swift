@@ -8,6 +8,17 @@ import Testing
 @testable import BlackBox
 
 struct CaptureRotationTests {
+    @Test func dualFeedTimeoutStartsWithAcceptedFootage() {
+        let clock = ContinuousClock.now
+        let firstFrame = clock.advanced(by: .seconds(4))
+        var progress = DualCameraFeedProgress()
+        #expect(progress.acceptFrame(from: .front, at: firstFrame) == nil)
+        #expect(progress.acceptFrame(from: .front, at: firstFrame.advanced(by: .seconds(1))) == nil)
+        #expect(progress.acceptFrame(from: .rear, at: firstFrame.advanced(by: .seconds(2))) == nil)
+        #expect(progress.acceptFrame(from: .front, at: firstFrame.advanced(by: .seconds(3))) == nil)
+        #expect(progress.acceptFrame(from: .front, at: firstFrame.advanced(by: .seconds(5))) == .rear)
+    }
+
     @Test(arguments: [0, 180])
     func cameraSwitchKeepsTheDrivesPreferredLandscapeOrientation(backAngle: Int) {
         let preferred = CGFloat(backAngle)
