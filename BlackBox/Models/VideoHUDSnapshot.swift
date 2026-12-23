@@ -37,7 +37,9 @@ nonisolated struct VideoHUDSnapshot: Sendable {
         }
         let age = captureTime.timeIntervalSince(fix.timestamp)
         guard age <= 10 else { return .unavailable(lastFixSecondsAgo: Int(age)) }
-        if let place = fix.place, let resolvedAt = fix.placeResolvedAt, resolvedAt <= captureTime {
+        // Compare with timeIntervalSince rather than `Date <=`: the operator compiles to a back-deployment
+        // thunk that resolved to a null function pointer on the capture queue (EXC_BAD_ACCESS at 0x0).
+        if let place = fix.place, let resolvedAt = fix.placeResolvedAt, captureTime.timeIntervalSince(resolvedAt) >= 0 {
             return .known(place: place, coordinates: fix.coordinates)
         }
         return .unnamed(coordinates: fix.coordinates)

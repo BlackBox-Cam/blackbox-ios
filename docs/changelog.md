@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Fix: crash when a place name reached the video overlay
+
+- Recording crashed (`EXC_BAD_ACCESS` at address 0) on the camera data queue the first time a frame was drawn with a resolved place name. `VideoHUDSnapshot.location(at:)` compared dates with `Date <=`, which compiles to a back-deployment thunk that resolved to a null function pointer. It now compares with `timeIntervalSince`, with the same result.
+- Module affected: `Models/VideoHUDSnapshot.swift`. No other `Date <=` / `>=` comparisons exist in the app.
+
 ## 2026-12-23 — Leaving and resuming at stops
 
 - Distances from where you arrived, which you asked for instead of the PRD's (STOPS-01) 500 m and 1.5 km:
