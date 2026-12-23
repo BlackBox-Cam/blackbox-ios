@@ -48,6 +48,14 @@ struct MainTabView: View {
         .background {
             SharePresenterView(shareService: container.shareService)
         }
+        .environment(\.tripExportActions, TripExportActions(
+            makeFile: { [container] request in
+                try await TripExportService(database: container.database).file(for: request)
+            },
+            share: { [container] url in
+                try await container.shareService.share(preparedFile: url)
+            }
+        ))
         .task(id: container.locationService.authorizationStatus) {
             await container.plannedAutomation.restore()
         }

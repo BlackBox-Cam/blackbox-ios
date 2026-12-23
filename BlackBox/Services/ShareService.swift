@@ -64,6 +64,12 @@ final class ShareService {
         }
     }
 
+    /// Shares a file its caller already made in the share directory, such as a trip export
+    /// prepared inside the Share trip sheet. The file is removed once sharing finishes.
+    func share(preparedFile url: URL) async throws {
+        try await share(fileURL: url)
+    }
+
     func share(
         item: ShareConfirmationItem,
         database: DatabaseManagerProtocol,

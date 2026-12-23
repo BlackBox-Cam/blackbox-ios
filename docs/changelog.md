@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Sharing a trip: design sheets, map in the picture, video drives
+
+- The Share trip sheet now follows the design's three steps without leaving the sheet:
+  - **Choose:** the GPX route and the trip summary.
+  - **GPX:** "Share GPX route", with the warning about exact locations, the file row with its real size and parts (e.g. "38 KB · 2 parts · recorded route only"), Share GPX… and Back.
+  - **Picture:** "Trip summary", with a preview of the picture itself, "Saved as a 1080 × 1350 picture" and Share picture….
+- Each file is made when its step opens. Share… goes straight to iOS's share sheet, and shared files are named as in the design, e.g. "Trip 22 Dec 0742.gpx".
+- The summary picture now shows your route on a dark Apple Maps map, credited "Map: Apple Maps" in the footer. Without a connection it falls back to the route on a plain background.
+- **Video drives can be shared too.** Their Summary and Drive detail show Share trip with both the summary and GPX, and the picture's chip says "Video".
+- The Trip summary option is now marked "Shows your route", because the picture includes the map and route.
+
 ## 2026-12-23 — Automatic start and stop, and scheduled start times
 
 - **Scheduled trips start on the minute.** The time picker kept the seconds of when the sheet opened, so a trip set for 07:30 could be saved as 07:30:52. Times are now saved on the whole minute.

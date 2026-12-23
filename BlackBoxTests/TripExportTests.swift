@@ -93,7 +93,8 @@ struct TripExportTests {
         let properties = try #require(CGImageSourceCopyPropertiesAtIndex(image, 0, nil) as? [String: Any])
         #expect(png.pathExtension == "png")
         #expect(properties[kCGImagePropertyGPSDictionary as String] == nil)
-        #expect((properties[kCGImagePropertyPixelWidth as String] as? Int) == 1128)
+        #expect((properties[kCGImagePropertyPixelWidth as String] as? Int) == 1080)
+        #expect((properties[kCGImagePropertyPixelHeight as String] as? Int) == 1350)
         #expect(try await database.fetchTraceBatches(sessionID: session.id).first?.fixes == routeFixes)
 
         try await database.deleteSession(id: session.id)

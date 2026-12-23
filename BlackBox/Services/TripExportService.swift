@@ -10,7 +10,7 @@ struct TripExportService {
 
         var errorDescription: String? {
             switch self {
-            case .tripUnavailable: "This GPS-only trip is no longer available."
+            case .tripUnavailable: "This trip is no longer available."
             case .noRoute: "This trip has no recorded GPS fixes to export."
             case .imageUnavailable: "Couldn’t render the trip summary image."
             }
@@ -20,8 +20,7 @@ struct TripExportService {
     let database: DatabaseManagerProtocol
 
     func file(for request: TripExportRequest) async throws -> URL {
-        guard let session = try await database.fetchSession(id: request.sessionID),
-              session.recordingMode == .noMedia, session.endTime != nil else {
+        guard let session = try await database.fetchSession(id: request.sessionID), session.endTime != nil else {
             throw ExportError.tripUnavailable
         }
         let route = try await RecordedRouteLoader(database: database).load(session)
@@ -41,9 +40,12 @@ struct TripExportService {
                 }.count
                 return .init(visited: visited, total: trip.stops.count)
             }
+            var mapImage: UIImage?
+            if let route { mapImage = await TripSummaryMap.image(for: route) }
             let view = TripSummaryExportImage(
                 session: session, route: route, metrics: request.metrics,
-                places: loadedPlan.map { (start: $0.start.name, end: $0.end.name) }, stops: stops
+                places: loadedPlan.map { (start: $0.start.name, end: $0.end.name) }, stops: stops,
+                mapImage: mapImage
             )
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
@@ -51,7 +53,7 @@ struct TripExportService {
             data = png
         }
         try Task.checkCancellation()
-        let url = try await Self.write(data, format: request.format)
+        let url = try await Self.write(data, format: request.format, name: request.fileName)
         do {
             guard try await database.fetchSession(id: request.sessionID) != nil else { throw ExportError.tripUnavailable }
             try Task.checkCancellation()
@@ -69,10 +71,15 @@ struct TripExportService {
     }
 
     @concurrent
-    private static func write(_ data: Data, format: TripExportRequest.Format) async throws -> URL {
+    private static func write(_ data: Data, format: TripExportRequest.Format, name: String?) async throws -> URL {
         let directory = TemporaryShareFiles.directory()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        let url = directory.appending(path: "\(format.fileStem)-\(UUID().uuidString).\(format.rawValue)")
+        let stem = name.map { $0.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "") }
+            .flatMap { $0.isEmpty ? nil : $0 } ?? "\(format.fileStem)-\(UUID().uuidString)"
+        var url = directory.appending(path: "\(stem).\(format.rawValue)")
+        if FileManager.default.fileExists(atPath: url.path()) {
+            url = directory.appending(path: "\(stem) \(UUID().uuidString.prefix(4)).\(format.rawValue)")
+        }
         do {
             try Task.checkCancellation()
             try data.write(to: url, options: [.atomic, .completeFileProtection])

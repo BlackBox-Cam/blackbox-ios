@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// The Trip Only summary picture, 540 × 675 points rendered at 2× (1080 × 1350): the date and
-/// times, the distance, duration, speeds and stops, the recorded route's shape drawn locally,
-/// and how complete the GPS was. No map tiles, coordinates or place names beyond the plan's
-/// start and end.
+/// The trip summary picture for a Trip Only or video drive, 540 × 675 points rendered at 2×
+/// (1080 × 1350): the date and times, the distance, the recorded route on a map, duration,
+/// speeds and stops, and how complete the GPS was. Without a map (offline) the route is drawn
+/// on a plain background. No coordinates, and no place names beyond the plan's start and end.
 struct TripSummaryExportImage: View {
     struct Stops {
         let visited: Int
@@ -16,6 +16,8 @@ struct TripSummaryExportImage: View {
     /// The plan's start and end names, if the trip was planned.
     let places: (start: String, end: String)?
     let stops: Stops?
+    /// From `TripSummaryMap`; `nil` draws the route without a map.
+    var mapImage: UIImage?
 
     private let muted = Color(red: 0xA2 / 255, green: 0xA7 / 255, blue: 0xAD / 255)
     private let ink = Color(red: 0xEC / 255, green: 0xEA / 255, blue: 0xE6 / 255)
@@ -24,12 +26,26 @@ struct TripSummaryExportImage: View {
     private let green = Color(red: 0x6C / 255, green: 0xC6 / 255, blue: 0xAE / 255)
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 22) {
+        VStack(alignment: .leading, spacing: 0) {
+            content
+            Spacer(minLength: 12)
+            footer
+        }
+        .foregroundStyle(ink)
+        .padding(.horizontal, 38)
+        .padding(.vertical, 32)
+        .frame(width: 540, height: 675, alignment: .topLeading)
+        .background(background)
+        .environment(\.colorScheme, .dark)
+    }
+
+    private var content: some View {
+        VStack(alignment: .leading, spacing: 16) {
             HStack {
                 Text("BlackBox")
                     .font(.custom(FontName.sansBold, size: 22))
                 Spacer()
-                Text("Trip only")
+                Text(session.recordingMode == .video ? "Video" : "Trip only")
                     .font(.custom(FontName.sansSemiBold, size: 18))
                     .foregroundStyle(green)
                     .padding(.horizontal, 14)
@@ -48,9 +64,15 @@ struct TripSummaryExportImage: View {
 
             distance
 
-            if let route, route.coverage != .checkpoints, route.sections.contains(where: { $0.coordinates.count > 1 }) {
+            if let mapImage {
+                Image(uiImage: mapImage)
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: TripSummaryMap.size.width, height: TripSummaryMap.size.height)
+                    .clipShape(.rect(cornerRadius: 18))
+            } else if let route, route.coverage != .checkpoints, route.sections.contains(where: { $0.coordinates.count > 1 }) {
                 RecordedRouteDiagram(route: route, plannedRoute: nil, selected: nil) { _ in }
-                    .frame(height: 150)
+                    .frame(height: TripSummaryMap.size.height)
                     .frame(maxWidth: .infinity)
             }
 
@@ -69,27 +91,25 @@ struct TripSummaryExportImage: View {
                 }
             }
 
-            Spacer(minLength: 0)
-
-            HStack {
-                HStack(spacing: 8) {
-                    Circle()
-                        .fill(coverage.isFull ? green : Palette.warning)
-                        .frame(width: 11, height: 11)
-                    Text(coverage.label)
-                }
-                Spacer()
-                Text("No map or place names")
-            }
-            .font(.custom(FontName.sansSemiBold, size: 17))
-            .foregroundStyle(muted)
         }
-        .foregroundStyle(ink)
-        .padding(.horizontal, 38)
-        .padding(.vertical, 40)
-        .frame(width: 540, height: 675, alignment: .topLeading)
-        .background(background)
-        .environment(\.colorScheme, .dark)
+    }
+
+    private var footer: some View {
+        HStack {
+            HStack(spacing: 8) {
+                Circle()
+                    .fill(coverage.isFull ? green : Palette.warning)
+                    .frame(width: 11, height: 11)
+                Text(coverage.label)
+            }
+            Spacer()
+            if mapImage != nil {
+                // Apple Maps snapshots need their attribution shown.
+                Text("Map: Apple Maps")
+            }
+        }
+        .font(.custom(FontName.sansSemiBold, size: 17))
+        .foregroundStyle(muted)
     }
 
     private var timeLine: String {
@@ -104,7 +124,7 @@ struct TripSummaryExportImage: View {
         let parts = metrics.distance.split(separator: " ", maxSplits: 1).map(String.init)
         return HStack(alignment: .firstTextBaseline, spacing: 6) {
             Text(parts.first ?? metrics.distance)
-                .font(.custom(FontName.numericSemiBold, size: 100))
+                .font(.custom(FontName.numericSemiBold, size: 76))
                 .tracking(-3)
             if parts.count > 1 {
                 Text(parts[1])
@@ -134,7 +154,7 @@ struct TripSummaryExportImage: View {
             .minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 18)
-        .padding(.vertical, 15)
+        .padding(.vertical, 12)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(tile, in: .rect(cornerRadius: 18))
     }

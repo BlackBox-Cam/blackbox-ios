@@ -145,7 +145,7 @@ struct SessionSummaryView: View {
                             routeModel: viewModel.recordedRoute, onShare: onShare
                         )
                     ) : nil,
-                    showsTripExport: false
+                    showsTripExport: session.recordingMode != .noMedia
                 )
                 if session.recordingMode == .video {
                     TripMomentsCard(
@@ -207,8 +207,7 @@ struct SessionSummaryView: View {
                             distance: viewModel.formattedDistance, averageSpeed: viewModel.formattedAverageSpeed,
                             topSpeed: viewModel.formattedTopSpeed
                         ),
-                        route: recorded,
-                        onShare: onShare
+                        route: recorded
                     )
                 }
 

@@ -45,4 +45,7 @@ nonisolated struct TripExportRequest: Hashable, Sendable {
     let sessionID: String
     let format: Format
     let metrics: Metrics
+    /// The shared file's name without its extension, such as "Trip 22 Dec 0742". `nil` uses a
+    /// generic name.
+    var fileName: String? = nil
 }

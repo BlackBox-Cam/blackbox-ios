@@ -479,4 +479,12 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
   - Start, at the user's choice: `PlannedTripDeparture`. You need to have been inside the start area, either from a fix within 150 m (accuracy up to 100 m) or from the region reporting satisfied. Then it takes two fixes with accuracy up to 40 m, two seconds apart, each more than 150 m out after allowing for accuracy. In the background a region exit starts the 45-second verification with the departure rule. This replaces the PRD's enter-and-dwell start; the PRD left the already-inside-at-arm policy open.
   - `armRevision` restarts `watchArmedStart()` when the armed target changes. `transition` ignores a second caller while one is running.
   - `TripScheduleTimeView.wholeMinute` drops seconds from the default and confirmed times. The evaluator is unchanged.
+- **Share trip sheet, map and video drives.**
+  - `ShareTripSheet` steps between choose, GPX and summary. `.task(id: step)` makes the step's file through `EnvironmentValues.tripExportActions`, which `MainTabView` fills from `TripExportService` and `ShareService.share(preparedFile:)`. That gives the real size and the PNG preview.
+  - A shared file is handed to the share sheet, which removes it afterwards; sharing again makes it again. An unshared file is deleted when the step changes or the sheet closes.
+  - `TripExportRequest.fileName` names the file "Trip d MMM HHmm".
+  - `TripSummaryMap` uses a muted dark `MKMapSnapshotter` (464 × 160 points at 2×), framed on the recorded sections (at least 500 m, padded to the shape). It strokes each section separately, with start and end dots. It gives up after eight seconds or with no drawable line, and the picture then uses `RecordedRouteDiagram`, as EXPORT-01 asks for a plain background without a basemap. The footer credits Apple Maps.
+  - `TripExportService` now accepts video sessions. `DriveReviewCards.videoCards` shows a secondary Share trip above the speed chart.
+  - The trip export layout in `ShareConfirmationView` is no longer reached.
+  - `TripExportTests` now expects 1080 × 1350.
 

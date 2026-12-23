@@ -26,7 +26,8 @@ struct DriveReviewCards: View {
     var selectedCaptureID: UUID?
     /// Trip Only: the Captures card, shown under the route as on the Trip saved design.
     var capturesCard: AnyView?
-    /// Off on Trip saved, which puts Share trip with the page's buttons.
+    /// Off on Trip saved, which puts Share trip with the page's buttons. Video drives show it in
+    /// the cards, as a secondary button above the speed chart.
     var showsTripExport = true
 
     private var exportMetrics: TripExportRequest.Metrics {
@@ -89,9 +90,8 @@ struct DriveReviewCards: View {
 
             DriveReviewNotices(session: session, plan: route.plan)
 
-            if showsTripExport, session.endTime != nil,
-               let onShare, case .loaded(let recorded) = route.route {
-                TripExportMenu(session: session, metrics: metrics, route: recorded, onShare: onShare)
+            if showsTripExport, session.endTime != nil, case .loaded(let recorded) = route.route {
+                TripExportMenu(session: session, metrics: metrics, route: recorded)
             }
 
             if let speedChartData {
@@ -128,6 +128,10 @@ struct DriveReviewCards: View {
             }
 
             DriveReviewNotices(session: session, plan: route.plan)
+
+            if showsTripExport, session.endTime != nil, case .loaded(let recorded) = route.route {
+                TripExportMenu(session: session, metrics: exportMetrics, route: recorded, isPrimary: false)
+            }
 
             if let speedChartData {
                 SpeedChartCard(data: speedChartData)
