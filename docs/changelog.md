@@ -2,10 +2,60 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 recovery and schedule coverage
+
+- Persisted manual and detected stop transitions and restored open stop visits after interruption.
+- Added retry for video finalization, removed abandoned share exports at launch, and shared schedule regions for matching origins.
+- Preserved the original trip ID and stop timer on reopen. Resuming video or GPS recording creates a trace gap for the interruption. Trip completion closes open visits in the same database transaction.
+- Required fresh arrival evidence after a location gap and freed region slots when schedules miss their start because another trip was active. Added regression coverage for recovery, late arrivals, overlapping trips, and temporary file cleanup.
+
+## 2026-12-22 — Phase 3 release verification
+
+- Made antimeridian exports conform to GPX 1.1 and verified a synthetic export with the official schema and GDAL.
+- Extended the synthetic Phase 2 upgrade fixture to cover the schedule, template, visit, and incident tables.
+- Verified the Release and Thread Sanitizer simulator suites and built the unsigned iPhone Release configuration.
+
+## 2026-12-22 — Phase 3 incident suggestion pilot
+
+- Added opt-in Debug motion sampling and candidate filtering during active video.
+- Added suggested moment review, clip coverage status, and durable keep or dismiss through the existing bookmark workflow.
+- Kept suggestions off in Release builds. The pilot flags possible hard braking and impacts, and kept bookmarks retain their suggestion origin and use the shared trim window.
+
+## 2026-12-22 — Phase 3 GPS-only trip exports
+
+- Added PNG summaries and GPX export to Trip Only Summary and History, with format-specific location disclosures.
+- Preserved recorded section boundaries and fix timestamps in GPX, and rendered the summary route offline with trip metrics and stop durations.
+- Generate temporary files after the sharing confirmation. Export legacy GPS checkpoints as isolated points, show unavailable metrics explicitly, and report Save to Files failures.
+
+## 2026-12-22 — Phase 3 scheduled trip starts
+
+- Added one-time schedules, revision-checked edits and cancellation, explicit Start now, and missed-start reasons.
+- Added location and time evaluation, shared recording claims, and local reminders and recording notices.
+- Persisted the chosen time zone and actual recording start separately. Added verified early and late starts, a GPS-only background fallback, and recovery of interrupted schedule claims.
+- Reconcile reminders against schedule revisions and queue automatic start and end notices from durable recording transitions.
+
+## 2026-12-22 — Phase 3 trip templates and History reuse
+
+- Added encrypted named templates with independent editing, renaming, and deletion.
+- Added editable route reuse from History with the existing preview and explicit arm or start flow.
+- Keep saved templates independent of recorded trips and the armed plan. Show a notice when a reused Dual Camera setting is unavailable.
+
+## 2026-12-22 — Phase 3 stop visits and dwell
+
+- Added automatic and manual check-in, dwell, departure detection, and manual and automatic itinerary resume to both recording modes.
+- Stored encrypted stop visits and added arrival, departure and dwell to Summary and History.
+
+## 2026-12-22 — Phase 3 ordered waypoint planning
+
+- Added stable intermediate stops to Planning, including editing, reordering, and removal.
+- Extended OSRM route previews to seven ordered waypoints and added regression coverage for request ordering and encrypted plan persistence.
+- Invalidate stale route requests when endpoints or stop order change, reverse the stops when swapping endpoints, and keep the itinerary usable when routing fails.
+
 ## 2026-12-22 — Phase 3 M4 bookmarks and protected clips
 
 - Added timestamped manual bookmarks and route-synced seeks with explicit GPS and camera gaps.
 - Added role-specific bookmark excerpts, protected clip controls and storage accounting.
+- Open an editable excerpt from 30 seconds before to 15 seconds after a bookmark, preserve source provenance, and hold source footage during export. Completed protected copies remain playable after source-trip deletion.
 - Added synthetic coverage for timeline boundaries, loop anchors, clip recovery and cleanup protection.
 
 ## 2026-12-22 — Phase 3 M3 Trip Only attachments
@@ -13,23 +63,32 @@ All notable changes to this project will be documented in this file.
 - Added in-trip photo and short-video capture with microphone controls and recoverable drafts.
 - Added media review, map pins, manual placement, sharing and deletion in Summary and History.
 - Added synthetic attachment coverage for capture-time placement, draft recovery and record ownership.
+- Default short-video audio on, enforce a 30-second recording limit, and keep GPS tracking active during capture. Preserve a playable draft if the trip ends or capture is interrupted.
 
 ## 2026-12-22 — Phase 3 M2 dual-camera recording and review
 
 - Added foreground dual-camera recording, live front preview and per-camera chunk coverage.
 - Added the Combined render and retry flow, with missing-feed labels and selected-view playback, trim and sharing.
+- Gate dual recording on a supported front and rear camera pair and format. Use a shared audio source and let the surviving view continue when the other feed stalls, including during thermal throttling.
+- Preserve the requested trip time during camera-view changes and disclose cabin footage, audio, and location when sharing.
 
 ## 2026-12-22 — Phase 3 M1 shared trip persistence
 
 - Added camera-role chunk metadata, bidirectional playback timing and stable encrypted itinerary stops.
 - Added recoverable video output staging and centralized trip deletion across History, Summary, Settings and storage cleanup.
 - Extended the Phase 2 fixture tests with migration rollback, camera gaps, output recovery and deletion invalidation.
+- Preserved two-point plan decoding and playback of pre-Phase 3 single-camera chunks. Made publication retries idempotent and kept independent clips when deleting a source trip.
 
 ## 2026-12-22 — Phase 3 M0 baseline
 
 - Added a synthetic Phase 2 store fixture test for single-camera chunks, clip provenance, encrypted plans and trace boundaries.
 - Added database regression cases for duplicate and conflicting trace writes and retrying a rejected plan claim after reopen.
 - Recorded the app and test-target build, seven-point public OSRM smoke check, and outstanding Ghana deployment verification.
+- Fixed main-actor isolation in the upgrade fixture so the tests can access Swift 6-isolated models and assertions.
+
+## 2026-12-22 — Phase 3 requirements and guides
+
+- Indexed the Phase 3 product requirements, milestones, and eleven feature guides in the repository instructions. Aligned the plan and guides with the final PRD, including waypoint, scheduling, export, and release acceptance rules.
 
 ## 2026-12-22 — Speed chart to the updated design
 
@@ -37,6 +96,11 @@ All notable changes to this project will be documented in this file.
 - Tap or drag the chart, or use the slider and ‹ ›, to choose a point. Below the chart it shows the point's time, speed, "Point N of M", coordinates with Copy, GPS accuracy and altitude ("Not saved" when none was recorded). An estimated point instead says which good fix it repeats.
 - Pinch, or use − and +, to zoom to 2×, 4× or 8×. Drag the bar under the times to pan, and Reset goes back to 1×.
 - The slider under the chart matches the design: a plain track with a ringed thumb, grey until a point is chosen.
+
+## 2026-12-21 — App icons and signing
+
+- Updated the default, dark, and clear-light app icon assets.
+- Set the development team for automatic signing and changed the Release bundle identifier to `com.bouncy.BlackBox`. Normalized Xcode project formatting.
 
 ## 2026-12-21 — Interactive speed chart
 
@@ -93,6 +157,11 @@ All notable changes to this project will be documented in this file.
 - The route card has a "View route" pill. When GPS was too weak to draw a map, it says so and confirms the video and times are saved.
 - Distance driven notes partial or missing GPS, and shows the planned distance. Notices explain frames without an overlay, and show when a trip started automatically or stopped on arrival.
 - Trips end with View route and Delete trip. Video drives keep Play video, Share and Delete.
+
+## 2026-12-20 — History and overlay preview maintenance
+
+- Removed unused History filter code after the segmented filter redesign.
+- Made the overlay preview’s road shape nonisolated for SwiftUI shape conformance.
 
 ## 2026-12-20 — First run, permission screens and launch errors
 
@@ -433,43 +502,3 @@ All notable changes to this project will be documented in this file.
 - Reconciled the requirements and design docs with the implemented recording preset system: the app-wide default preset is `Compact (720p / 24 fps)`, with `Standard (720p / 30 fps)` and `High (1080p / 30 fps)` remaining available in Settings.
 - Reconciled thermal documentation so recovery restores the pre-throttle user-selected preset instead of assuming a fixed `1080p / 30 fps` path, and iOS Critical thermal behavior is documented as warning-plus-reduced-quality rather than forced finalisation.
 - Clarified the pre-implementation M6 policy: thermal throttling always falls back to `Compact`, recovery prefers exact prior format/frame-duration restoration, Home/History/Settings also show dismissible thermal/system-pressure banners, and system-pressure interruptions are treated as escalated user-visible warnings.
-
-## 2026-12-22 — Phase 3 ordered waypoint planning
-
-- Added stable intermediate stops to Planning, including editing, reordering, and removal.
-- Extended OSRM route previews to seven ordered waypoints and added regression coverage for request ordering and encrypted plan persistence.
-
-## 2026-12-22 — Phase 3 stop visits and dwell
-
-- Added automatic and manual check-in, dwell, departure detection, and manual and automatic itinerary resume to both recording modes.
-- Stored encrypted stop visits and added arrival, departure and dwell to Summary and History.
-
-## 2026-12-22 — Phase 3 trip templates and History reuse
-
-- Added encrypted named templates with independent editing, renaming, and deletion.
-- Added editable route reuse from History with the existing preview and explicit arm or start flow.
-
-## 2026-12-22 — Phase 3 scheduled trip starts
-
-- Added one-time schedules, revision-checked edits and cancellation, explicit Start now, and missed-start reasons.
-- Added location and time evaluation, shared recording claims, and local reminders and recording notices.
-
-## 2026-12-22 — Phase 3 GPS-only trip exports
-
-- Added PNG summaries and GPX export to Trip Only Summary and History, with format-specific location disclosures.
-- Preserved recorded section boundaries and fix timestamps in GPX, and rendered the summary route offline with trip metrics and stop durations.
-
-## 2026-12-22 — Phase 3 incident suggestion pilot
-
-- Added opt-in Debug motion sampling and candidate filtering during active video.
-- Added suggested moment review, clip coverage status, and durable keep or dismiss through the existing bookmark workflow.
-
-## 2026-12-22 — Phase 3 release verification
-
-- Made antimeridian exports conform to GPX 1.1 and verified a synthetic export with the official schema and GDAL.
-- Extended the synthetic Phase 2 upgrade fixture to cover the schedule, template, visit, and incident tables.
-
-## 2026-12-23 — Phase 3 recovery and schedule coverage
-
-- Persisted manual and detected stop transitions and restored open stop visits after interruption.
-- Added retry for video finalization, removed abandoned share exports at launch, and shared schedule regions for matching origins.
