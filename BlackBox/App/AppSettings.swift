@@ -9,6 +9,8 @@ final class AppSettings {
     private(set) var speedUnit: String = "kmh"
     private(set) var defaultCamera: String = CameraSelection.back.rawValue
     static let videoLocationKey = "showsLocationOnVideo"
+    /// Shows Mark moment on the video recording screen; on unless turned off in Settings.
+    static let markMomentKey = "showsMarkMoment"
 
     var showsLocationOnVideo: Bool { defaults.object(forKey: Self.videoLocationKey) as? Bool ?? true }
 

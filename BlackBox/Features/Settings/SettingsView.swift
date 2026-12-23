@@ -10,14 +10,18 @@ struct SettingsView: View {
     @AppStorage("blackbox.defaultCameraPosition") private var defaultCamera = CameraSelection.back.rawValue
     @AppStorage(AppSettings.videoLocationKey) private var showsLocationOnVideo = true
     @AppStorage("recordAudio") private var recordAudio = true
+    @AppStorage(AppSettings.markMomentKey) private var showsMarkMoment = true
     @Environment(\.scenePhase) private var scenePhase
     @AppStorage("storageCapGB") private var storageCapGB = 20
     @AppStorage("autoCleanup") private var autoCleanup = true
     @AppStorage("cleanupPolicy") private var cleanupPolicy = CleanupPolicy.deleteLargestEditedClipsFirst.rawValue
     @AppStorage("appearance") private var appearance = AppTheme.defaultAppearance
 
-    init(viewModel: SettingsViewModel) {
+    let onReviewKeptClips: (() -> Void)?
+
+    init(viewModel: SettingsViewModel, onReviewKeptClips: (() -> Void)? = nil) {
         _viewModel = State(wrappedValue: viewModel)
+        self.onReviewKeptClips = onReviewKeptClips
     }
 
     private var availableStorageCaps: [Int] {
@@ -56,7 +60,12 @@ struct SettingsView: View {
                         )
                     }
 
-                    SettingsRow(label: "Start with camera") {
+                    SettingsRow(
+                        label: "Start with camera",
+                        detail: DualCameraDevices.isSupported
+                            ? "Both cameras works on this iPhone. Choose it on Home."
+                            : "Both cameras doesn’t work on this iPhone"
+                    ) {
                         SettingsMenuValue(
                             accessibilityLabel: "Start with camera",
                             options: CameraSelection.allCases.map(\.rawValue),
@@ -69,6 +78,22 @@ struct SettingsView: View {
                         Toggle("Record audio", isOn: $recordAudio)
                             .toggleStyle(.blackBox)
                             .labelsHidden()
+                    }
+
+                    SettingsRow(
+                        label: "Mark moment while driving",
+                        detail: "Shows the Mark moment button during video recording"
+                    ) {
+                        Toggle("Mark moment while driving", isOn: $showsMarkMoment)
+                            .toggleStyle(.blackBox)
+                            .labelsHidden()
+                    }
+
+                    SettingsRow(
+                        label: "Suggested moments",
+                        detail: "Hard braking or a bump. Testing: not in release builds yet"
+                    ) {
+                        StatusChip(text: "Testing", tone: .warning, showsDot: false)
                     }
                 }
 
@@ -120,7 +145,8 @@ struct SettingsView: View {
                 SettingsGroup(title: "Storage") {
                     StorageUsageBlock(
                         breakdown: viewModel.storageBreakdown,
-                        capGB: storageCapGB
+                        capGB: storageCapGB,
+                        onReviewKeptClips: onReviewKeptClips
                     )
 
                     if let capacity = viewModel.recordingCapacity {

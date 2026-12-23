@@ -57,15 +57,19 @@ final class StorageService: StorageServiceProtocol {
                 guard let url = MediaPathResolver.resolveClipURL(for: clip) else { return }
                 bytes += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
             }
+            let sessions = try Self.sessionsUsage(
+                at: root.appending(path: "sessions", directoryHint: .isDirectory), fileManager: fileManager
+            )
+            let clips = try Self.sessionsUsage(
+                at: root.appending(path: "clips", directoryHint: .isDirectory), fileManager: fileManager
+            )
             return StorageBreakdown(
                 totalBytes: try Self.directorySize(at: root, fileManager: fileManager),
-                drivesBytes: try Self.directorySize(
-                    at: root.appending(path: "sessions", directoryHint: .isDirectory), fileManager: fileManager
-                ),
-                clipsBytes: try Self.directorySize(
-                    at: root.appending(path: "clips", directoryHint: .isDirectory), fileManager: fileManager
-                ),
-                protectedClipBytes: protectedBytes
+                drivesBytes: sessions.total,
+                clipsBytes: max(0, clips.total - clips.pending),
+                protectedClipBytes: protectedBytes,
+                captureBytes: sessions.captures,
+                pendingBytes: sessions.pending + clips.pending
             )
         }
     }
@@ -516,6 +520,32 @@ private extension StorageService {
             total += Int64(values.fileSize ?? 0)
         }
         return total
+    }
+
+    /// A folder's size, with Trip Only captures (in `attachments` folders) and files still being
+    /// written (`.pending.mp4`) counted apart as well.
+    nonisolated static func sessionsUsage(
+        at url: URL, fileManager: FileManager
+    ) throws -> (total: Int64, captures: Int64, pending: Int64) {
+        guard fileManager.fileExists(atPath: url.path) else { return (0, 0, 0) }
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .fileSizeKey]
+        guard let enumerator = fileManager.enumerator(
+            at: url, includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]
+        ) else { return (0, 0, 0) }
+
+        var total: Int64 = 0, captures: Int64 = 0, pending: Int64 = 0
+        for case let fileURL as URL in enumerator {
+            let values = try fileURL.resourceValues(forKeys: keys)
+            guard values.isRegularFile == true else { continue }
+            let size = Int64(values.fileSize ?? 0)
+            total += size
+            if fileURL.lastPathComponent.hasSuffix(".pending.mp4") {
+                pending += size
+            } else if fileURL.pathComponents.contains("attachments") {
+                captures += size
+            }
+        }
+        return (total, captures, pending)
     }
 
     nonisolated static func ensureBaseLayoutExists(fileManager: FileManager, root: URL) throws {

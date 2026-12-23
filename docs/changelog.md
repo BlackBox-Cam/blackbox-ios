@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Clips you keep and Settings storage
+
+- Clips has a Kept filter and a note under it, "3 kept clips · 1.1 GB. Automatic cleanup never deletes them." Cards show Kept with a lock, name camera-view clips by their view ("Rear only", "Today · 46 MB"), and keep Share, Keep and Delete on a long press.
+- Settings' storage bar splits into drives, kept clips, other clips, Trip captures and videos being made, with each size in a key. When kept clips fill most of a nearly full limit, a warning says how much cleanup can still free and offers "Review kept clips", which opens Clips on Kept.
+- Recording settings add "Mark moment while driving", which hides the button while recording. They also say whether both cameras work on this iPhone, and list Suggested moments as Testing.
+
 ## 2026-12-23 — Phase 3 design: Keep a clip and the saved clip
 
 - Saving a clip of a moment opens "Keep a clip". It shows the moment's time, Rear only / Front only / Combined on a both-cameras drive, a strip with the moment marked and clock times under it, and Before / After / Length. A warning appears when the chosen camera skips part of the moment. "Keep this clip" is a switch, and Save clip shows the size.

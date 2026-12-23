@@ -7,6 +7,7 @@ struct MainTabView: View {
     @State private var destination: Destination = .home
     @State private var routeToReuse: PlannedTrip?
     @State private var opensSavedRoutes = false
+    @State private var keptClipsRequest = 0
     let container: DependencyContainer
 
     var body: some View {
@@ -28,12 +29,15 @@ struct MainTabView: View {
             }
 
             Tab("Clips", systemImage: Icon.clips.systemName, value: .clips) {
-                ClipsTabView(container: container)
+                ClipsTabView(container: container, keptClipsRequest: keptClipsRequest)
                     .tabBarSurface()
             }
 
             Tab("Settings", systemImage: Icon.settings.systemName, value: .settings) {
-                SettingsTabView(container: container)
+                SettingsTabView(container: container) {
+                    keptClipsRequest += 1
+                    destination = .clips
+                }
                     .tabBarSurface()
             }
         }

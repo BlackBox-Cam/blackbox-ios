@@ -2,6 +2,8 @@ import SwiftUI
 
 struct ClipsTabView: View {
     let container: DependencyContainer
+    /// Bumped by Settings' "Review kept clips": shows the Kept filter.
+    var keptClipsRequest = 0
     @State private var coordinator = ClipsCoordinator()
     @State private var shareConfirmationItem: ShareConfirmationItem?
     @State private var shareErrorMessage: String?
@@ -19,7 +21,8 @@ struct ClipsTabView: View {
                 },
                 onMerge: {
                     coordinator.showMerge()
-                }
+                },
+                keptClipsRequest: keptClipsRequest
             )
             .navigationDestination(for: ClipsDestination.self) { destination in
                 switch destination {

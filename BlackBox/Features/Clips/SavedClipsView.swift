@@ -8,19 +8,22 @@ struct SavedClipsView: View {
     let onShareClip: (ShareConfirmationItem) -> Void
     /// Opens the merge flow, which picks from drives as well as clips.
     let onMerge: () -> Void
+    let keptClipsRequest: Int
 
     init(
         viewModel: SavedClipsViewModel,
         clipsLibraryRefreshController: ClipsLibraryRefreshController,
         onOpenClip: @escaping (EditedClip) -> Void = { _ in },
         onShareClip: @escaping (ShareConfirmationItem) -> Void = { _ in },
-        onMerge: @escaping () -> Void = {}
+        onMerge: @escaping () -> Void = {},
+        keptClipsRequest: Int = 0
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
         self.onOpenClip = onOpenClip
         self.onShareClip = onShareClip
         self.onMerge = onMerge
+        self.keptClipsRequest = keptClipsRequest
     }
 
     var body: some View {
@@ -59,7 +62,35 @@ struct SavedClipsView: View {
                             title: \.title
                         )
 
-                        clipsGrid
+                        if let keptSummary = viewModel.keptSummary {
+                            HStack(alignment: .top, spacing: Spacing.s10) {
+                                Image(systemName: "lock.fill")
+                                    .font(.system(size: 13, weight: .semibold))
+                                    .padding(.top, 2)
+                                    .accessibilityHidden(true)
+                                Text("\(Text(keptSummary).foregroundStyle(Palette.ink).fontWeight(.semibold)) Automatic cleanup never deletes them.")
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
+                            .textStyle(.caption)
+                            .foregroundStyle(Palette.inkMuted)
+                            .lineSpacing(2)
+                            .padding(.vertical, Spacing.s10)
+                            .padding(.horizontal, Spacing.s14)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.md))
+                        }
+
+                        if viewModel.filteredClips.isEmpty {
+                            Text(viewModel.clipFilter == .kept
+                                 ? "No kept clips. Keep a clip from a moment, or turn on Kept in a clip's player."
+                                 : "No clips match this filter.")
+                                .textStyle(.caption)
+                                .foregroundStyle(Palette.inkMuted)
+                                .multilineTextAlignment(.center)
+                                .frame(maxWidth: .infinity, minHeight: 160)
+                        } else {
+                            clipsGrid
+                        }
                     }
                 }
             }
@@ -92,6 +123,9 @@ struct SavedClipsView: View {
         }
         .task {
             viewModel.onAppear()
+        }
+        .onChange(of: keptClipsRequest, initial: true) { _, request in
+            if request > 0 { viewModel.clipFilter = .kept }
         }
         .task(id: clipsLibraryRefreshController.revision) {
             guard clipsLibraryRefreshController.revision > 0 else { return }
@@ -131,17 +165,14 @@ private extension SavedClipsView {
         ) {
             ForEach(viewModel.filteredClips) { clip in
                 SavedClipCard(
-                    title: DisplayFormatting.dayAndTime(clip.createdAt),
+                    title: Self.title(for: clip),
+                    subtitle: Self.subtitle(for: clip, size: viewModel.formattedFileSize(for: clip)),
                     thumbnail: viewModel.thumbnail(for: clip.id),
                     formattedDuration: viewModel.formattedDuration(for: clip),
-                    formattedFileSize: viewModel.formattedFileSize(for: clip),
                     badgeTitle: viewModel.badgeTitle(for: clip),
                     isProtected: clip.isProtected == true,
                     onOpen: {
                         onOpenClip(clip)
-                    },
-                    onShare: {
-                        onShareClip(viewModel.shareConfirmationItem(for: clip))
                     }
                 )
                 .contextMenu {
@@ -150,7 +181,7 @@ private extension SavedClipsView {
                     }
 
                     Button(
-                        clip.isProtected == true ? "Remove protection" : "Protect clip",
+                        clip.isProtected == true ? "Stop keeping" : "Keep clip",
                         systemImage: clip.isProtected == true ? "lock.open" : "lock"
                     ) {
                         Task { await viewModel.toggleProtection(for: clip) }
@@ -162,6 +193,20 @@ private extension SavedClipsView {
                 }
             }
         }
+    }
+
+    /// A camera view's clip is named by its view ("Rear only"); others by when they were made.
+    static func title(for clip: EditedClip) -> String {
+        if let role = clip.sourceRole, role != .single { return role.title }
+        return DisplayFormatting.dayAndTime(clip.createdAt)
+    }
+
+    /// "Today · 46 MB" under a view's name, or just the size under a date.
+    static func subtitle(for clip: EditedClip, size: String) -> String {
+        if let role = clip.sourceRole, role != .single {
+            return "\(DisplayFormatting.dayLabel(clip.createdAt)) · \(size)"
+        }
+        return size
     }
 
     var errorIsPresented: Binding<Bool> {
@@ -187,58 +232,64 @@ private extension SavedClipsView {
     }
 }
 
-/// One clip in the grid: its frame with the type and length over it, then its name, size and a
-/// Share button.
+/// One clip in the grid: its frame with "Kept", "Trimmed" or "Merged", a lock when kept and
+/// the length over it, then its name and size.
 private struct SavedClipCard: View {
     let title: String
+    let subtitle: String
     let thumbnail: UIImage?
     let formattedDuration: String
-    let formattedFileSize: String
     let badgeTitle: String
     let isProtected: Bool
     let onOpen: () -> Void
-    let onShare: () -> Void
 
     var body: some View {
-        VStack(spacing: 0) {
-            Button(action: onOpen) {
+        Button(action: onOpen) {
+            VStack(alignment: .leading, spacing: 0) {
                 VideoThumbnail(image: thumbnail, cornerRadius: 0)
-                    .aspectRatio(16 / 10, contentMode: .fit)
+                    .frame(height: 96)
+                    .frame(maxWidth: .infinity)
+                    .clipped()
                     .overlay(alignment: .topLeading) {
-                        FootageBadge(text: isProtected ? "\(badgeTitle) · Protected" : badgeTitle)
+                        FootageBadge(text: isProtected ? "Kept" : badgeTitle)
                             .padding(Spacing.s8)
+                    }
+                    .overlay(alignment: .topTrailing) {
+                        if isProtected {
+                            Image(systemName: "lock.fill")
+                                .font(.system(size: 11, weight: .semibold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Color.black.opacity(0.72), in: .circle)
+                                .padding(Spacing.s8)
+                        }
                     }
                     .overlay(alignment: .bottomTrailing) {
                         FootageBadge(text: formattedDuration, isNumeric: true)
                             .padding(Spacing.s8)
                     }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("\(isProtected ? "Protected " : "")\(badgeTitle) clip, \(title), \(formattedDuration)")
-            .accessibilityHint("Plays the clip")
 
-            HStack(spacing: 0) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(title)
-                        .textStyle(.caption, weight: .semibold)
+                        .font(.custom(FontName.numericSemiBold, size: 14, relativeTo: .subheadline))
                         .foregroundStyle(Palette.ink)
-
-                    Text(formattedFileSize)
+                    Text(subtitle)
                         .textStyle(.numericLabel)
                         .foregroundStyle(Palette.inkMuted)
                 }
                 .lineLimit(1)
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-                Button("Share clip", systemImage: Icon.share.systemName, action: onShare)
-                    .buttonStyle(.icon)
-                    .accessibilityLabel("Share clip")
+                .padding(.top, Spacing.s8)
+                .padding(.bottom, Spacing.s10)
+                .padding(.horizontal, Spacing.s12)
             }
-            .padding(.leading, Spacing.s12)
-            .padding(.trailing, Spacing.s4)
-            .padding(.vertical, Spacing.s4)
+            .background(Palette.surfaceRaised)
+            .clipShape(.rect(cornerRadius: Radius.lg))
+            .contentShape(.rect(cornerRadius: Radius.lg))
         }
-        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.lg))
-        .clipShape(.rect(cornerRadius: Radius.lg))
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(isProtected ? "Kept" : badgeTitle) clip, \(title), \(subtitle), \(formattedDuration)")
+        .accessibilityHint("Plays the clip. Touch and hold for Share, Keep and Delete.")
+        .accessibilityAddTraits(.isButton)
     }
 }

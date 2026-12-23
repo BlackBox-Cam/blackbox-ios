@@ -4,6 +4,7 @@ internal import AVFoundation
 /// The recording screen, always in landscape: footage on the left with the HUD over it,
 /// and the Mute / Stop / Pause rail on the right.
 struct ActiveSessionView: View {
+    @AppStorage(AppSettings.markMomentKey) private var showsMarkMoment = true
     @State private var viewModel: ActiveSessionViewModel
     @State private var showThermalAlert = false
     @State private var startupError: String?
@@ -192,7 +193,7 @@ struct ActiveSessionView: View {
                     Spacer(minLength: Spacing.s12)
 
                     VStack(alignment: .trailing, spacing: Spacing.s8) {
-                        if isRecordingOrPaused {
+                        if isRecordingOrPaused, showsMarkMoment {
                             MarkMomentButton(isMarking: viewModel.isMarkingMoment) {
                                 Task { await viewModel.markMoment() }
                             }

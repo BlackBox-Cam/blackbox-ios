@@ -47,6 +47,15 @@ final class SavedClipsViewModel {
         return "\(count.formatted(.number)) \(count == 1 ? "clip" : "clips") · \(totalBytes.formatted(.byteCount(style: .file)))"
     }
 
+    /// "3 kept clips · 1.1 GB" while any clip is kept.
+    var keptSummary: String? {
+        guard case .loaded(let allClips) = clips else { return nil }
+        let kept = allClips.filter { $0.isProtected == true }
+        guard !kept.isEmpty else { return nil }
+        let bytes = kept.reduce(Int64(0)) { $0 + $1.fileSizeBytes }
+        return "\(kept.count.formatted(.number)) kept \(kept.count == 1 ? "clip" : "clips") · \(DisplayFormatting.fileSize(bytes))."
+    }
+
     func onAppear() {
         guard case .idle = clips else { return }
         loadClips(showLoadingState: true)
