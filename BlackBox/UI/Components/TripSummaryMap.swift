@@ -1,5 +1,6 @@
 import MapKit
 import UIKit
+import SwiftUI
 
 /// The map in the summary picture: a dark, muted Apple Maps snapshot framed on the recorded
 /// route, with each recorded section drawn separately on top. `nil` when there's no line to
