@@ -8,6 +8,8 @@ struct ShareConfirmationItem: Identifiable, Hashable {
     var videoLocationEnabled: Bool?
     var audioIncluded: Bool?
     var attachmentKind: TripAttachment.Kind?
+    /// Points, parts and times for a Trip Only GPX export.
+    var exportDetails: TripExportDetails?
 
     var id: String {
         switch source {
@@ -43,6 +45,124 @@ struct ShareConfirmationView: View {
 
     var body: some View {
         ScrollView {
+            if let format = tripExportFormat {
+                tripExport(format)
+            } else {
+                standard
+            }
+        }
+        .scrollBounceBehavior(.basedOnSize)
+        .task(id: item.id) {
+            await thumbnailStore.loadThumbnail(for: item.source)
+        }
+        .presentationDetents([.medium, .large])
+        .presentationDragIndicator(.visible)
+        .presentationBackground(Palette.surfaceRaised)
+        .presentationCornerRadius(30)
+    }
+
+    // MARK: Trip Only export
+
+    private func tripExport(_ format: TripExportRequest.Format) -> some View {
+        VStack(alignment: .leading, spacing: Spacing.s12) {
+            HStack {
+                Text(format == .gpx ? "Share GPX route" : "Trip summary")
+                    .font(.custom(FontName.sansBold, size: 22, relativeTo: .title2))
+                    .foregroundStyle(Palette.ink)
+                    .accessibilityAddTraits(.isHeader)
+                Spacer()
+                Button("Close", systemImage: Icon.close.systemName, action: onCancel)
+                    .buttonStyle(.icon(.filled))
+                    .accessibilityLabel("Close")
+            }
+
+            HStack(alignment: .top, spacing: Spacing.s12) {
+                Image(systemName: Icon.warning.systemName)
+                    .font(.system(size: 16, weight: .semibold))
+                    .padding(.top, 1)
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(format == .gpx ? "This file shows exactly where you went" : "This picture shows your route’s shape")
+                        .textStyle(.caption, weight: .bold)
+                    Text(exportWarning(format))
+                        .textStyle(.caption)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .foregroundStyle(Palette.warning)
+            .padding(.horizontal, Spacing.s14)
+            .padding(.vertical, Spacing.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.warningSoft, in: .rect(cornerRadius: 16))
+            .accessibilityElement(children: .combine)
+
+            HStack(spacing: Spacing.s12) {
+                Image(systemName: format == .gpx ? "map" : "photo")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.ink)
+                    .frame(width: 36, height: 36)
+                    .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.sm))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(item.fileName)
+                        .font(.custom(FontName.numericSemiBold, size: 14, relativeTo: .subheadline))
+                        .foregroundStyle(Palette.ink)
+                    Text(fileDetail(format))
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.inkMuted)
+                }
+            }
+            .padding(.horizontal, Spacing.s14)
+            .padding(.vertical, Spacing.s12)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.surface, in: .rect(cornerRadius: Radius.lg))
+            .accessibilityElement(children: .combine)
+
+            Text(format == .gpx
+                 ? "Your planned route and stops aren’t in the file, only what was recorded."
+                 : "No map, coordinates or place names. Stops are counted, not named.")
+                .textStyle(.label)
+                .foregroundStyle(Palette.inkMuted)
+                .fixedSize(horizontal: false, vertical: true)
+
+            Button(action: onShare) {
+                Label(format == .gpx ? "Share GPX…" : "Share picture…", systemImage: Icon.share.systemName)
+            }
+            .buttonStyle(.blackBox(.primary))
+            Button("Save to Files", action: onExport)
+                .buttonStyle(.blackBox(.secondary))
+                .accessibilityLabel("Save \(format.title) to Files")
+        }
+        .padding(.horizontal, Spacing.s20)
+        .padding(.top, Spacing.s20)
+        .padding(.bottom, Spacing.s16)
+    }
+
+    private func exportWarning(_ format: TripExportRequest.Format) -> String {
+        switch format {
+        case .gpx:
+            if let details = item.exportDetails {
+                return "\(details.points) points with times, \(details.timeRange). Anyone you send it to can see your route and when you drove it."
+            }
+            return "Every recorded point with its time. Anyone you send it to can see your route and when you drove it."
+        case .summaryImage:
+            return "Someone who knows the area may recognise where you drove."
+        }
+    }
+
+    private func fileDetail(_ format: TripExportRequest.Format) -> String {
+        switch format {
+        case .gpx:
+            guard let details = item.exportDetails else { return "Recorded route only" }
+            return "\(details.parts == 1 ? "1 part" : "\(details.parts) parts") · recorded route only"
+        case .summaryImage:
+            return "Saved as a 1080 × 1350 picture"
+        }
+    }
+
+    // MARK: Videos, clips and captures
+
+    private var standard: some View {
             VStack(alignment: .leading, spacing: Spacing.s16) {
                 HStack {
                     Text(title)
@@ -135,15 +255,6 @@ struct ShareConfirmationView: View {
             .padding(.horizontal, Spacing.s20)
             .padding(.top, Spacing.s20)
             .padding(.bottom, Spacing.s16)
-        }
-        .scrollBounceBehavior(.basedOnSize)
-        .task(id: item.id) {
-            await thumbnailStore.loadThumbnail(for: item.source)
-        }
-        .presentationDetents([.medium, .large])
-        .presentationDragIndicator(.visible)
-        .presentationBackground(Palette.surfaceRaised)
-        .presentationCornerRadius(30)
     }
 
     private var isClip: Bool {

@@ -32,8 +32,19 @@ struct TripExportService {
         case .summaryImage:
             async let plan = database.fetchPlan(sessionID: session.id)
             async let visits = database.fetchStopVisits(sessionID: session.id)
-            let durations = try await stopDurations(plan: plan, visits: visits, end: session.endTime)
-            let view = TripSummaryExportImage(session: session, route: route, metrics: request.metrics, stopDurations: durations)
+            let loadedPlan = try await plan
+            let loadedVisits = try await visits
+            let stops = loadedPlan.flatMap { trip -> TripSummaryExportImage.Stops? in
+                guard !trip.stops.isEmpty else { return nil }
+                let visited = trip.stops.filter { stop in
+                    loadedVisits.contains { $0.id == stop.id && !$0.isSkipped }
+                }.count
+                return .init(visited: visited, total: trip.stops.count)
+            }
+            let view = TripSummaryExportImage(
+                session: session, route: route, metrics: request.metrics,
+                places: loadedPlan.map { (start: $0.start.name, end: $0.end.name) }, stops: stops
+            )
             let renderer = ImageRenderer(content: view)
             renderer.scale = 2
             guard let png = renderer.uiImage?.pngData() else { throw ExportError.imageUnavailable }
@@ -55,17 +66,6 @@ struct TripExportService {
     private func gpxData(_ route: RecordedRoute?) async throws -> Data {
         guard let route, let data = try TripGPXEncoder.encode(route) else { throw ExportError.noRoute }
         return data
-    }
-
-    private func stopDurations(plan: PlannedTrip?, visits: [TripStopVisit], end: Date?) -> [String] {
-        (plan?.stops ?? []).enumerated().compactMap { index, stop in
-            guard let visit = visits.first(where: { $0.id == stop.id }) else { return nil }
-            if visit.isSkipped { return "Stop \(index + 1) · skipped" }
-            guard let finish = visit.dwellEnd ?? end else { return nil }
-            let duration = Duration.seconds(max(0, finish.timeIntervalSince(visit.arrivalTime)))
-                .formatted(.time(pattern: .hourMinuteSecond))
-            return "Stop \(index + 1) · \(duration)"
-        }
     }
 
     @concurrent

@@ -68,7 +68,7 @@ struct DriveReviewCards: View {
 
             if session.recordingMode == .noMedia, session.endTime != nil,
                let onShare, case .loaded(let recorded) = route.route {
-                TripExportMenu(session: session, metrics: metrics, hasRoute: recorded != nil, onShare: onShare)
+                TripExportMenu(session: session, metrics: metrics, route: recorded, onShare: onShare)
             }
 
             if let speedChartData {

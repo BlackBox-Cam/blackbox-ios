@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Share a Trip Only drive
+
+- "Export trip" is now a **Share trip** button. It opens a sheet with two choices:
+  - **GPX route**, marked "Exact locations". It says how many parts the file has, e.g. "in 2 parts because of one GPS gap". With too few GPS points the option is greyed out and says "Too few GPS points".
+  - **Trip summary**, marked "Route shape".
+  - A note says photos and videos are shared one at a time.
+- The confirmation for a trip export matches the design. GPX warns "This file shows exactly where you went" with the number of points and the times, then shows the file name and parts and notes that the plan isn't in the file. The picture warns that it shows your route's shape. Both offer Share… and Save to Files.
+- The summary picture is now a 1080 × 1350 dark card. It shows the date and times (with the plan's start and end), a large distance, the route shape, Duration, Average, Top speed and Stops ("1 of 2 visited") tiles, and the GPS coverage.
+
 ## 2026-12-23 — Phase 3 design: Trip screen at a stop, and skipping stops
 
 - A planned trip with stops has an itinerary card at the top of the trip screen, in place of the stop controls at the bottom:
@@ -9,7 +18,7 @@ All notable changes to this project will be documented in this file.
   - **Within 2 km of the stop:** I've arrived and Skip stop. I've arrived is greyed out with "You can check in when you're within 1 km of the stop." until you're close enough.
   - **At a stop:** the card gets an accent ring and shows "At stop 1 · stopped for 04:12", the arrival time, Resume trip and Skip next.
   - **After the last stop:** where the trip ends and how far is left.
-- Stops can now be skipped. A skipped stop is saved with the trip, BlackBox then watches for the next stop, and the summary and GPX export show it as skipped.
+- Stops can now be skipped. A skipped stop is saved with the trip, BlackBox then watches for the next stop, and the summary shows it as skipped.
 - The summary's planned stops card matches the design. It lists the start, each stop with arrival, departure and a time-at-stop chip (or Skipped), and the end.
 
 ## 2026-12-23 — Phase 3 design: Route preview, schedule and saved routes
