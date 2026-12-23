@@ -51,6 +51,8 @@ final class PlannedTripAutomation {
     private var offeredSchedule: (id: String, until: Date)?
 
     private(set) var stopTracker: TripStopTracker?
+    /// The recording trip's latest position, so a tracker made for an added stop starts with it.
+    @ObservationIgnored private var latestTripFix: (sessionID: String, fix: TripTraceFix)?
     private(set) var pendingVideoPlan: PlannedTrip?
     private let database: DatabaseManagerProtocol
     private let tracking: TrackingTripController
@@ -196,7 +198,9 @@ final class PlannedTripAutomation {
             await deliverScheduleEvents()
         }
         guard isActive() else { return }
-        if !plan.stops.isEmpty, stopTracker?.sessionID != sessionID {
+        if let stopTracker, stopTracker.sessionID == sessionID {
+            stopTracker.adoptPlannedStops(plan.stops)
+        } else if !plan.stops.isEmpty {
             stopTracker = TripStopTracker(sessionID: sessionID, stops: plan.stops, database: database)
         }
         guard plan.automatic == true else { return }
@@ -208,11 +212,23 @@ final class PlannedTripAutomation {
 
     func restoreStopTracker(_ trip: RecoveredStopTrip) {
         stopTracker = TripStopTracker(
-            sessionID: trip.session.id, stops: trip.plan.stops, database: database, visits: trip.visits
+            sessionID: trip.session.id, stops: trip.plan.stops, database: database, visits: trip.visits,
+            added: trip.addedStops
         )
     }
 
+    /// The tracker for a trip that is recording, made on the first stop added during a trip
+    /// that had no planned stops.
+    func stopTracker(forAddingTo sessionID: String) -> TripStopTracker {
+        if let stopTracker, stopTracker.sessionID == sessionID { return stopTracker }
+        let tracker = TripStopTracker(sessionID: sessionID, stops: [], database: database)
+        if let latestTripFix, latestTripFix.sessionID == sessionID { tracker.seed(latestTripFix.fix) }
+        stopTracker = tracker
+        return tracker
+    }
+
     func receiveStopFix(_ fix: TripTraceFix, sessionID: String) async {
+        latestTripFix = (sessionID, fix)
         if let stopTracker, stopTracker.sessionID == sessionID {
             await stopTracker.receive(fix)
         }
@@ -248,6 +264,7 @@ final class PlannedTripAutomation {
     }
 
     func didStop(sessionID: String) async {
+        if latestTripFix?.sessionID == sessionID { latestTripFix = nil }
         let ownsStopTracker = stopTracker?.sessionID == sessionID
         if ownsStopTracker { stopTracker = nil }
         if case .arrival(_, let activeID, _) = target, activeID == sessionID {

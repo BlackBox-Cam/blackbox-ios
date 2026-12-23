@@ -6,4 +6,5 @@ nonisolated struct RecoveredStopTrip: Sendable {
     let visits: [TripStopVisit]
     let chunks: [VideoChunk]
     let batches: [TripTraceBatch]
+    var addedStops: [TripAddedStop] = []
 }

@@ -18,6 +18,7 @@ struct TrackingTripView: View {
     @State private var capture: TripAttachmentCaptureViewModel?
     @State private var availableDraft: TripAttachment?
     @State private var savedCaptureCount = 0
+    @State private var addStopTracker: TripStopTracker?
 
     /// Room the bottom panel takes, so the map keeps your position above it.
     private static let panelHeight: CGFloat = 262
@@ -52,7 +53,8 @@ struct TrackingTripView: View {
                         savedCount: savedCaptureCount,
                         hasDraft: availableDraft != nil,
                         onCapture: { showsCaptureOptions = true },
-                        onReviewDraft: { if let availableDraft { showDraft(availableDraft) } }
+                        onReviewDraft: { if let availableDraft { showDraft(availableDraft) } },
+                        onAddStop: { addStopTracker = controller.stopTrackerForAdding() }
                     ),
                     onStop: { Task { await controller.stop() } },
                     onRetry: retry,
@@ -88,6 +90,7 @@ struct TrackingTripView: View {
                 await refreshDraft(sessionID: id)
             }
         }
+        .addStopFlow(tracker: $addStopTracker)
         .sheet(isPresented: $showsCaptureOptions, onDismiss: openPendingCapture) {
             CaptureMomentSheet { kind, includesAudio in
                 pendingCapture = (kind, includesAudio)
@@ -160,14 +163,17 @@ struct TrackingTripView: View {
                 GPSHUDPill(status: controller.gpsStatus)
             }
 
-            if let plan = controller.plan, let tracker = controller.stopTracker, !tracker.stops.isEmpty,
+            if let tracker = controller.stopTracker, !tracker.stops.isEmpty,
                controller.state == .recording || controller.state == .paused || controller.isRecoveredPause {
-                TripStopControls(
-                    tracker: tracker,
-                    end: plan.end,
-                    stopsAutomatically: plan.automatic ?? true,
-                    remainingMetres: controller.remainingMetres
-                )
+                // A trip without a plan shows the card only while there's a stop to show.
+                if controller.plan != nil || tracker.activeVisit != nil || tracker.nextStop != nil {
+                    TripStopControls(
+                        tracker: tracker,
+                        end: controller.plan?.end,
+                        stopsAutomatically: controller.plan?.automatic ?? true,
+                        remainingMetres: controller.remainingMetres
+                    )
+                }
             } else if let plan = controller.plan {
                 TripDestinationCard(
                     destination: plan.end.name,

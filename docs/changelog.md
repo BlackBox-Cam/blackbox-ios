@@ -2,6 +2,17 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Adding stops during a trip
+
+- Both recording screens can add a stop during any trip, planned or not. Trip Only has a **Stop** button beside Capture moment; video has **Add stop** above Mark moment. Each opens **Add a stop** with two choices:
+  - **Stop here** makes where you are now a stop and checks you in to it. It needs a GPS fix from the last 30 seconds, and isn't offered while you're already at a stop. The stop is named from Apple Maps, or "Stop at 14:32" if no name comes back within five seconds.
+  - **Add a stop ahead** opens the place picker (search, pin or current location). The place becomes your next stop. BlackBox notes when you arrive as it does for planned stops, and offers I've arrived within 1 km and Skip stop.
+- Added stops go just before the stop that was next, so planned stops keep their order. They have no limit; the five-stop limit applies to planning only.
+- The Trip Only screen shows the stop card for a trip without a plan while it has a stop to show.
+- **Stops** in the summary and History now include added stops, marked "Added". A trip without a plan shows them between Trip start and Trip end. The summary picture's stop count includes them.
+- If the app closes while you're at an added stop on a planned trip, it reopens the trip paused, as it already did for planned stops. A trip without a plan is saved as interrupted, as before.
+- Not yet: added stops aren't drawn on the live map or the route map.
+
 ## 2026-12-23 — Scheduling several trips
 
 - The planner's armed-trip screen has **Plan another trip**. It opens a new, empty plan and leaves the armed trip as it is. Only one trip can be armed at a time, so that plan ends with **Schedule this trip** in place of Arm trip and Start now.

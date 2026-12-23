@@ -26,6 +26,7 @@ enum Icon: String {
 
     // Trips
     case destination = "flag"
+    case addStop = "mappin.and.ellipse"
     case autoStart = "bolt"
 
     // Editing and sharing

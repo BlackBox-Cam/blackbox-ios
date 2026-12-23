@@ -31,15 +31,16 @@ struct TripExportService {
         case .summaryImage:
             async let plan = database.fetchPlan(sessionID: session.id)
             async let visits = database.fetchStopVisits(sessionID: session.id)
+            async let added = database.fetchAddedStops(sessionID: session.id)
             let loadedPlan = try await plan
             let loadedVisits = try await visits
-            let stops = loadedPlan.flatMap { trip -> TripSummaryExportImage.Stops? in
-                guard !trip.stops.isEmpty else { return nil }
-                let visited = trip.stops.filter { stop in
+            let allStops = TripAddedStop.itinerary(planned: loadedPlan?.stops ?? [], added: (try? await added) ?? [])
+            let stops: TripSummaryExportImage.Stops? = allStops.isEmpty ? nil : .init(
+                visited: allStops.filter { stop in
                     loadedVisits.contains { $0.id == stop.id && !$0.isSkipped }
-                }.count
-                return .init(visited: visited, total: trip.stops.count)
-            }
+                }.count,
+                total: allStops.count
+            )
             var mapImage: UIImage?
             if let route { mapImage = await TripSummaryMap.image(for: route) }
             let view = TripSummaryExportImage(

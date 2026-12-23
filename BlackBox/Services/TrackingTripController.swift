@@ -120,6 +120,12 @@ final class TrackingTripController {
 
     var stopTracker: TripStopTracker? { automation?.stopTracker }
 
+    /// The tracker to add a stop to, made for this trip if it has none. Only while recording.
+    func stopTrackerForAdding() -> TripStopTracker? {
+        guard state == .recording || state == .paused, let sessionID else { return nil }
+        return automation?.stopTracker(forAddingTo: sessionID)
+    }
+
     func restorePausedTrip(_ trip: RecoveredStopTrip) {
         guard state == .idle else { return }
         let session = trip.session

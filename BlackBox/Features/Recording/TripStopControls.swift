@@ -6,7 +6,8 @@ import SwiftUI
 /// trip ends and how far is left.
 struct TripStopControls: View {
     let tracker: TripStopTracker
-    let end: PlannedTrip.Endpoint
+    /// nil on a trip without a plan, which has no end to head for.
+    let end: PlannedTrip.Endpoint?
     let stopsAutomatically: Bool
     let remainingMetres: Double?
 
@@ -21,8 +22,8 @@ struct TripStopControls: View {
                     atStop(stop, visit: visit, now: context.date)
                 } else if let stop = tracker.nextStop {
                     heading(to: stop, now: context.date)
-                } else {
-                    headingToEnd
+                } else if let end {
+                    headingToEnd(end)
                 }
                 if tracker.saveFailed {
                     Text("Couldn’t save the stop. BlackBox will try again.")
@@ -108,7 +109,7 @@ struct TripStopControls: View {
         }
     }
 
-    private var headingToEnd: some View {
+    private func headingToEnd(_ end: PlannedTrip.Endpoint) -> some View {
         let parts = remainingMetres.map(DisplayFormatting.distanceParts)
         return header(
             badge: AnyView(
@@ -193,6 +194,9 @@ struct TripStopControls: View {
         let later = tracker.stops.drop { $0.id != stop.id }.dropFirst()
             .filter { tracker.visit(for: $0) == nil }
             .map(\.endpoint.name)
+        guard let end else {
+            return later.isEmpty ? "Your last stop · you stop the trip" : "Then \(later.joined(separator: ", then "))"
+        }
         let names = (later + [end.name]).joined(separator: ", then ")
         return "Then \(names) · \(stopsAutomatically ? "stops on arrival" : "you stop the trip")"
     }

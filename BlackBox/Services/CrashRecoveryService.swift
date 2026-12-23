@@ -75,17 +75,23 @@ struct CrashRecoveryService: Sendable {
                 updated.activeDurationSeconds = max(checkpointDuration, finalizedVideoDuration(chunks))
             }
 
+            let addedStops = visits.contains(where: \.isOpen)
+                ? ((try? await database.fetchAddedStops(sessionID: session.id)) ?? []) : []
             if allowRestore, visits.contains(where: \.isOpen),
                let plan = try? await database.fetchPlan(sessionID: session.id),
                let batches = try? await database.fetchTraceBatches(sessionID: session.id),
-               visits.contains(where: { visit in visit.isOpen && plan.stops.contains { $0.id == visit.id } }) {
+               visits.contains(where: { visit in
+                   visit.isOpen && (plan.stops.contains { $0.id == visit.id } || addedStops.contains { $0.id == visit.id })
+               }) {
                 updated.status = "paused"
                 updated.stopReason = nil
                 updated.endTime = nil
                 updated.lastRecordedAt = latestEvidence
                 updated.traceIncomplete = true
                 try await database.saveSession(updated)
-                return RecoveredStopTrip(session: updated, plan: plan, visits: visits, chunks: chunks, batches: batches)
+                return RecoveredStopTrip(
+                    session: updated, plan: plan, visits: visits, chunks: chunks, batches: batches, addedStops: addedStops
+                )
             }
 
             try await database.saveSession(updated)

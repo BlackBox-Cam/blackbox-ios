@@ -55,6 +55,13 @@ final class ActiveSessionViewModel {
     private let tripController: TripController
     var stopTracker: TripStopTracker? { plannedAutomation?.stopTracker }
 
+    /// The tracker to add a stop to, made for this trip if it has none. Only while recording.
+    func stopTrackerForAdding() -> TripStopTracker? {
+        guard sessionState == .recording || sessionState == .paused, !isStopping,
+              let currentSessionID else { return nil }
+        return plannedAutomation?.stopTracker(forAddingTo: currentSessionID)
+    }
+
     private let plannedAutomation: PlannedTripAutomation?
     private let retainWhileRecording: (ActiveSessionViewModel?) -> Void
     private let activeVideoCodec: VideoCodec

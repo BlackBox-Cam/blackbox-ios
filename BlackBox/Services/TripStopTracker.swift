@@ -6,7 +6,12 @@ import Observation
 @Observable
 final class TripStopTracker {
     let sessionID: String
-    let stops: [PlannedTrip.Stop]
+    /// Planned stops and stops added during the trip, in itinerary order.
+    private(set) var stops: [PlannedTrip.Stop]
+    private var plannedStops: [PlannedTrip.Stop]
+    private(set) var addedStops: [TripAddedStop]
+    /// Naming the place for Stop here can take a few seconds.
+    private(set) var isAddingStop = false
     private let database: DatabaseManagerProtocol
     private var visits: [TripStopVisit] = []
     private var latestFix: TripTraceFix?
@@ -17,10 +22,12 @@ final class TripStopTracker {
 
     init(
         sessionID: String, stops: [PlannedTrip.Stop], database: DatabaseManagerProtocol,
-        visits: [TripStopVisit] = []
+        visits: [TripStopVisit] = [], added: [TripAddedStop] = []
     ) {
         self.sessionID = sessionID
-        self.stops = stops
+        self.plannedStops = stops
+        self.addedStops = added
+        self.stops = TripAddedStop.itinerary(planned: stops, added: added)
         self.database = database
         self.visits = visits.sorted { $0.arrivalTime < $1.arrivalTime }
     }
@@ -28,6 +35,76 @@ final class TripStopTracker {
     isolated deinit { pendingWrite?.cancel() }
 
     var activeVisit: TripStopVisit? { visits.last(where: \.isOpen) }
+    func isAdded(_ stop: PlannedTrip.Stop) -> Bool { addedStops.contains { $0.id == stop.id } }
+
+    /// A tracker made for an added stop before the plan's own stops reached it takes them here.
+    func adoptPlannedStops(_ planned: [PlannedTrip.Stop]) {
+        guard plannedStops.isEmpty, !planned.isEmpty else { return }
+        plannedStops = planned
+        stops = TripAddedStop.itinerary(planned: planned, added: addedStops)
+    }
+
+    /// The trip's latest position, for a tracker made after the trip started.
+    func seed(_ fix: TripTraceFix, now: Date = .now) {
+        guard latestFix == nil, isReliable(fix, now: now) else { return }
+        latestFix = fix
+    }
+
+    // MARK: Adding stops during the trip
+
+    /// Stop here needs a recent position and no stop already in progress.
+    var canStopHere: Bool {
+        guard let latestFix, Date.now.timeIntervalSince(latestFix.timestamp) <= 30 else { return false }
+        return activeVisit == nil && !isFinishing && !isAddingStop && pendingWrite == nil
+    }
+
+    var canAddStop: Bool { !isFinishing && !isAddingStop && pendingWrite == nil }
+
+    /// Makes where you are now a stop and checks in to it, as if you had planned it.
+    func stopHere(at now: Date = .now) async {
+        guard canStopHere, let fix = latestFix, now.timeIntervalSince(fix.timestamp) <= 30 else { return }
+        isAddingStop = true
+        defer { isAddingStop = false }
+        let endpoint = await Self.place(at: fix, fallbackTime: now)
+        guard !isFinishing, activeVisit == nil else { return }
+        let added = TripAddedStop(id: UUID(), endpoint: endpoint, addedAt: now, before: nextStop?.id)
+        let visit = TripStopVisit(id: added.id, arrival: fix, manualArrivalAt: now, arrivalSource: .manual)
+        await save(added, visit: visit)
+    }
+
+    /// Adds a place ahead as the next stop. BlackBox then watches for it like a planned stop.
+    func addStop(_ endpoint: PlannedTrip.Endpoint, at now: Date = .now) async {
+        guard canAddStop, endpoint.isValid else { return }
+        isAddingStop = true
+        defer { isAddingStop = false }
+        let added = TripAddedStop(id: UUID(), endpoint: endpoint, addedAt: now, before: nextStop?.id)
+        await save(added, visit: nil)
+    }
+
+    /// The place's name, or "Stop at 14:32" when it can't be found within five seconds.
+    private static func place(at fix: TripTraceFix, fallbackTime: Date) async -> PlannedTrip.Endpoint {
+        let fallback = PlannedTrip.Endpoint(
+            latitude: fix.latitude, longitude: fix.longitude,
+            name: "Stop at \(DisplayFormatting.timeOfDay(fallbackTime))"
+        )
+        let latitude = fix.latitude, longitude = fix.longitude
+        let named = await withTaskGroup(of: PlannedTrip.Endpoint?.self) { group in
+            group.addTask { @MainActor in
+                await PlannedEndpointLookup.endpoint(at: CLLocation(latitude: latitude, longitude: longitude))
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(5))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        guard let named, named.isValid else { return fallback }
+        // The lookup falls back to coordinates; a time reads better in the trip's stops.
+        let coordinates = DisplayFormatting.coordinate(latitude: fix.latitude, longitude: fix.longitude)
+        return named.name == coordinates ? fallback : named
+    }
     var activeStop: PlannedTrip.Stop? { stops.first { $0.id == activeVisit?.id } }
     var nextStop: PlannedTrip.Stop? { stops.first { stop in !visits.contains { $0.id == stop.id } } }
 
@@ -107,6 +184,26 @@ final class TripStopTracker {
     func prepareToFinish() async {
         isFinishing = true
         await pendingWrite?.value
+    }
+
+    private func save(_ added: TripAddedStop, visit: TripStopVisit?) async {
+        let task = Task { [weak self, database, sessionID] in
+            defer { self?.pendingWrite = nil }
+            do {
+                try await database.saveAddedStop(added, visit: visit, sessionID: sessionID)
+                guard let self else { return }
+                self.addedStops.append(added)
+                self.stops = TripAddedStop.itinerary(planned: self.plannedStops, added: self.addedStops)
+                if let visit { self.visits.append(visit) }
+                // The stop BlackBox watches for may have changed.
+                self.dwell = PlannedTripDwell()
+                self.saveFailed = false
+            } catch {
+                self?.saveFailed = true
+            }
+        }
+        pendingWrite = task
+        await task.value
     }
 
     private func save(_ visit: TripStopVisit) async {

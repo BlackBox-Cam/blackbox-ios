@@ -18,6 +18,7 @@ struct TripControlPanel: View {
         let hasDraft: Bool
         let onCapture: () -> Void
         let onReviewDraft: () -> Void
+        var onAddStop: (() -> Void)? = nil
     }
 
     let phase: Phase
@@ -139,6 +140,26 @@ struct TripControlPanel: View {
             }
             .buttonStyle(.plain)
             .accessibilityElement(children: .combine)
+
+            if let onAddStop = capture.onAddStop {
+                Button(action: onAddStop) {
+                    HStack(spacing: Spacing.s6) {
+                        Image(systemName: Icon.addStop.systemName)
+                            .font(.system(size: 16, weight: .semibold))
+                            .foregroundStyle(Palette.accent)
+                            .accessibilityHidden(true)
+                        Text("Stop")
+                            .textStyle(.button)
+                            .foregroundStyle(Palette.ink)
+                    }
+                    .padding(.horizontal, Spacing.s14)
+                    .frame(height: 52)
+                    .background(Palette.surfaceRaised, in: .rect(cornerRadius: 16))
+                    .contentShape(.rect(cornerRadius: 16))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel("Add a stop")
+            }
 
             if capture.hasDraft {
                 Button("Review draft", action: capture.onReviewDraft)

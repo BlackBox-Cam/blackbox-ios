@@ -15,6 +15,7 @@ struct ActiveSessionView: View {
     /// Which camera fills the footage on a both-cameras drive; the other is the inset.
     @State private var fullCameraRole: TripVideoRole = .rear
     @State private var dismissedStoppedRole: TripVideoRole?
+    @State private var addStopTracker: TripStopTracker?
     let planID: String?
     let startReason: TripStartReason
     let onStopSession: (_ sessionId: String) -> Void
@@ -99,6 +100,7 @@ struct ActiveSessionView: View {
         // that couldn't start can still be left.
         .navigationBarBackButtonHidden(viewModel.sessionState != .idle)
         .statusBarHidden()
+        .addStopFlow(tracker: $addStopTracker)
         .onAppear { OrientationLock.set(.landscape) }
         .onDisappear { OrientationLock.reset() }
         .task {
@@ -193,6 +195,9 @@ struct ActiveSessionView: View {
                     Spacer(minLength: Spacing.s12)
 
                     VStack(alignment: .trailing, spacing: Spacing.s8) {
+                        if isRecordingOrPaused {
+                            AddStopHUDButton { addStopTracker = viewModel.stopTrackerForAdding() }
+                        }
                         if isRecordingOrPaused, showsMarkMoment {
                             MarkMomentButton(isMarking: viewModel.isMarkingMoment) {
                                 Task { await viewModel.markMoment() }

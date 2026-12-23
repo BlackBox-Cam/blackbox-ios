@@ -161,6 +161,12 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
                     payload BLOB NOT NULL,
                     PRIMARY KEY (sessionId, stopId)
                 );
+                CREATE TABLE IF NOT EXISTS tripAddedStop (
+                    sessionId TEXT NOT NULL REFERENCES session(id) ON DELETE CASCADE,
+                    stopId TEXT NOT NULL,
+                    payload BLOB NOT NULL,
+                    PRIMARY KEY (sessionId, stopId)
+                );
                 CREATE TABLE IF NOT EXISTS pendingBookmarkClip (
                     id TEXT PRIMARY KEY NOT NULL,
                     sessionId TEXT NOT NULL,

@@ -73,8 +73,11 @@ struct DriveReviewCards: View {
                 capturesCard
             }
 
-            if let plan = route.plan, !plan.stops.isEmpty {
-                TripStopReview(plan: plan, visits: route.stopVisits, tripStart: session.startTime, tripEnd: session.endTime)
+            if !route.reviewStops.isEmpty {
+                TripStopReview(
+                    plan: route.plan, stops: route.reviewStops, addedStops: route.addedStops,
+                    visits: route.stopVisits, tripStart: session.startTime, tripEnd: session.endTime
+                )
             }
 
             HStack(spacing: Spacing.s10) {
@@ -123,8 +126,11 @@ struct DriveReviewCards: View {
                 }
             }
 
-            if let plan = route.plan, !plan.stops.isEmpty {
-                TripStopReview(plan: plan, visits: route.stopVisits, tripStart: session.startTime, tripEnd: session.endTime)
+            if !route.reviewStops.isEmpty {
+                TripStopReview(
+                    plan: route.plan, stops: route.reviewStops, addedStops: route.addedStops,
+                    visits: route.stopVisits, tripStart: session.startTime, tripEnd: session.endTime
+                )
             }
 
             DriveReviewNotices(session: session, plan: route.plan)

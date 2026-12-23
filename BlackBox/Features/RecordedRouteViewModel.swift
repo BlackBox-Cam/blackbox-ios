@@ -5,7 +5,12 @@ import Observation
 @Observable
 final class RecordedRouteViewModel {
     private(set) var stopVisits: [TripStopVisit] = []
+    private(set) var addedStops: [TripAddedStop] = []
     private(set) var plan: PlannedTrip?
+    /// Planned stops and stops added during the trip, in the order of the trip.
+    var reviewStops: [PlannedTrip.Stop] {
+        TripAddedStop.itinerary(planned: plan?.stops ?? [], added: addedStops)
+    }
     var plannedRoute: PlannedRoute? { plan?.route }
     private(set) var route: Loadable<RecordedRoute?> = .idle
 
@@ -26,7 +31,9 @@ final class RecordedRouteViewModel {
         route = .loading
         plan = nil
         stopVisits = []
+        addedStops = []
         async let fetchedVisits = database.fetchStopVisits(sessionID: session.id)
+        async let fetchedAdded = database.fetchAddedStops(sessionID: session.id)
         async let fetchedPlan = database.fetchPlan(sessionID: session.id)
 
         do {
@@ -39,9 +46,11 @@ final class RecordedRouteViewModel {
         }
         let loadedPlan = try? await fetchedPlan
         let loadedVisits = (try? await fetchedVisits) ?? []
+        let loadedAdded = (try? await fetchedAdded) ?? []
         guard !Task.isCancelled, revision == loadRevision else { return }
         plan = loadedPlan
         stopVisits = loadedVisits
+        addedStops = loadedAdded
     }
 
     func invalidate() {
@@ -49,6 +58,7 @@ final class RecordedRouteViewModel {
         route = .idle
         plan = nil
         stopVisits = []
+        addedStops = []
     }
 
     func formattedSpeed(_ speedKmh: Double?) -> String {

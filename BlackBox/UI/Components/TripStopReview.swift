@@ -1,9 +1,12 @@
 import SwiftUI
 
-/// "Stops" on a planned drive's summary and detail: the start, each stop in the planned order
-/// with when you arrived and left (or that it was skipped), and the end.
+/// "Stops" on a drive's summary and detail: the start, each stop in the trip's order with when
+/// you arrived and left (or that it was skipped), and the end. Stops added during the trip are
+/// marked "Added"; a trip without a plan shows them between its start and end.
 struct TripStopReview: View {
-    let plan: PlannedTrip
+    let plan: PlannedTrip?
+    let stops: [PlannedTrip.Stop]
+    var addedStops: [TripAddedStop] = []
     let visits: [TripStopVisit]
     let tripStart: Date?
     let tripEnd: Date?
@@ -16,7 +19,7 @@ struct TripStopReview: View {
                     .foregroundStyle(Palette.ink)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                Text("In the order you planned")
+                Text(addedStops.isEmpty ? "In the order you planned" : plan == nil ? "Added during the trip" : "Planned and added")
                     .textStyle(.label)
                     .foregroundStyle(Palette.inkMuted)
             }
@@ -24,16 +27,16 @@ struct TripStopReview: View {
             .padding(.top, Spacing.s10)
             .padding(.bottom, Spacing.s6)
 
-            row(marker: .start, name: plan.start.name,
+            row(marker: .start, name: plan?.start.name ?? "Trip start",
                 detail: tripStart.map { "Started \(DisplayFormatting.timeOfDay($0))" } ?? "Start")
 
-            ForEach(Array(plan.stops.enumerated()), id: \.element.id) { index, stop in
+            ForEach(Array(stops.enumerated()), id: \.element.id) { index, stop in
                 divider
                 stopRow(stop, number: index + 1)
             }
 
             divider
-            row(marker: .end, name: plan.end.name,
+            row(marker: .end, name: plan?.end.name ?? "Trip end",
                 detail: tripEnd.map { "Trip stopped \(DisplayFormatting.timeOfDay($0))" } ?? "End")
         }
         .padding(.bottom, Spacing.s4)
@@ -47,16 +50,17 @@ struct TripStopReview: View {
 
     @ViewBuilder
     private func stopRow(_ stop: PlannedTrip.Stop, number: Int) -> some View {
+        let added = addedStops.contains { $0.id == stop.id } ? "Added · " : ""
         if let visit = visits.first(where: { $0.id == stop.id }) {
             if visit.isSkipped {
-                row(marker: .stop(number, .skipped), name: stop.endpoint.name, detail: "Not visited · skipped") {
+                row(marker: .stop(number, .skipped), name: stop.endpoint.name, detail: added + "Not visited · skipped") {
                     InfoChip(text: "Skipped")
                 }
             } else {
                 let arrived = "\(visit.arrivalSource == .manual ? "Checked in" : "Arrived") \(DisplayFormatting.timeOfDay(visit.arrivalTime))"
                 let left = visit.departure.map { " · left \(DisplayFormatting.timeOfDay($0))" }
                     ?? (visit.endedAt ?? tripEnd).map { " · trip ended \(DisplayFormatting.timeOfDay($0))" } ?? ""
-                row(marker: .stop(number, .reached), name: stop.endpoint.name, detail: arrived + left) {
+                row(marker: .stop(number, .reached), name: stop.endpoint.name, detail: added + arrived + left) {
                     if let end = visit.dwellEnd ?? tripEnd {
                         InfoChip(text: Self.dwell(end.timeIntervalSince(visit.arrivalTime)), tone: .positive)
                             .accessibilityLabel("Time at stop \(Self.dwell(end.timeIntervalSince(visit.arrivalTime)))")
@@ -64,7 +68,7 @@ struct TripStopReview: View {
                 }
             }
         } else {
-            row(marker: .stop(number, .skipped), name: stop.endpoint.name, detail: "Not visited")
+            row(marker: .stop(number, .skipped), name: stop.endpoint.name, detail: added + "Not visited")
         }
     }
 
