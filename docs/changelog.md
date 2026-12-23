@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Route preview, schedule and saved routes
+
+- The preview's panel is titled "Osu → 2 stops → East Legon", with the stops in order under it. The route card adds the number of legs. With stops, the automatic switch explains that stops are logged and only the end stops the trip.
+- Schedule start is now a row, showing either Off or the scheduled time. Save as a route is a link. Arm trip and Start now sit side by side.
+- The Schedule start sheet is redesigned: Today, Tomorrow, the day after, or Other… (a calendar), then a time wheel, the date and time zone, where it starts from, and what happens at that time. The confirm button reads "Schedule for 07:30".
+- Save this route is a sheet with the name, what's saved with it (stops, recording mode, automatic start) and a note that scheduled times aren't saved.
+- Saved routes is a full list. Each route shows its stops, a mode chip and a start chip, with Use. More opens Rename, Edit stops and Delete. The wording says "route" instead of "template" throughout.
+
 ## 2026-12-23 — Phase 3 design: Plan a trip with stops
 
 - Plan a trip is now one itinerary card: START, numbered STOP rows and END, each with a remove button, and "Add stop · 2 of 5" at the bottom. Stops are drawn with plan-coloured numbered rings, the start as a green dot and the end as a dark square.

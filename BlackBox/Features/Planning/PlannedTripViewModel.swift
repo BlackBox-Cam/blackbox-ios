@@ -284,7 +284,7 @@ final class PlannedTripViewModel {
         } catch is CancellationError {
             return
         } catch {
-            templateError = "Couldn’t load saved templates."
+            templateError = "Couldn’t load saved routes."
         }
     }
 
@@ -298,13 +298,34 @@ final class PlannedTripViewModel {
         let record = TripTemplate(id: template?.id ?? UUID().uuidString, name: name, plan: plan)
         do {
             guard try await database.saveTripTemplate(record, replacing: template != nil) else {
-                message = "This template was deleted."
+                message = "This route was deleted."
                 return false
             }
-            message = "Template saved."
+            message = "Route saved."
             return true
         } catch {
-            message = "Couldn’t save the template."
+            message = "Couldn’t save the route."
+            return false
+        }
+    }
+
+    /// The plan as it stands on screen, for the Save this route sheet.
+    var currentDraft: PlannedTrip? { draftPlan() }
+
+    func renameTemplate(_ template: TripTemplate, to input: String) async -> Bool {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty else { return false }
+        do {
+            let renamed = TripTemplate(id: template.id, name: name, plan: template.plan)
+            guard try await database.saveTripTemplate(renamed, replacing: true) else {
+                templateError = "This route was deleted."
+                await loadTemplates()
+                return false
+            }
+            await loadTemplates()
+            return true
+        } catch {
+            templateError = "Couldn’t rename the route."
             return false
         }
     }
@@ -314,7 +335,7 @@ final class PlannedTripViewModel {
             try await database.deleteTripTemplate(id: template.id)
             await loadTemplates()
         } catch {
-            templateError = "Couldn’t delete the template."
+            templateError = "Couldn’t delete the route."
         }
     }
 

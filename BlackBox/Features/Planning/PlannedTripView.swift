@@ -22,6 +22,7 @@ struct PlannedTripView: View {
     @State private var planToSaveAsTemplate: PlannedTrip?
     @State private var confirmsArming = false
     @State private var armSheetHeight: CGFloat = 560
+    @State private var saveSheetHeight: CGFloat = 480
 
     init(viewModel: PlannedTripViewModel, onStart: @escaping (PlannedTrip) -> Void) {
         _viewModel = State(wrappedValue: viewModel)
@@ -54,11 +55,11 @@ struct PlannedTripView: View {
                         },
                         onCancel: { Task { await viewModel.disarm(plan) } }
                     )
-                    Button("Save as template") { nameTemplate(plan) }
+                    Button("Save as a route") { nameTemplate(plan) }
                         .buttonStyle(.blackBox(.secondary))
                     Button("Scheduled trips") { showsSchedules = true }
                         .buttonStyle(.blackBox(.secondary))
-                    Button("Trip templates") { showsTemplates = true }
+                    Button("Saved routes") { showsTemplates = true }
                         .buttonStyle(.blackBox(.secondary))
                 }
             case .editing:
@@ -101,7 +102,11 @@ struct PlannedTripView: View {
             }
         }
         .sheet(isPresented: $choosesScheduleTime) {
-            TripScheduleTimeView(existing: viewModel.editingSchedule) { date, zone in
+            TripScheduleTimeView(
+                existing: viewModel.editingSchedule,
+                startName: viewModel.start?.name ?? "the start",
+                recordsVideo: viewModel.mode == .video
+            ) { date, zone in
                 choosesScheduleTime = false
                 Task {
                     if await viewModel.confirmSchedule(at: date, timeZone: zone) { dismiss() }
@@ -121,16 +126,24 @@ struct PlannedTripView: View {
                 }
             )
         }
-        .alert(viewModel.editingTemplate == nil ? "Save as template" : "Save template changes", isPresented: $namesTemplate) {
-            TextField("Template name", text: $templateName)
-            Button("Save") {
+        .sheet(isPresented: $namesTemplate) {
+            SaveRouteSheet(
+                plan: planToSaveAsTemplate ?? viewModel.currentDraft,
+                isEditing: viewModel.editingTemplate != nil,
+                name: $templateName
+            ) {
+                namesTemplate = false
                 Task {
                     let saved = await viewModel.saveTemplate(named: templateName, confirmedPlan: planToSaveAsTemplate)
                     if saved, viewModel.editingTemplate != nil { dismiss() }
                 }
             }
-            .disabled(templateName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            Button("Cancel", role: .cancel) {}
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { saveSheetHeight = $0 }
+            .presentationDetents([.height(saveSheetHeight)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Radius.xxl)
+            .presentationBackground(Palette.surface)
         }
         .sheet(isPresented: $confirmsArming) {
             if let start = viewModel.start, let end = viewModel.end {
