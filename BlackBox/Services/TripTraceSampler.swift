@@ -59,7 +59,7 @@ nonisolated struct TripTraceSampler: Sendable {
     mutating func accept(_ location: CLLocation, receivedAt now: Date) -> [TripTraceFix] {
         let age = now.timeIntervalSince(location.timestamp)
         let accuracy = location.horizontalAccuracy
-        guard !isPaused, location.timestamp >= earliestTimestamp,
+        guard !isPaused, location.timestamp.timeIntervalSince(earliestTimestamp) >= 0,
               (-2...Self.maximumFixAge).contains(age),
               CLLocationCoordinate2DIsValid(location.coordinate),
               (0...Self.maximumAccuracyMetres).contains(accuracy),

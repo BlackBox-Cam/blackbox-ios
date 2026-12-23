@@ -403,7 +403,7 @@ final class TrackingTripController {
 
     private func usableFix(at now: Date) -> CLLocation? {
         guard let fix = location.currentLocation, let spanStartedAt,
-              fix.timestamp >= spanStartedAt, fix.timestamp <= now,
+              fix.timestamp.timeIntervalSince(spanStartedAt) >= 0, now.timeIntervalSince(fix.timestamp) >= 0,
               GPSStatus.live(authorization: authorizationStatus, location: fix, now: now) == .ready,
               CLLocationCoordinate2DIsValid(fix.coordinate) else { return nil }
         return fix

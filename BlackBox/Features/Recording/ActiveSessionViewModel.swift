@@ -1426,7 +1426,7 @@ final class ActiveSessionViewModel {
 
         lastProcessedLocationTimestamp = location.timestamp
         guard sessionState == .recording,
-              resumedAt.map({ location.timestamp >= $0 }) ?? true
+              resumedAt.map({ location.timestamp.timeIntervalSince($0) >= 0 }) ?? true
         else { return }
         videoLocationOverlay?.update(location)
         speedService.update(from: location)
@@ -1439,7 +1439,7 @@ final class ActiveSessionViewModel {
         guard sessionState == .recording else { return }
         guard let sessionId = currentSessionID else { return }
         guard let currentLocation = locationService.currentLocation,
-              resumedAt.map({ currentLocation.timestamp >= $0 }) ?? true
+              resumedAt.map({ currentLocation.timestamp.timeIntervalSince($0) >= 0 }) ?? true
         else { return }
 
         let persistedLocation: CLLocation

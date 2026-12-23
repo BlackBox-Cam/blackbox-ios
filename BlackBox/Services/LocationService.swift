@@ -52,9 +52,11 @@ final class LocationService: NSObject, CLLocationManagerDelegate, LocationServic
 
         Task { @MainActor [weak self] in
             guard let self else { return }
-            let ordered = locations.sorted { $0.timestamp < $1.timestamp }
-            if let latest = ordered.last,
-               self.currentLocation.map({ $0.timestamp <= latest.timestamp }) ?? true {
+            let ordered = locations.sorted {
+                $0.timestamp.timeIntervalSinceReferenceDate < $1.timestamp.timeIntervalSinceReferenceDate
+            }
+            let previousTimestamp = self.currentLocation?.timestamp.timeIntervalSinceReferenceDate ?? -.infinity
+            if let latest = ordered.last, latest.timestamp.timeIntervalSinceReferenceDate >= previousTimestamp {
                 self.currentLocation = latest
             }
             if let continuation = self.traceContinuation {

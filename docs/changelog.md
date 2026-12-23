@@ -2,6 +2,10 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — GPS update crash
+
+- Avoided the Foundation date-comparison entry point that crashed when a GPS fix arrived. Compare numeric timestamps or intervals in the affected location, recording, scheduling, playback, and export checks. Older GPS batches still reach the trace stream without replacing the current fix.
+
 ## 2026-12-23 — Sharing a trip: design sheets, map in the picture, video drives
 
 - The Share trip sheet now follows the design's three steps without leaving the sheet:

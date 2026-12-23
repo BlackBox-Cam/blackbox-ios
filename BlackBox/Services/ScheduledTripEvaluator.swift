@@ -33,7 +33,7 @@ final class ScheduledTripEvaluator {
         for schedule in schedules {
             guard !Task.isCancelled else { return }
             guard schedule.status == .scheduled || schedule.status == .waitingForArrival else { continue }
-            let due = now >= schedule.scheduledAt
+            let due = now.timeIntervalSince(schedule.scheduledAt) >= 0
             if due, schedule.status == .scheduled,
                (try? await database.tripWasActive(at: schedule.scheduledAt)) == true {
                 await markMissed(schedule, conflict: true)
@@ -45,7 +45,7 @@ final class ScheduledTripEvaluator {
                 continue
             }
 
-            guard due || fix.timestamp >= schedule.confirmedAt else { continue }
+            guard due || fix.timestamp.timeIntervalSince(schedule.confirmedAt) >= 0 else { continue }
             let origin = schedule.plan.start
             let distance = fix.distance(from: CLLocation(latitude: origin.latitude, longitude: origin.longitude))
             let inside = distance + fix.horizontalAccuracy <= PlannedTripDwell.radius

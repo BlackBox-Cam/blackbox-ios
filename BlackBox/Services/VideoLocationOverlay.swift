@@ -36,7 +36,7 @@ final class VideoLocationOverlay {
     }
 
     func update(_ location: CLLocation, now: Date = .now) {
-        guard location.timestamp >= startedAt, (0...10).contains(now.timeIntervalSince(location.timestamp)),
+        guard location.timestamp.timeIntervalSince(startedAt) >= 0, (0...10).contains(now.timeIntervalSince(location.timestamp)),
               (0...35).contains(location.horizontalAccuracy), CLLocationCoordinate2DIsValid(location.coordinate),
               latest.map({ $0.timestamp < location.timestamp }) ?? true else { return }
         latest = location

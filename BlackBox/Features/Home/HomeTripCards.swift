@@ -130,7 +130,7 @@ struct HomeScheduledTripCard: View {
         switch schedule.status {
         case .waitingForArrival, .conflict: .missed(schedule.status)
         case .starting: .checking
-        case .scheduled, .started: schedule.scheduledAt <= now ? .checking : .waiting
+        case .scheduled, .started: now.timeIntervalSince(schedule.scheduledAt) >= 0 ? .checking : .waiting
         }
     }
 
