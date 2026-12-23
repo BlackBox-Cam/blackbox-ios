@@ -18,7 +18,10 @@ struct RouteScrubOverlay: View {
     @State private var isScrubbing = false
 
     var body: some View {
+        // The map's coordinate space covers the whole screen, so the hit area must too; inside
+        // the safe area it would sit lower than the route it is drawn from.
         Color.clear
+            .ignoresSafeArea()
             .contentShape(hitArea)
             .gesture(
                 DragGesture(minimumDistance: 0)

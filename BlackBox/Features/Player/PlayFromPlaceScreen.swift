@@ -37,6 +37,7 @@ struct PlayFromPlaceScreen: View {
                 legend
                 Spacer(minLength: 0)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Spacing.s16)
             .padding(.top, Spacing.s8)
 
@@ -223,7 +224,7 @@ struct PlayFromPlaceScreen: View {
                     .textStyle(.bodyStrong, weight: .bold)
                     .foregroundStyle(Palette.onHud)
                     .accessibilityAddTraits(.isHeader)
-                Text("Tap anywhere on the route")
+                Text("Tap or drag along the route")
                     .textStyle(.label)
                     .foregroundStyle(Palette.onHudMuted)
             }

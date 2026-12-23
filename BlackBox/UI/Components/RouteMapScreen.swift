@@ -46,6 +46,7 @@ struct RouteMapScreen: View {
                 mapControls
                     .padding(.bottom, Spacing.s12)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, Spacing.s16)
             .padding(.top, Spacing.s8)
             .padding(.bottom, sheetHeight)
