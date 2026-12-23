@@ -23,6 +23,7 @@ All notable changes to this project will be documented in this file.
   - In the background, a region exit wakes a short GPS check. This needs location access set to Always, and records without video.
 - Scheduled trips use the same continuous GPS while the app is open, so standing still at the start no longer delays the check.
 - The planner, arm sheet and Home card now say the trip starts as you drive off.
+- Tests: the schedule test now checks a due trip one second after its time. Checking at the exact time failed at random: the database keeps dates to the millisecond, so the saved time could read back a fraction later and the trip wasn't due yet.
 
 ## 2026-12-23 — Route maps: tapping fixed, drag to scrub
 

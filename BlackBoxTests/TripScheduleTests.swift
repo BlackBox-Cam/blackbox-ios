@@ -127,7 +127,9 @@ struct TripScheduleTests {
 
         let lateTime = due.addingTimeInterval(180)
         let late = try #require(await database.confirmTripSchedule(plan: plan, at: lateTime, timeZone: zone, replacing: nil))
-        await evaluator.evaluate(fix: nil, now: lateTime, clock: clock) { _ in
+        // A second past the time: the database keeps dates to the millisecond, so the saved time
+        // can read back a fraction later than `lateTime` and the trip wouldn't be due yet.
+        await evaluator.evaluate(fix: nil, now: lateTime.addingTimeInterval(1), clock: clock) { _ in
             Issue.record("A due trip with no verified fix must wait.")
             return false
         }
@@ -160,7 +162,7 @@ struct TripScheduleTests {
         ))
         let paused = Session(startTime: overlapTime.addingTimeInterval(-10), status: "paused", recordingMode: .noMedia)
         try await database.saveSession(paused)
-        await evaluator.evaluate(fix: nil, now: overlapTime, clock: clock) { _ in
+        await evaluator.evaluate(fix: nil, now: overlapTime.addingTimeInterval(1), clock: clock) { _ in
             Issue.record("A paused recording owns the trip slot.")
             return false
         }
