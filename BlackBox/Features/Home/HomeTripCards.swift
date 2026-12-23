@@ -2,6 +2,8 @@ import SwiftUI
 
 /// "Plan a trip": opens the planner when no plan is armed and no trip is running.
 struct HomePlanLink: View {
+    /// "Plan another trip" once a trip is armed or scheduled.
+    var isAnother = false
     let onOpen: () -> Void
 
     var body: some View {
@@ -15,7 +17,7 @@ struct HomePlanLink: View {
                     .accessibilityHidden(true)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Plan a trip").textStyle(.bodyStrong).foregroundStyle(Palette.ink)
+                    Text(isAnother ? "Plan another trip" : "Plan a trip").textStyle(.bodyStrong).foregroundStyle(Palette.ink)
                     Text("Start, stops and end, or a saved route")
                         .textStyle(.label, weight: .medium)
                         .foregroundStyle(Palette.inkMuted)

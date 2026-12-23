@@ -100,9 +100,9 @@ struct HomeView: View {
                                 }
                             }
                         }
-                    } else if !hasArmedPlan {
-                        HomePlanLink(onOpen: onPlanDrive)
                     }
+
+                    HomePlanLink(isAnother: hasArmedPlan || !upcomingSchedules.isEmpty, onOpen: onPlanDrive)
 
                     if let message = planner?.message {
                         Text(message)

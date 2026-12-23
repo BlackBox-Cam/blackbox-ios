@@ -38,7 +38,11 @@ struct HomeTabView: View {
                 sessionLibraryRefreshController: container.sessionLibraryRefreshController,
                 onStartRecording: { requestVideoStart(dualCamera: $0) },
                 onTrackDrive: { startTripOnly() },
-                onPlanDrive: { coordinator.showPlanner() },
+                onPlanDrive: {
+                    // Always a fresh plan, so an armed or scheduled trip is never changed by it.
+                    planner.planAnother()
+                    coordinator.showPlanner()
+                },
                 tracking: container.trackingTrip,
                 planner: planner,
                 onStartPlan: startPlan,

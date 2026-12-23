@@ -203,12 +203,19 @@ final class PlannedTripViewModel {
         return true
     }
 
-    /// Starts a new, empty plan next to the armed trip, which stays as it is.
+    /// Starts a new, empty plan. An armed trip stays as it is, and the new plan can then only
+    /// be scheduled.
     func planAnother() {
-        guard !isSaving, case .armed = state else { return }
+        guard !isSaving else { return }
+        let hasArmedPlan: Bool
+        switch state {
+        case .armed: hasArmedPlan = true
+        case .editing: hasArmedPlan = false
+        case .loading, .failed: return
+        }
         planRevision += 1
         clearDraft()
-        isPlanningAnother = true
+        isPlanningAnother = hasArmedPlan
         state = .editing
     }
 

@@ -6,6 +6,7 @@ All notable changes to this project will be documented in this file.
 
 - The planner's armed-trip screen has **Plan another trip**. It opens a new, empty plan and leaves the armed trip as it is. Only one trip can be armed at a time, so that plan ends with **Schedule this trip** in place of Arm trip and Start now.
 - Home now lists every scheduled trip that hasn't started, earliest first; trips at the same time appear in the order they were scheduled. Before, it showed only the next one.
+- Fix: Home hid **Plan a trip** once any trip was armed or scheduled, so there was no way to schedule another. The link now always shows. It reads **Plan another trip** when one is armed or scheduled, and always opens a fresh plan, so it never changes an existing one.
 
 ## 2026-12-23 — Sharing a trip: design sheets, map in the picture, video drives
 
