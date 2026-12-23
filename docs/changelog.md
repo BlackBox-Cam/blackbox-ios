@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Scheduling several trips
+
+- The planner's armed-trip screen has **Plan another trip**. It opens a new, empty plan and leaves the armed trip as it is. Only one trip can be armed at a time, so that plan ends with **Schedule this trip** in place of Arm trip and Start now.
+- Home now lists every scheduled trip that hasn't started, earliest first; trips at the same time appear in the order they were scheduled. Before, it showed only the next one.
+
 ## 2026-12-23 — GPS update crash
 
 - Avoided the Foundation date-comparison entry point that crashed when a GPS fix arrived. Compare numeric timestamps or intervals in the affected location, recording, scheduling, playback, and export checks. Older GPS batches still reach the trace stream without replacing the current fix.

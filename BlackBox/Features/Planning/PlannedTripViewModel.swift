@@ -67,6 +67,9 @@ final class PlannedTripViewModel {
     private(set) var templateError: String?
     private(set) var reuseNotice: String?
     private var isReuseDraft = false
+    /// Planning a new trip while another is armed. Only one trip can be armed, so this one can
+    /// only be scheduled.
+    private(set) var isPlanningAnother = false
 
     private var planRevision = 0
     private var originalPlan: PlannedTrip?
@@ -93,7 +96,7 @@ final class PlannedTripViewModel {
             let plan = try await database.fetchArmedPlan()
             try Task.checkCancellation()
             guard revision == planRevision else { return }
-            if originalPlan != nil || isReuseDraft || editingTemplate != nil { clearDraft() }
+            if originalPlan != nil || isReuseDraft || editingTemplate != nil || isPlanningAnother { clearDraft() }
             if let plan {
                 state = .armed(plan)
             } else {
@@ -198,6 +201,15 @@ final class PlannedTripViewModel {
         if let route = plan.route { preview = .loaded(route) }
         state = .editing
         return true
+    }
+
+    /// Starts a new, empty plan next to the armed trip, which stays as it is.
+    func planAnother() {
+        guard !isSaving, case .armed = state else { return }
+        planRevision += 1
+        clearDraft()
+        isPlanningAnother = true
+        state = .editing
     }
 
     func reuse(_ plan: PlannedTrip, editing template: TripTemplate? = nil) {
@@ -352,6 +364,7 @@ final class PlannedTripViewModel {
         message = nil
         reuseNotice = nil
         isReuseDraft = false
+        isPlanningAnother = false
         editingTemplate = nil
         editingSchedule = nil
         originalPlan = nil
