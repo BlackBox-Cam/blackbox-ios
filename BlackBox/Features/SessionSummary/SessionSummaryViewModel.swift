@@ -12,6 +12,8 @@ final class SessionSummaryViewModel {
     private(set) var isDeleting = false
 
     let recordedRoute: RecordedRouteViewModel
+    /// Rear only, Front only and Combined, on a both-cameras drive.
+    let dualOutputs: DualDriveOutputs
 
     private let sessionId: String
     let bookmarkReview: TripBookmarkReviewModel
@@ -36,6 +38,7 @@ final class SessionSummaryViewModel {
         self.storageService = storageService
         self.appSettings = appSettings
         self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
+        self.dualOutputs = DualDriveOutputs(database: database, storageService: storageService)
     }
 
     func onAppear() {

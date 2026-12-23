@@ -107,6 +107,9 @@ struct HomeTabView: View {
                             onPlay: {
                                 coordinator.showPlayer(sessionId: sessionId)
                             },
+                            onPlayView: { role in
+                                coordinator.showPlayer(sessionId: sessionId, role: role)
+                            },
                             onBookmark: { time in
                                 coordinator.showPlayer(sessionId: sessionId, bookmarkTime: time)
                             },
@@ -118,9 +121,9 @@ struct HomeTabView: View {
                                 coordinator.popToRoot()
                             }
                         )
-                    case .videoPlayer(let sessionId, let bookmarkTime):
+                    case .videoPlayer(let sessionId, let bookmarkTime, let role):
                         VideoPlayerView(
-                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId, bookmarkTime: bookmarkTime),
+                            viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId, bookmarkTime: bookmarkTime, role: role),
                             onTrimCamera: { role, bookmarkTime in
                                 coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmarkTime)
                             },

@@ -12,8 +12,8 @@ final class HistoryCoordinator {
         path.append(.sessionDetail(sessionId: sessionId))
     }
 
-    func showPlayer(sessionId: String, bookmarkTime: Date? = nil) {
-        path.append(.videoPlayer(sessionId: sessionId, bookmarkTime: bookmarkTime))
+    func showPlayer(sessionId: String, bookmarkTime: Date? = nil, role: TripVideoRole? = nil) {
+        path.append(.videoPlayer(sessionId: sessionId, bookmarkTime: bookmarkTime, role: role))
     }
 
     func showTrim(sessionId: String, role: TripVideoRole = .single, bookmarkTime: Date? = nil) {

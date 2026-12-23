@@ -11,6 +11,9 @@ struct ActiveSessionView: View {
     @State private var hasAcknowledgedThermalEpisode = false
     @State private var dismissedBanner: RecordingAlertBanner.Kind?
     @State private var interfaceOrientation: UIInterfaceOrientation = .unknown
+    /// Which camera fills the footage on a both-cameras drive; the other is the inset.
+    @State private var fullCameraRole: TripVideoRole = .rear
+    @State private var dismissedStoppedRole: TripVideoRole?
     let planID: String?
     let startReason: TripStartReason
     let onStopSession: (_ sessionId: String) -> Void
@@ -89,6 +92,7 @@ struct ActiveSessionView: View {
         }
         .animation(.easeOut(duration: 0.2), value: showThermalAlert)
         .animation(.easeOut(duration: 0.2), value: viewModel.isPausedForStorage)
+        .animation(.easeOut(duration: 0.2), value: viewModel.lastMarkedAt)
         .toolbar(.hidden, for: .tabBar)
         // The way out of a drive is Stop. Back stays only until recording starts, so a drive
         // that couldn't start can still be left.
@@ -153,7 +157,7 @@ struct ActiveSessionView: View {
             Palette.camera
 
             if viewModel.usesDualCamera {
-                DualCameraRecordingPreview(viewModel: viewModel, leadingInset: leadingInset)
+                DualCameraRecordingPreview(viewModel: viewModel, leadingInset: leadingInset, fullRole: $fullCameraRole)
             } else {
                 CameraPreviewRepresentable(
                     session: viewModel.captureSession,
@@ -176,59 +180,7 @@ struct ActiveSessionView: View {
                     )
                 }
 
-                RecordingAlertBanner(
-                    storageWarningState: viewModel.storageWarningState,
-                    isThermallyThrottled: viewModel.isThermallyThrottled,
-                    recordingPreset: viewModel.effectiveRecordingPreset,
-                    dismissedKind: dismissedBanner,
-                    onDismiss: { dismissedBanner = $0 }
-                )
-                .frame(maxWidth: 380)
-                .padding(.top, Spacing.s16)
-
-                if viewModel.needsSaveRetry {
-                    Button("Retry saving drive", action: stopAndSave)
-                        .buttonStyle(.blackBox(.secondary))
-                } else if viewModel.isRecoveredPause {
-                    Text("Recording paused after interruption")
-                        .textStyle(.label)
-                        .foregroundStyle(Palette.onHud)
-                        .padding(Spacing.s8)
-                        .background(Palette.hud, in: .capsule)
-                }
-                if viewModel.showsIncidentPilot {
-                    Text("Incident suggestion pilot is on")
-                        .textStyle(.label)
-                        .foregroundStyle(Palette.onHud)
-                        .padding(Spacing.s8)
-                        .background(Palette.hud, in: .capsule)
-                }
-
                 Spacer(minLength: Spacing.s12)
-
-                if !viewModel.needsSaveRetry,
-                   viewModel.sessionState == .recording || viewModel.sessionState == .paused {
-                    HStack {
-                        if let tracker = viewModel.stopTracker {
-                            TripStopControls(tracker: tracker)
-                        }
-                        Button("Mark moment", systemImage: "bookmark") {
-                            Task { await viewModel.markMoment() }
-                        }
-                        .buttonStyle(.bordered)
-                        .frame(minHeight: Metrics.touch)
-                        .disabled(viewModel.isMarkingMoment)
-                        if let message = viewModel.bookmarkMessage {
-                            Text(message).font(.caption)
-                                .padding(Spacing.s4)
-                                .background(.regularMaterial, in: .capsule)
-                                .task(id: message) {
-                                    do { try await Task.sleep(for: .seconds(4)) } catch { return }
-                                    viewModel.dismissBookmarkMessage()
-                                }
-                        }
-                    }
-                }
 
                 HStack(alignment: .bottom) {
                     SpeedDisplay(
@@ -239,16 +191,24 @@ struct ActiveSessionView: View {
 
                     Spacer(minLength: Spacing.s12)
 
-                    RecordingZoomControl(
-                        zoomFactors: viewModel.availableZoomFactors,
-                        selectedZoomFactor: viewModel.currentZoomFactor,
-                        labelForZoomFactor: { factor in
-                            viewModel.formattedZoomFactor(factor)
-                        },
-                        onSelectZoomFactor: { factor in
-                            viewModel.setZoomFactor(factor)
+                    VStack(alignment: .trailing, spacing: Spacing.s8) {
+                        if isRecordingOrPaused {
+                            MarkMomentButton(isMarking: viewModel.isMarkingMoment) {
+                                Task { await viewModel.markMoment() }
+                            }
                         }
-                    )
+
+                        RecordingZoomControl(
+                            zoomFactors: viewModel.availableZoomFactors,
+                            selectedZoomFactor: viewModel.currentZoomFactor,
+                            labelForZoomFactor: { factor in
+                                viewModel.formattedZoomFactor(factor)
+                            },
+                            onSelectZoomFactor: { factor in
+                                viewModel.setZoomFactor(factor)
+                            }
+                        )
+                    }
                 }
 
                 HStack(alignment: .bottom) {
@@ -268,12 +228,102 @@ struct ActiveSessionView: View {
             .padding(.leading, leadingInset)
             .padding(.trailing, Self.hudInset)
 
-            CameraSwitchHint()
+            hudCards
+                .padding(.top, DualCameraRecordingPreview.insetTop)
+                .padding(.leading, leadingInset + (viewModel.usesDualCamera ? DualCameraRecordingPreview.insetSize.width + Spacing.s16 : 0))
+                .padding(.trailing, Self.hudInset)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            centrePill
                 .allowsHitTesting(false)
                 .padding(.top, Self.hudInset)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
+        .task(id: viewModel.bookmarkMessage) {
+            guard viewModel.bookmarkMessage != nil else { return }
+            do { try await Task.sleep(for: .seconds(4)) } catch { return }
+            viewModel.dismissBookmarkMessage()
+        }
         .clipped()
+    }
+
+    /// Warnings and the planned stop, under the top pills and beside the camera inset.
+    private var hudCards: some View {
+        VStack(alignment: .leading, spacing: Spacing.s8) {
+            RecordingAlertBanner(
+                storageWarningState: viewModel.storageWarningState,
+                isThermallyThrottled: viewModel.isThermallyThrottled,
+                recordingPreset: viewModel.effectiveRecordingPreset,
+                dismissedKind: dismissedBanner,
+                onDismiss: { dismissedBanner = $0 }
+            )
+            .frame(maxWidth: viewModel.usesDualCamera ? recordingHUDCardWidth : 380)
+
+            if viewModel.usesDualCamera {
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    if let stopped = stoppedRole(at: context.date), stopped != dismissedStoppedRole {
+                        CameraStoppedCard(stoppedRole: stopped) { dismissedStoppedRole = stopped }
+                    }
+                }
+            }
+
+            if viewModel.needsSaveRetry {
+                Button("Retry saving drive", action: stopAndSave)
+                    .buttonStyle(.blackBox(.secondary))
+                    .frame(maxWidth: recordingHUDCardWidth)
+            } else if viewModel.isRecoveredPause {
+                hudNote("Recording paused after interruption")
+            }
+
+            if isRecordingOrPaused, let tracker = viewModel.stopTracker {
+                RecordingStopCard(tracker: tracker)
+            }
+
+            if let message = viewModel.bookmarkMessage, viewModel.lastMarkedAt == nil {
+                hudNote(message)
+            }
+
+            if viewModel.showsIncidentPilot {
+                hudNote("Incident suggestion pilot is on")
+            }
+        }
+    }
+
+    /// "Moment marked · 08:36:51" after a mark; otherwise the camera hint.
+    @ViewBuilder
+    private var centrePill: some View {
+        if let markedAt = viewModel.lastMarkedAt {
+            MomentMarkedPill(markedAt: markedAt)
+                .transition(.opacity)
+        } else if viewModel.usesDualCamera {
+            BothCamerasHintPill()
+        } else {
+            CameraSwitchHint()
+        }
+    }
+
+    private func hudNote(_ text: String) -> some View {
+        Text(text)
+            .textStyle(.label, weight: .semibold)
+            .foregroundStyle(Palette.onHud)
+            .padding(.vertical, Spacing.s8)
+            .padding(.horizontal, Spacing.s12)
+            .background(Palette.hud, in: .capsule)
+    }
+
+    private var isRecordingOrPaused: Bool {
+        !viewModel.needsSaveRetry
+            && (viewModel.sessionState == .recording || viewModel.sessionState == .paused)
+    }
+
+    /// The camera that has stopped while the other keeps recording, on a both-cameras drive.
+    private func stoppedRole(at date: Date) -> TripVideoRole? {
+        guard viewModel.usesDualCamera, viewModel.sessionState == .recording else { return nil }
+        let rear = viewModel.isFeedRecording(.rear, at: date)
+        let front = viewModel.isFeedRecording(.front, at: date)
+        if rear && !front { return .front }
+        if front && !rear { return .rear }
+        return nil
     }
 
     private var bannerKind: RecordingAlertBanner.Kind? {
@@ -285,9 +335,19 @@ struct ActiveSessionView: View {
 }
 
 private extension ActiveSessionView {
-    /// "Top 88 · Rear camera", plus the lowered resolution ("· 720p") while the phone is warm.
+    /// "Top 88 · Rear camera" ("Both cameras", or "Rear camera only" once the front has stopped),
+    /// plus the lowered resolution ("· 720p") while the phone is warm.
     var speedDetail: String {
-        let camera = viewModel.cameraPosition == .front ? "Front camera" : "Rear camera"
+        let camera: String
+        if viewModel.usesDualCamera {
+            switch stoppedRole(at: .now) {
+            case .front: camera = "Rear camera only"
+            case .rear: camera = "Front camera only"
+            default: camera = "Both cameras"
+            }
+        } else {
+            camera = viewModel.cameraPosition == .front ? "Front camera" : "Rear camera"
+        }
         var parts = ["Top \(viewModel.formattedTopSpeed)", camera]
         if viewModel.isThermallyThrottled {
             parts.append(viewModel.currentResolutionLabel ?? "lower quality")

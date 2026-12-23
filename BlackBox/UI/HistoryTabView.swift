@@ -41,9 +41,9 @@ struct HistoryTabView: View {
                         },
                         onReuse: onReuse
                     )
-                case .videoPlayer(let sessionId, let bookmarkTime):
+                case .videoPlayer(let sessionId, let bookmarkTime, let role):
                     VideoPlayerView(
-                        viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId, bookmarkTime: bookmarkTime),
+                        viewModel: container.makeVideoPlayerViewModel(sessionId: sessionId, bookmarkTime: bookmarkTime, role: role),
                         onTrimCamera: { role, bookmarkTime in
                             coordinator.showTrim(sessionId: sessionId, role: role, bookmarkTime: bookmarkTime)
                         },

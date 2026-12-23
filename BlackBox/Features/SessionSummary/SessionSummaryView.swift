@@ -6,6 +6,7 @@ struct SessionSummaryView: View {
     @State private var showsRoute = false
 
     let onPlay: () -> Void
+    let onPlayView: (TripVideoRole) -> Void
     let onBookmark: (Date) -> Void
     let onShare: (ShareConfirmationItem) -> Void
     let onDismiss: () -> Void
@@ -13,12 +14,14 @@ struct SessionSummaryView: View {
     init(
         viewModel: SessionSummaryViewModel,
         onPlay: @escaping () -> Void,
+        onPlayView: @escaping (TripVideoRole) -> Void = { _ in },
         onBookmark: @escaping (Date) -> Void = { _ in },
         onShare: @escaping (ShareConfirmationItem) -> Void,
         onDismiss: @escaping () -> Void
     ) {
         _viewModel = State(wrappedValue: viewModel)
         self.onPlay = onPlay
+        self.onPlayView = onPlayView
         self.onBookmark = onBookmark
         self.onShare = onShare
         self.onDismiss = onDismiss
@@ -50,6 +53,10 @@ struct SessionSummaryView: View {
         .task(id: videoSessionID) {
             guard let id = videoSessionID else { return }
             await viewModel.bookmarkReview.load(sessionID: id)
+        }
+        .task(id: dualSessionID) {
+            guard let id = dualSessionID else { return }
+            await viewModel.dualOutputs.watch(sessionID: id)
         }
         .alert("Marked moments", isPresented: Binding(
             get: { viewModel.bookmarkReview.error != nil }, set: { if !$0 { viewModel.bookmarkReview.error = nil } }
@@ -88,6 +95,14 @@ struct SessionSummaryView: View {
                     title: session.recordingMode == .video ? "Drive saved" : "Trip saved",
                     timeRange: DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)
                 )
+
+                if session.usesDualCamera == true {
+                    SavedVideosCard(
+                        outputs: viewModel.dualOutputs,
+                        onPlay: onPlayView,
+                        onRetry: { Task { await viewModel.dualOutputs.retry(sessionID: session.id) } }
+                    )
+                }
 
                 DriveReviewCards(
                     session: session,
@@ -137,7 +152,7 @@ struct SessionSummaryView: View {
         VStack(spacing: Spacing.s10) {
             if session.recordingMode == .video {
                 if session.usesDualCamera == true || viewModel.hasPlayableVideo {
-                    Button(session.usesDualCamera == true ? "Review camera views" : "Play video", systemImage: Icon.play.systemName, action: onPlay)
+                    Button(session.usesDualCamera == true ? "Review drive" : "Play video", systemImage: Icon.play.systemName, action: onPlay)
                         .buttonStyle(.blackBox(.primary))
                         .accessibilityLabel("Play drive video")
                 }
@@ -178,11 +193,18 @@ struct SessionSummaryView: View {
         return false
     }
 
-    /// "Video drive", "Video · planned trip", "Trip only", "Trip only · planned trip".
+    /// "Video drive", "Video · both cameras", "Video · planned trip", "Trip only",
+    /// "Trip only · planned trip".
     private func modeChip(_ session: Session) -> String {
+        if session.usesDualCamera == true { return "Video · both cameras" }
         let mode = session.recordingMode == .video ? "Video" : "Trip only"
         if viewModel.recordedRoute.plan != nil { return "\(mode) · planned trip" }
         return session.recordingMode == .video ? "Video drive" : "Trip only"
+    }
+
+    private var dualSessionID: String? {
+        guard case .loaded(let session) = viewModel.session, session.usesDualCamera == true else { return nil }
+        return session.id
     }
 
     private var videoSessionID: String? {

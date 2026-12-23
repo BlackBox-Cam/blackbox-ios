@@ -51,6 +51,11 @@ enum Icon: String {
     /// Stacked layers: the "3 views" chip on a both-cameras drive.
     case views = "square.3.layers.3d"
     case calendar = "calendar"
+    /// Two overlapping frames: "tap the small view to swap".
+    case swapViews = "rectangle.on.rectangle"
+
+    /// A marked moment uses the design's flag, the same glyph as the destination.
+    static let moment = Icon.destination
 
     var systemName: String { rawValue }
 }

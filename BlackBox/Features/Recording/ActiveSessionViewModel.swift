@@ -22,6 +22,8 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
     private(set) var bookmarkMessage: String?
+    /// The time of the last moment saved, for the "Moment marked · 08:36:51" pill.
+    private(set) var lastMarkedAt: Date?
     private(set) var isRecoveredPause = false
     private(set) var recoveryError: String?
     private(set) var saveError: String?
@@ -415,6 +417,7 @@ final class ActiveSessionViewModel {
         do {
             try await database.saveBookmark(bookmark)
             pendingBookmark = nil
+            lastMarkedAt = bookmark.timestamp
             bookmarkMessage = "Moment marked"
         } catch {
             pendingBookmark = bookmark
@@ -422,7 +425,10 @@ final class ActiveSessionViewModel {
         }
     }
 
-    func dismissBookmarkMessage() { bookmarkMessage = nil }
+    func dismissBookmarkMessage() {
+        bookmarkMessage = nil
+        lastMarkedAt = nil
+    }
 
     func toggleCamera() {
         guard !usesDualCamera else { return }

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: recording and Drive saved
+
+- On a both-cameras drive the front feed is a 160 × 90 inset under the top pills. Tapping it swaps the two previews. A stopped feed shows a "Front stopped" tile and a dismissible "Front camera stopped" card, and the speed panel reads "Rear camera only".
+- Mark moment is a HUD button above zoom on every video drive. A saved mark shows "Moment marked · 08:36:51" at the top for four seconds.
+- A planned stop shows as a card beside the inset: "At stop 1 · still recording" with its timer and Resume trip, or I've arrived near an unvisited stop.
+- Drive saved for a both-cameras drive lists Rear only, Front only and Combined with length, size and Play. Combined shows that it is being made or offers Try again, with a note under the card. Play opens the player on that view.
+
 ## 2026-12-23 — Phase 3 design: Home
 
 - Home's start card has a Rear, Front and Both camera row under Video. Both is disabled on iPhones that can't record both cameras. Rear and Front set the same "Start with camera" setting as Settings.

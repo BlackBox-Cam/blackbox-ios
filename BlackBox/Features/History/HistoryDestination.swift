@@ -2,7 +2,8 @@ import Foundation
 
 enum HistoryDestination: Hashable {
     case sessionDetail(sessionId: String)
-    case videoPlayer(sessionId: String, bookmarkTime: Date?)
+    /// `role` opens a both-cameras drive on that view.
+    case videoPlayer(sessionId: String, bookmarkTime: Date?, role: TripVideoRole? = nil)
     /// `mergeSummary` is set when the clip was just merged.
     case clipPlayer(clipId: String, mergeSummary: MergedClipSummary?)
 }

@@ -59,9 +59,11 @@ final class VideoPlayerViewModel {
 
     init(
         sessionId: String, database: DatabaseManagerProtocol, appSettings: AppSettings,
-        storageService: StorageServiceProtocol? = nil, bookmarkTime: Date? = nil
+        storageService: StorageServiceProtocol? = nil, bookmarkTime: Date? = nil,
+        role: TripVideoRole? = nil
     ) {
         source = .session(sessionId)
+        selectedCameraRole = role == .single ? nil : role
         initialBookmarkTime = bookmarkTime
         requestedRecordedDate = bookmarkTime
         self.database = database

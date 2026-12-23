@@ -180,12 +180,12 @@ final class DependencyContainer {
         )
     }
 
-    func makeVideoPlayerViewModel(sessionId: String, bookmarkTime: Date? = nil) -> VideoPlayerViewModel {
+    func makeVideoPlayerViewModel(sessionId: String, bookmarkTime: Date? = nil, role: TripVideoRole? = nil) -> VideoPlayerViewModel {
         VideoPlayerViewModel(
             sessionId: sessionId,
             database: database,
             appSettings: appSettings,
-            storageService: storageService, bookmarkTime: bookmarkTime
+            storageService: storageService, bookmarkTime: bookmarkTime, role: role
         )
     }
 
