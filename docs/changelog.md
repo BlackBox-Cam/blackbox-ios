@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: the Trip saved page
+
+- A Trip Only drive's summary now follows the Trip saved design:
+  - The route map, which now shows a pin for each placed capture. The chosen capture's pin is larger.
+  - The Captures card, which shares its selection with the map.
+  - The Stops card.
+  - Distance, Duration and Top speed tiles. Average and Location points sit underneath.
+- The page ends with **Share trip**, then **Save route** (for planned trips) and **Delete trip** side by side. Save route opens the Save this route sheet and changes to "Route saved" once done. View route stays as the pill on the map.
+- Drive detail for a trip uses the same card order, and keeps Share trip in the list.
+
 ## 2026-12-23 — Phase 3 design: Share a Trip Only drive
 
 - "Export trip" is now a **Share trip** button. It opens a sheet with two choices:

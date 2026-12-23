@@ -1,8 +1,9 @@
 import SwiftUI
 
-/// The cards Summary and Drive Detail share, Phase 1 and Phase 2 merged: the route, distance
-/// driven, Duration / Average / Top speed, Location points and File size (Phase 1's recording
-/// details), notices, and the speed chart last.
+/// The cards Summary and Drive Detail share, Phase 1 and Phase 2 merged. Video: the route,
+/// distance driven, Duration / Average / Top speed, Location points and File size (Phase 1's
+/// recording details), notices, and the speed chart last. Trip Only follows the Trip saved
+/// design: route with capture pins, Captures, Stops, then the stats.
 struct DriveReviewCards: View {
     let session: Session
     let route: RecordedRouteViewModel
@@ -20,8 +21,21 @@ struct DriveReviewCards: View {
     var onShare: ((ShareConfirmationItem) -> Void)?
     var onPlayFromPlace: ((Date) -> Void)?
     var playViewTitle: String?
+    /// Trip Only: captures pinned on the route map, and the chosen one.
+    var captures: [TripAttachment] = []
+    var selectedCaptureID: UUID?
+    /// Trip Only: the Captures card, shown under the route as on the Trip saved design.
+    var capturesCard: AnyView?
+    /// Off on Trip saved, which puts Share trip with the page's buttons.
+    var showsTripExport = true
 
     private var exportMetrics: TripExportRequest.Metrics {
+        Self.exportMetrics(route: route, duration: duration, distance: distance, averageSpeed: averageSpeed, topSpeed: topSpeed)
+    }
+
+    static func exportMetrics(
+        route: RecordedRouteViewModel, duration: String, distance: String, averageSpeed: String, topSpeed: String
+    ) -> TripExportRequest.Metrics {
         let hasSpeed: Bool
         if case .loaded(let recorded) = route.route {
             hasSpeed = recorded?.fixes.contains { fix in
@@ -37,7 +51,56 @@ struct DriveReviewCards: View {
     }
 
     var body: some View {
+        if session.recordingMode == .noMedia {
+            tripCards
+        } else {
+            videoCards
+        }
+    }
+
+    /// Trip saved: the route with capture pins, Captures, Stops, then Distance, Duration and
+    /// Top speed; Average and location points sit below as smaller details.
+    private var tripCards: some View {
         let metrics = exportMetrics
+        return VStack(spacing: Spacing.s12) {
+            RecordedRouteCard(
+                session: session, viewModel: route, distance: distance, showsRoute: $showsRoute,
+                captures: captures, selectedCaptureID: selectedCaptureID
+            )
+
+            if let capturesCard {
+                capturesCard
+            }
+
+            if let plan = route.plan, !plan.stops.isEmpty {
+                TripStopReview(plan: plan, visits: route.stopVisits, tripStart: session.startTime, tripEnd: session.endTime)
+            }
+
+            HStack(spacing: Spacing.s10) {
+                SessionSummaryMetricCard(title: "Distance", value: distance, size: .regular)
+                SessionSummaryMetricCard(title: "Duration", value: duration, size: .regular)
+                SessionSummaryMetricCard(title: "Top speed", value: metrics.topSpeed, size: .regular)
+            }
+
+            HStack(spacing: Spacing.s10) {
+                SessionSummaryMetricCard(title: "Average", value: metrics.averageSpeed, size: .regular)
+                SessionSummaryMetricCard(title: "Location points", value: locationPoints, size: .regular)
+            }
+
+            DriveReviewNotices(session: session, plan: route.plan)
+
+            if showsTripExport, session.endTime != nil,
+               let onShare, case .loaded(let recorded) = route.route {
+                TripExportMenu(session: session, metrics: metrics, route: recorded, onShare: onShare)
+            }
+
+            if let speedChartData {
+                SpeedChartCard(data: speedChartData)
+            }
+        }
+    }
+
+    private var videoCards: some View {
         VStack(spacing: Spacing.s12) {
             RecordedRouteCard(
                 session: session, viewModel: route, distance: distance, showsRoute: $showsRoute,
@@ -49,8 +112,8 @@ struct DriveReviewCards: View {
 
             HStack(spacing: Spacing.s10) {
                 SessionSummaryMetricCard(title: "Duration", value: duration, size: .regular)
-                SessionSummaryMetricCard(title: "Average", value: session.recordingMode == .noMedia ? metrics.averageSpeed : averageSpeed, size: .regular)
-                SessionSummaryMetricCard(title: "Top speed", value: session.recordingMode == .noMedia ? metrics.topSpeed : topSpeed, size: .regular)
+                SessionSummaryMetricCard(title: "Average", value: averageSpeed, size: .regular)
+                SessionSummaryMetricCard(title: "Top speed", value: topSpeed, size: .regular)
             }
 
             HStack(spacing: Spacing.s10) {
@@ -65,11 +128,6 @@ struct DriveReviewCards: View {
             }
 
             DriveReviewNotices(session: session, plan: route.plan)
-
-            if session.recordingMode == .noMedia, session.endTime != nil,
-               let onShare, case .loaded(let recorded) = route.route {
-                TripExportMenu(session: session, metrics: metrics, route: recorded, onShare: onShare)
-            }
 
             if let speedChartData {
                 SpeedChartCard(data: speedChartData)

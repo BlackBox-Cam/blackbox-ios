@@ -39,6 +39,25 @@ final class SessionSummaryViewModel {
         self.appSettings = appSettings
         self.recordedRoute = RecordedRouteViewModel(database: database, appSettings: appSettings)
         self.dualOutputs = DualDriveOutputs(database: database, storageService: storageService)
+        captures = TripAttachmentReviewModel(sessionID: sessionId, store: TripAttachmentStore(database: database))
+    }
+
+    /// A Trip Only drive's photos and videos, shared by the route map's pins and the Captures card.
+    let captures: TripAttachmentReviewModel
+
+    /// Saves this drive's plan as a saved route.
+    func saveRoute(named input: String) async -> Bool {
+        let name = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !name.isEmpty, let plan = recordedRoute.plan else { return false }
+        let template = TripTemplate(id: UUID().uuidString, name: name, plan: PlannedTrip(
+            start: plan.start, end: plan.end, requestedMode: plan.requestedMode, route: plan.route,
+            automatic: plan.automatic, stops: plan.stops, usesDualCamera: plan.usesDualCamera
+        ))
+        do {
+            return try await database.saveTripTemplate(template, replacing: false)
+        } catch {
+            return false
+        }
     }
 
     func onAppear() {

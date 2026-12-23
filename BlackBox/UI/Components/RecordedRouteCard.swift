@@ -16,6 +16,8 @@ struct RecordedRouteCard: View {
     var onPlayFromPlace: ((Date) -> Void)?
     /// The camera view Play from a place will play, on a both-cameras drive.
     var playViewTitle: String?
+    var captures: [TripAttachment] = []
+    var selectedCaptureID: UUID?
     @State private var pendingBookmark: TripBookmark?
     @State private var showsPlayFromPlace = false
     @State private var pendingPlayTime: Date?
@@ -35,7 +37,10 @@ struct RecordedRouteCard: View {
                 ProgressView("Loading route…")
                     .foregroundStyle(Palette.inkMuted)
             case .loaded(.some(let route)):
-                RecordedRoutePreview(route: route, plannedRoute: viewModel.plannedRoute)
+                RecordedRoutePreview(
+                    route: route, plannedRoute: viewModel.plannedRoute,
+                    captures: captures, selectedCaptureID: selectedCaptureID
+                )
                     .onTapGesture {
                         if onPlayFromPlace != nil {
                             showsPlayFromPlace = true

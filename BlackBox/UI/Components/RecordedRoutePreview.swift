@@ -4,6 +4,9 @@ import SwiftUI
 struct RecordedRoutePreview: View {
     let route: RecordedRoute
     let plannedRoute: PlannedRoute?
+    /// Trip Only captures to pin on the route; the chosen one is drawn larger.
+    var captures: [TripAttachment] = []
+    var selectedCaptureID: UUID?
 
     var body: some View {
         Map(interactionModes: []) {
@@ -28,6 +31,18 @@ struct RecordedRoutePreview: View {
             }
             if let last = route.fixes.last, last.id != route.fixes.first?.id {
                 Annotation("End", coordinate: last.coordinate) { RouteEndMarker() }
+            }
+
+            ForEach(captures.filter { $0.state == .saved && $0.placement != nil }) { capture in
+                if let placement = capture.placement {
+                    Annotation(
+                        capture.kind.title,
+                        coordinate: CLLocationCoordinate2D(latitude: placement.latitude, longitude: placement.longitude)
+                    ) {
+                        TripCapturePin(kind: capture.kind, isSelected: capture.id == selectedCaptureID)
+                    }
+                    .annotationTitles(.hidden)
+                }
             }
         }
         .mapStyle(.standard(pointsOfInterest: .excludingAll))

@@ -4,6 +4,11 @@ struct SessionSummaryView: View {
     @State private var viewModel: SessionSummaryViewModel
     @State private var showDeleteConfirmation = false
     @State private var showsRoute = false
+    @State private var selectedCaptureID: UUID?
+    @State private var savesRoute = false
+    @State private var routeName = ""
+    @State private var routeSaved = false
+    @State private var saveSheetHeight: CGFloat = 460
 
     let onPlay: () -> Void
     let onPlayView: (TripVideoRole) -> Void
@@ -68,6 +73,18 @@ struct SessionSummaryView: View {
         } message: {
             Text(viewModel.bookmarkReview.error ?? "")
         }
+        .sheet(isPresented: $savesRoute) {
+            SaveRouteSheet(plan: viewModel.recordedRoute.plan, isEditing: false, name: $routeName) {
+                savesRoute = false
+                Task { routeSaved = await viewModel.saveRoute(named: routeName) }
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { saveSheetHeight = $0 }
+            .presentationDetents([.height(saveSheetHeight)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Radius.xxl)
+            .presentationBackground(Palette.surface)
+        }
         .alert(isTrip ? "Delete this trip?" : "Delete this drive?", isPresented: $showDeleteConfirmation) {
             Button("Delete", role: .destructive) {
                 Task {
@@ -119,7 +136,16 @@ struct SessionSummaryView: View {
                     locationPoints: viewModel.formattedLocationPointCount,
                     fileSize: session.recordingMode == .video ? viewModel.formattedFileSize : nil,
                     speedChartData: viewModel.speedChartData,
-                    onShare: onShare
+                    onShare: onShare,
+                    captures: viewModel.captures.attachments,
+                    selectedCaptureID: selectedCaptureID ?? viewModel.captures.attachments.first?.id,
+                    capturesCard: session.recordingMode == .noMedia ? AnyView(
+                        TripAttachmentReview(
+                            model: viewModel.captures, selectedID: $selectedCaptureID,
+                            routeModel: viewModel.recordedRoute, onShare: onShare
+                        )
+                    ) : nil,
+                    showsTripExport: false
                 )
                 if session.recordingMode == .video {
                     TripMomentsCard(
@@ -128,12 +154,6 @@ struct SessionSummaryView: View {
                         onSaveClip: onSaveClip.map { save -> (TripBookmark) -> Void in
                             { bookmark in save(bookmark, session.usesDualCamera == true ? .rear : .single) }
                         }
-                    )
-                }
-                if session.recordingMode == .noMedia {
-                    TripAttachmentReview(
-                        sessionID: session.id, store: viewModel.attachmentStore,
-                        routeModel: viewModel.recordedRoute, onShare: onShare
                     )
                 }
             }
@@ -150,7 +170,8 @@ struct SessionSummaryView: View {
         }
     }
 
-    /// Video: Play video, then Share and Delete. Trip: View route, then Delete trip.
+    /// Video: Play video, then Share and Delete. Trip: Share trip, then Save route and Delete trip.
+    /// The route card's View route pill opens the full route.
     @ViewBuilder
     private func actions(_ session: Session) -> some View {
         VStack(spacing: Spacing.s10) {
@@ -178,16 +199,38 @@ struct SessionSummaryView: View {
                     .accessibilityLabel("Delete drive")
                 }
             } else {
-                if case .loaded(.some) = viewModel.recordedRoute.route {
-                    Button("View route") { showsRoute = true }
-                        .buttonStyle(.blackBox(.primary))
+                if session.endTime != nil, case .loaded(let recorded) = viewModel.recordedRoute.route {
+                    TripExportMenu(
+                        session: session,
+                        metrics: DriveReviewCards.exportMetrics(
+                            route: viewModel.recordedRoute, duration: viewModel.formattedDuration,
+                            distance: viewModel.formattedDistance, averageSpeed: viewModel.formattedAverageSpeed,
+                            topSpeed: viewModel.formattedTopSpeed
+                        ),
+                        route: recorded,
+                        onShare: onShare
+                    )
                 }
 
-                Button("Delete trip") {
-                    showDeleteConfirmation = true
+                HStack(spacing: Spacing.s10) {
+                    if viewModel.recordedRoute.plan != nil {
+                        Button {
+                            routeName = ""
+                            savesRoute = true
+                        } label: {
+                            Label(routeSaved ? "Route saved" : "Save route",
+                                  systemImage: routeSaved ? Icon.check.systemName : Icon.bookmark.systemName)
+                        }
+                        .buttonStyle(.blackBox(.secondary))
+                        .disabled(routeSaved)
+                    }
+
+                    Button("Delete trip") {
+                        showDeleteConfirmation = true
+                    }
+                    .buttonStyle(.blackBox(.destructive))
+                    .disabled(viewModel.isDeleting)
                 }
-                .buttonStyle(.blackBox(.destructive))
-                .disabled(viewModel.isDeleting)
             }
         }
     }

@@ -7,7 +7,11 @@ import SwiftUI
 /// one with Open, Play, Place or Review. Opening a capture shows it full screen.
 struct TripAttachmentReview: View {
     @State private var model: TripAttachmentReviewModel
-    @State private var selectedID: UUID?
+    @State private var localSelectedID: UUID?
+    /// Set when the route map above shares the selection.
+    private var sharedSelectedID: Binding<UUID?>?
+    /// Off when the summary's route map already shows the capture pins.
+    private var showsMap = true
     @State private var viewing: ViewerRequest?
     @State private var placing: TripAttachment?
     @State private var pendingShare: ShareConfirmationItem?
@@ -27,11 +31,31 @@ struct TripAttachmentReview: View {
         self.onShare = onShare
     }
 
+    /// For the Trip saved page: the summary owns the captures and the selection, and its route
+    /// card draws the pins.
+    init(
+        model: TripAttachmentReviewModel, selectedID: Binding<UUID?>, routeModel: RecordedRouteViewModel,
+        onShare: @escaping (ShareConfirmationItem) -> Void
+    ) {
+        _model = State(initialValue: model)
+        sharedSelectedID = selectedID
+        showsMap = false
+        self.routeModel = routeModel
+        self.onShare = onShare
+    }
+
+    private var selectedID: UUID? {
+        get { sharedSelectedID?.wrappedValue ?? localSelectedID }
+        nonmutating set {
+            if let sharedSelectedID { sharedSelectedID.wrappedValue = newValue } else { localSelectedID = newValue }
+        }
+    }
+
     var body: some View {
         Group {
             if !model.attachments.isEmpty || model.error != nil {
                 VStack(alignment: .leading, spacing: Spacing.s10) {
-                    if !pins.isEmpty {
+                    if showsMap && !pins.isEmpty {
                         attachmentMap
                     }
 
@@ -46,7 +70,7 @@ struct TripAttachmentReview: View {
                             .foregroundStyle(Palette.inkMuted)
                     }
                     .padding(.horizontal, Spacing.s16)
-                    .padding(.top, pins.isEmpty ? Spacing.s14 : Spacing.s4)
+                    .padding(.top, showsMap && !pins.isEmpty ? Spacing.s4 : Spacing.s14)
 
                     ScrollView(.horizontal) {
                         HStack(spacing: Spacing.s10) {
