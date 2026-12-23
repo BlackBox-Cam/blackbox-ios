@@ -40,9 +40,6 @@ struct TrackingTripView: View {
                     Button("Resume GPS recording") { Task { await controller.resumeRecoveredTrip() } }
                         .buttonStyle(.blackBox(.primary))
                 }
-                if let tracker = controller.stopTracker, controller.state == .recording || controller.isRecoveredPause {
-                    TripStopControls(tracker: tracker)
-                }
                 TripControlPanel(
                     phase: phase,
                     speed: controller.speedValue,
@@ -163,7 +160,15 @@ struct TrackingTripView: View {
                 GPSHUDPill(status: controller.gpsStatus)
             }
 
-            if let plan = controller.plan {
+            if let plan = controller.plan, let tracker = controller.stopTracker, !tracker.stops.isEmpty,
+               controller.state == .recording || controller.state == .paused || controller.isRecoveredPause {
+                TripStopControls(
+                    tracker: tracker,
+                    end: plan.end,
+                    stopsAutomatically: plan.automatic ?? true,
+                    remainingMetres: controller.remainingMetres
+                )
+            } else if let plan = controller.plan {
                 TripDestinationCard(
                     destination: plan.end.name,
                     stopsAutomatically: plan.automatic ?? true,

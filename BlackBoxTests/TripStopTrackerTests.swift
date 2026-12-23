@@ -83,6 +83,44 @@ struct TripStopTrackerTests {
         #expect(batches.last?.fixes.first?.precedingBoundary == .gpsGap)
     }
 
+    @Test func skippingAStopWatchesForTheNextOneAndPersists() async throws {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")
+        let service = "blackbox-stop-tests.\(UUID())"
+        defer {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            }
+            SecItemDelete([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: "location-encryption-v1",
+                kSecUseDataProtectionKeychain as String: true
+            ] as CFDictionary)
+        }
+        let database = try DatabaseManager(databaseURL: url, locationKeyStore: LocationEncryptionKeyStore(service: service))
+        let start = Date(timeIntervalSince1970: 1_770_000_000)
+        let session = Session(startTime: start, recordingMode: .noMedia)
+        try await database.saveSession(session)
+        let first = PlannedTrip.Stop(id: UUID(), endpoint: .init(latitude: 0, longitude: 0, name: "First"))
+        let second = PlannedTrip.Stop(id: UUID(), endpoint: .init(latitude: 0, longitude: 0.05, name: "Second"))
+        let tracker = TripStopTracker(sessionID: session.id, stops: [first, second], database: database)
+
+        #expect(!tracker.canSkip)
+        let fix = TripTraceFix(timestamp: start, latitude: 0, longitude: 0.02,
+                               accuracyMetres: 4, speedMetresPerSecond: 10, precedingBoundary: nil)
+        await tracker.receive(fix, now: start)
+        #expect(tracker.canSkip)
+        await tracker.skipNextStop(at: start)
+
+        #expect(tracker.nextStop?.id == second.id)
+        #expect(tracker.activeVisit == nil)
+        #expect(tracker.availableStops(at: start).allSatisfy { $0.id != first.id })
+        let visits = try await database.fetchStopVisits(sessionID: session.id)
+        #expect(visits.count == 1)
+        #expect(visits.first?.isSkipped == true)
+        #expect(visits.first?.isOpen == false)
+    }
+
     @Test func persistsDwellFromObservedArrivalAndAdvancesOnlyOnce() async throws {
         let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")
         let service = "blackbox-stop-tests.\(UUID())"

@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Trip screen at a stop, and skipping stops
+
+- A planned trip with stops has an itinerary card at the top of the trip screen, in place of the stop controls at the bottom:
+  - **Driving:** a numbered badge, "Next stop · 1 of 2", the stop and its distance, then "Then Accra Mall, then East Legon · stops on arrival".
+  - **Within 2 km of the stop:** I've arrived and Skip stop. I've arrived is greyed out with "You can check in when you're within 1 km of the stop." until you're close enough.
+  - **At a stop:** the card gets an accent ring and shows "At stop 1 · stopped for 04:12", the arrival time, Resume trip and Skip next.
+  - **After the last stop:** where the trip ends and how far is left.
+- Stops can now be skipped. A skipped stop is saved with the trip, BlackBox then watches for the next stop, and the summary and GPX export show it as skipped.
+- The summary's planned stops card matches the design. It lists the start, each stop with arrival, departure and a time-at-stop chip (or Skipped), and the end.
+
 ## 2026-12-23 — Phase 3 design: Route preview, schedule and saved routes
 
 - The preview's panel is titled "Osu → 2 stops → East Legon", with the stops in order under it. The route card adds the number of legs. With stops, the automatic switch explains that stops are logged and only the end stops the trip.

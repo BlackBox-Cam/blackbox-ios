@@ -31,6 +31,25 @@ final class TripStopTracker {
     var activeStop: PlannedTrip.Stop? { stops.first { $0.id == activeVisit?.id } }
     var nextStop: PlannedTrip.Stop? { stops.first { stop in !visits.contains { $0.id == stop.id } } }
 
+    func visit(for stop: PlannedTrip.Stop) -> TripStopVisit? { visits.first { $0.id == stop.id } }
+
+    /// Metres from the last reliable fix to the next stop, if there is one.
+    var distanceToNextStop: Double? {
+        guard let stop = nextStop, let fix = latestFix else { return nil }
+        return distance(from: fix, latitude: stop.endpoint.latitude, longitude: stop.endpoint.longitude)
+    }
+
+    /// Skips the next stop, so the one after it is the stop BlackBox watches for.
+    func skipNextStop(at now: Date = .now) async {
+        guard !isFinishing, pendingWrite == nil, let stop = nextStop, let fix = latestFix else { return }
+        var visit = TripStopVisit(id: stop.id, arrival: fix)
+        visit.skippedAt = now
+        await save(visit)
+    }
+
+    /// Skipping needs a position to record with the stop.
+    var canSkip: Bool { nextStop != nil && latestFix != nil && !isFinishing }
+
     func availableStops(at now: Date) -> [PlannedTrip.Stop] {
         guard activeVisit == nil, let fix = latestFix, isReliable(fix, now: now) else { return [] }
         return stops.filter { stop in

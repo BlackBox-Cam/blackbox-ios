@@ -59,8 +59,9 @@ struct TripExportService {
 
     private func stopDurations(plan: PlannedTrip?, visits: [TripStopVisit], end: Date?) -> [String] {
         (plan?.stops ?? []).enumerated().compactMap { index, stop in
-            guard let visit = visits.first(where: { $0.id == stop.id }),
-                  let finish = visit.dwellEnd ?? end else { return nil }
+            guard let visit = visits.first(where: { $0.id == stop.id }) else { return nil }
+            if visit.isSkipped { return "Stop \(index + 1) · skipped" }
+            guard let finish = visit.dwellEnd ?? end else { return nil }
             let duration = Duration.seconds(max(0, finish.timeIntervalSince(visit.arrivalTime)))
                 .formatted(.time(pattern: .hourMinuteSecond))
             return "Stop \(index + 1) · \(duration)"

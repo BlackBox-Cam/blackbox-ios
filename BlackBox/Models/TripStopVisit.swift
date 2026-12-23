@@ -16,8 +16,12 @@ nonisolated struct TripStopVisit: Codable, Equatable, Identifiable, Sendable {
     var resumeSource: TransitionSource?
     var resumed = false
     var endedAt: Date?
+    /// Set when the driver skipped this stop; `arrival` is then where they were at the time.
+    /// Optional so visits saved before skipping existed still decode.
+    var skippedAt: Date?
 
+    var isSkipped: Bool { skippedAt != nil }
     var arrivalTime: Date { manualArrivalAt ?? arrival.timestamp }
-    var isOpen: Bool { !resumed && endedAt == nil }
+    var isOpen: Bool { !resumed && endedAt == nil && skippedAt == nil }
     var dwellEnd: Date? { departure ?? endedAt }
 }
