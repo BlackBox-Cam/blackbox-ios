@@ -248,7 +248,7 @@ final class ShareService {
     private func cleanup(_ urls: [URL]) {
         let fileManager = FileManager.default
         for url in urls {
-            guard fileManager.fileExists(atPath: url.path()) else { continue }
+            guard fileManager.fileExists(atPath: url.path(percentEncoded: false)) else { continue }
             try? fileManager.removeItem(at: url)
         }
     }

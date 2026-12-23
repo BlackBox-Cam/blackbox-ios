@@ -332,7 +332,8 @@ struct ShareTripSheet: View {
                 return
             }
             let bytes = (try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize).map(Int64.init) ?? 0
-            let preview = format == .summaryImage ? UIImage(contentsOfFile: url.path()) : nil
+            // Read the data, not a path: the file name has spaces, and `path()` percent-encodes them.
+            let preview = format == .summaryImage ? (try? Data(contentsOf: url)).flatMap(UIImage.init(data:)) : nil
             prepared = Prepared(format: format, url: url, bytes: bytes, preview: preview)
         } catch {
             if !Task.isCancelled { self.error = error.localizedDescription }

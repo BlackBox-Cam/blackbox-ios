@@ -12,6 +12,7 @@ All notable changes to this project will be documented in this file.
 - The summary picture now shows your route on a dark Apple Maps map, credited "Map: Apple Maps" in the footer. Without a connection it falls back to the route on a plain background.
 - **Video drives can be shared too.** Their Summary and Drive detail show Share trip with both the summary and GPX, and the picture's chip says "Video".
 - The Trip summary option is now marked "Shows your route", because the picture includes the map and route.
+- Fix: the picture preview stayed on its loader. The design's file names have spaces, and the preview looked the file up by a percent-encoded path. Shared files are now also cleaned up properly, and an existing file no longer gets overwritten.
 
 ## 2026-12-23 — Automatic start and stop, and scheduled start times
 

@@ -482,7 +482,7 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
 - **Share trip sheet, map and video drives.**
   - `ShareTripSheet` steps between choose, GPX and summary. `.task(id: step)` makes the step's file through `EnvironmentValues.tripExportActions`, which `MainTabView` fills from `TripExportService` and `ShareService.share(preparedFile:)`. That gives the real size and the PNG preview.
   - A shared file is handed to the share sheet, which removes it afterwards; sharing again makes it again. An unshared file is deleted when the step changes or the sheet closes.
-  - `TripExportRequest.fileName` names the file "Trip d MMM HHmm".
+  - `TripExportRequest.fileName` names the file "Trip d MMM HHmm". Because the name has spaces, file lookups use `path(percentEncoded: false)` (share clean-up and the export's name check), and the preview reads the file's data.
   - `TripSummaryMap` uses a muted dark `MKMapSnapshotter` (464 × 160 points at 2×), framed on the recorded sections (at least 500 m, padded to the shape). It strokes each section separately, with start and end dots. It gives up after eight seconds or with no drawable line, and the picture then uses `RecordedRouteDiagram`, as EXPORT-01 asks for a plain background without a basemap. The footer credits Apple Maps.
   - `TripExportService` now accepts video sessions. `DriveReviewCards.videoCards` shows a secondary Share trip above the speed chart.
   - The trip export layout in `ShareConfirmationView` is no longer reached.

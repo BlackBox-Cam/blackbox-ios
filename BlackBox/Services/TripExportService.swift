@@ -77,7 +77,7 @@ struct TripExportService {
         let stem = name.map { $0.replacingOccurrences(of: "/", with: "-").replacingOccurrences(of: ":", with: "") }
             .flatMap { $0.isEmpty ? nil : $0 } ?? "\(format.fileStem)-\(UUID().uuidString)"
         var url = directory.appending(path: "\(stem).\(format.rawValue)")
-        if FileManager.default.fileExists(atPath: url.path()) {
+        if FileManager.default.fileExists(atPath: url.path(percentEncoded: false)) {
             url = directory.appending(path: "\(stem) \(UUID().uuidString.prefix(4)).\(format.rawValue)")
         }
         do {
