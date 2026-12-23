@@ -243,7 +243,7 @@ final class TripStopTracker {
 /// The first value given to `finish`; later ones are ignored. Everything runs on the main
 /// actor, so no locking is needed.
 @MainActor
-private final class FirstResult<Value> {
+private final class FirstResult<Value: Sendable> {
     private var continuation: CheckedContinuation<Value?, Never>?
     private var result: Value??
 
