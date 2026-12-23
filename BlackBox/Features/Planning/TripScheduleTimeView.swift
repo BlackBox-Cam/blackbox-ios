@@ -18,12 +18,18 @@ struct TripScheduleTimeView: View {
     }
 
     init(existing: TripSchedule?, startName: String, recordsVideo: Bool, onConfirm: @escaping (Date, TimeZone) -> Void) {
-        let defaultDate = Date.now.addingTimeInterval(15 * 60)
+        let defaultDate = Self.wholeMinute(Date.now.addingTimeInterval(15 * 60))
         _date = State(initialValue: existing.flatMap { $0.scheduledAt > .now ? $0.scheduledAt : nil } ?? defaultDate)
         timeZone = existing?.displayTimeZone ?? .current
         self.startName = startName
         self.recordsVideo = recordsVideo
         self.onConfirm = onConfirm
+    }
+
+    /// `date` with its seconds dropped. Every time zone offset in use is a whole number of
+    /// minutes, so this is the start of the minute wherever the trip is.
+    static func wholeMinute(_ date: Date) -> Date {
+        Date(timeIntervalSinceReferenceDate: (date.timeIntervalSinceReferenceDate / 60).rounded(.down) * 60)
     }
 
     private var calendar: Calendar {
@@ -109,7 +115,9 @@ struct TripScheduleTimeView: View {
                     note(Icon.info, "You’ll get a reminder 10 minutes before. iOS can start the trip a few minutes late.")
                 }
 
-                Button("Schedule for \(time)") { onConfirm(date, timeZone) }
+                // The pickers keep the seconds of when the sheet opened; a trip set for 07:30
+                // should start at 07:30:00, not 07:30:52.
+                Button("Schedule for \(time)") { onConfirm(Self.wholeMinute(date), timeZone) }
                     .buttonStyle(.blackBox(.primary))
                     .disabled(date <= .now)
                     .padding(.top, Spacing.s4)

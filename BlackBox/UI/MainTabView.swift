@@ -63,6 +63,9 @@ struct MainTabView: View {
         )) {
             await container.plannedAutomation.watchScheduleLocations()
         }
+        .task(id: ScheduleTimeKey(revision: container.plannedAutomation.armRevision, phase: scenePhase)) {
+            await container.plannedAutomation.watchArmedStart()
+        }
         .task(id: ScheduleTimeKey(revision: container.plannedAutomation.scheduleRevision, phase: scenePhase)) {
             await container.plannedAutomation.watchScheduleTimes()
         }

@@ -347,7 +347,7 @@ private extension PlanPreviewView {
     var automaticDetail: String {
         guard viewModel.automatic else { return "You start and stop this trip yourself." }
         if viewModel.stops.isEmpty {
-            return "Starts near \(start.name), stops at \(end.name). Needs location access set to “Always”."
+            return "Starts as you drive off from \(start.name), stops at \(end.name). Needs location access set to “Always”."
         }
         return "Stops are logged on the way. Only \(end.name) ends the trip. Needs location access set to “Always”."
     }

@@ -4,6 +4,12 @@ import Observation
 import UIKit
 
 /// Region events wake verification. Raw boundary crossings never start or stop a drive.
+///
+/// An armed automatic trip starts when you drive off from its start (`PlannedTripDeparture`).
+/// While the app is open, a continuous GPS feed watches for that; in the background, region
+/// events wake a short GPS check. Arrival is checked on the trip's own GPS fixes as they're
+/// recorded, so it doesn't depend on region events or on a location stream that pauses when
+/// you park.
 @MainActor
 @Observable
 final class PlannedTripAutomation {
@@ -27,6 +33,13 @@ final class PlannedTripAutomation {
     }
 
     private(set) var scheduleRevision = 0
+    /// Changes whenever the armed target changes, so the app restarts `watchArmedStart()`.
+    private(set) var armRevision = 0
+    @ObservationIgnored private let scheduleFeed = ContinuousLocationFeed()
+    @ObservationIgnored private let startFeed = ContinuousLocationFeed()
+    @ObservationIgnored private var departure = PlannedTripDeparture()
+    @ObservationIgnored private var arrivalDwell = PlannedTripDwell()
+    @ObservationIgnored private var isTransitioning = false
     @ObservationIgnored private var scheduleFix: CLLocation?
     private let scheduleRegions = TripScheduleRegions()
     @ObservationIgnored private var scheduleWake: CLBackgroundActivitySession?
@@ -113,14 +126,32 @@ final class PlannedTripAutomation {
     func watchScheduleLocations() async {
         guard let schedules = try? await database.fetchTripSchedules(),
               schedules.contains(where: { $0.status == .scheduled || $0.status == .waitingForArrival }) else { return }
-        do {
-            for try await update in CLLocationUpdate.liveUpdates(.automotiveNavigation) {
-                guard !Task.isCancelled else { return }
-                if update.authorizationDenied || update.authorizationDeniedGlobally { return }
-                if let fix = update.location { scheduleFix = fix }
-                await evaluateSchedules()
+        guard tracking.authorizationStatus == .authorizedWhenInUse || tracking.authorizationStatus == .authorizedAlways
+        else { return }
+        for await fix in scheduleFeed.locations() {
+            guard !Task.isCancelled else { return }
+            scheduleFix = fix
+            await evaluateSchedules()
+        }
+    }
+
+    /// While the app is open with an armed automatic trip, watches GPS for you driving off from
+    /// its start.
+    func watchArmedStart() async {
+        guard case .start(let plan) = target, UIApplication.shared.applicationState == .active,
+              tracking.authorizationStatus == .authorizedWhenInUse || tracking.authorizationStatus == .authorizedAlways
+        else { return }
+        let armed = Target.start(plan)
+        let start = CLLocation(latitude: plan.start.latitude, longitude: plan.start.longitude)
+        for await fix in startFeed.locations() {
+            guard !Task.isCancelled, target?.id == armed.id else { return }
+            guard UIApplication.shared.applicationState == .active else { continue }
+            if departure.accepts(distance: fix.distance(from: start), accuracy: fix.horizontalAccuracy,
+                                 fixTime: fix.timestamp, now: .now) {
+                await transition(armed)
+                return
             }
-        } catch {}
+        }
     }
 
     func watchScheduleTimes() async {
@@ -171,6 +202,7 @@ final class PlannedTripAutomation {
         guard plan.automatic == true else { return }
         stopAtArrival = stop
         hasLeftDestination = false
+        arrivalDwell = PlannedTripDwell()
         await configure(.arrival(plan, sessionID: sessionID, startedAt: startedAt))
     }
 
@@ -181,8 +213,28 @@ final class PlannedTripAutomation {
     }
 
     func receiveStopFix(_ fix: TripTraceFix, sessionID: String) async {
-        guard let stopTracker, stopTracker.sessionID == sessionID else { return }
-        await stopTracker.receive(fix)
+        if let stopTracker, stopTracker.sessionID == sessionID {
+            await stopTracker.receive(fix)
+        }
+        await checkArrival(fix, sessionID: sessionID)
+    }
+
+    /// Stops an automatic trip once you've left the destination area, come back, and stayed
+    /// there for eight seconds at walking speed or slower.
+    private func checkArrival(_ fix: TripTraceFix, sessionID: String) async {
+        guard let target, case .arrival(let plan, let activeID, let startedAt) = target, activeID == sessionID,
+              fix.timestamp.timeIntervalSince(startedAt) >= 30 else { return }
+        let end = CLLocation(latitude: plan.end.latitude, longitude: plan.end.longitude)
+        let distance = CLLocation(latitude: fix.latitude, longitude: fix.longitude).distance(from: end)
+        if distance - fix.accuracyMetres > PlannedTripDwell.radius { hasLeftDestination = true }
+        guard hasLeftDestination else { return }
+        // A parked phone often reports no speed; the eight seconds inside the area still apply.
+        if arrivalDwell.accepts(
+            distance: distance, accuracy: fix.accuracyMetres, speed: fix.speedMetresPerSecond ?? 0,
+            fixTime: fix.timestamp, now: .now, clock: .now, arrival: true
+        ) {
+            await transition(target)
+        }
     }
 
     func deliverScheduleEvents() async {
@@ -233,7 +285,11 @@ final class PlannedTripAutomation {
         let revision = configurationRevision
         let oldID = target?.id
         target = next
-        if oldID != next?.id { stopVerification() }
+        if oldID != next?.id {
+            stopVerification()
+            departure = PlannedTripDeparture()
+            armRevision += 1
+        }
 
         if monitor == nil {
             if openingMonitor == nil {
@@ -289,9 +345,18 @@ final class PlannedTripAutomation {
         switch event.state {
         case .unsatisfied:
             stopVerification()
-            if case .arrival = target { hasLeftDestination = true }
+            switch target {
+            case .arrival: hasLeftDestination = true
+            case .start: if departure.hasBeenInside { startVerification(target) }
+            }
         case .satisfied:
-            if case .arrival = target, !hasLeftDestination { return }
+            if case .start = target {
+                // At the start: the trip begins once you drive off.
+                departure.noteInside()
+                stopVerification()
+                return
+            }
+            if !hasLeftDestination { return }
             startVerification(target)
         default:
             stopVerification()
@@ -317,6 +382,14 @@ final class PlannedTripAutomation {
                           self.verificationRevision == revision else { return }
                     if update.authorizationDenied || update.authorizationDeniedGlobally { break }
                     guard let fix = update.location else { continue }
+                    if case .start = target {
+                        if self.departure.accepts(distance: fix.distance(from: destination), accuracy: fix.horizontalAccuracy,
+                                                  fixTime: fix.timestamp, now: .now) {
+                            await self.transition(target)
+                            return
+                        }
+                        continue
+                    }
                     let arrival: Bool
                     if case .arrival(_, _, let startedAt) = target {
                         arrival = true
@@ -354,6 +427,10 @@ final class PlannedTripAutomation {
     }
 
     private func transition(_ target: Target) async {
+        // GPS checks in the foreground, in the background and on the trip can all finish at once.
+        guard !isTransitioning else { return }
+        isTransitioning = true
+        defer { isTransitioning = false }
         // Do not cancel the task while it is handing off to the shared trip controller.
         verificationTask = nil
         timeoutTask?.cancel()

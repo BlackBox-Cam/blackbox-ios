@@ -68,7 +68,7 @@ struct HomeArmedTripCard: View {
                     .textStyle(.button)
                     .foregroundStyle(Palette.ink)
                 Text(isAutomatic
-                     ? "Starts when you get near \(plan.start.name) and stops when you arrive. If the app is in the background, it records the trip without video."
+                     ? "Starts as you drive off from \(plan.start.name) and stops when you arrive. If the app is in the background, it records the trip without video."
                      : "Starts when you tap Start now. It won’t start or stop by itself.")
                     .textStyle(.label, weight: .medium)
                     .foregroundStyle(Palette.inkMuted)

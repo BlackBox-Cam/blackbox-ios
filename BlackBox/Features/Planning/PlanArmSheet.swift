@@ -21,7 +21,7 @@ struct PlanArmSheet: View {
             row(
                 icon: Icon.gps,
                 title: "Starts near \(start.name)",
-                detail: "Recording begins on its own as you reach the start. You can also tap Start now."
+                detail: "Recording begins on its own as you drive off from the start. You can also tap Start now."
             )
             if mode == .video {
                 row(

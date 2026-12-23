@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Automatic start and stop, and scheduled start times
+
+- **Scheduled trips start on the minute.** The time picker kept the seconds of when the sheet opened, so a trip set for 07:30 could be saved as 07:30:52. Times are now saved on the whole minute.
+- **Arrival now stops an automatic trip.** It is checked on the trip's own GPS as it records. You need to have left the destination area, come back, and stayed there for 8 seconds at walking speed or slower. Before, it waited for an iOS region event, then used a location stream that pauses once the phone is still, which is exactly when you've parked.
+- **An armed automatic trip starts when you drive off from its start,** once you've been at the start. Before, it was meant to start as you arrived, and that depended on the same region events.
+  - While the app is open, BlackBox watches GPS continuously for this.
+  - In the background, a region exit wakes a short GPS check. This needs location access set to Always, and records without video.
+- Scheduled trips use the same continuous GPS while the app is open, so standing still at the start no longer delays the check.
+- The planner, arm sheet and Home card now say the trip starts as you drive off.
+
 ## 2026-12-23 — Route maps: tapping fixed, drag to scrub
 
 - Tapping the route on View route and Play from a place now lands anywhere on the line. Before, a tap only counted within 36 points of a recorded GPS point, so taps between far-apart points missed.
