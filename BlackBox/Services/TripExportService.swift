@@ -42,7 +42,10 @@ struct TripExportService {
                 total: allStops.count
             )
             var mapImage: UIImage?
-            if let route { mapImage = await TripSummaryMap.image(for: route) }
+            if let route {
+                let pins = TripStopPin.pins(stops: allStops) { stop in loadedVisits.first { $0.id == stop.id } }
+                mapImage = await TripSummaryMap.image(for: route, stops: pins)
+            }
             let view = TripSummaryExportImage(
                 session: session, route: route, metrics: request.metrics,
                 places: loadedPlan.map { (start: $0.start.name, end: $0.end.name) }, stops: stops,

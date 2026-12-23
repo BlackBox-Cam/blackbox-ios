@@ -498,4 +498,5 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
 - **Stops on maps.** `TripStopPin.pins(stops:visit:)` (in `UI/Components/TripStopPins.swift`) numbers the trip's stops and gives each a state (planned, reached or skipped) from its visit. `TripStopAnnotations` draws them as `ItineraryMarker`s.
   - **Live map:** `LiveTrackingMap` takes the pins from the trip's `TripStopTracker`.
   - **After the trip:** `RecordedRoutePreview` and `RouteMapScreen` take `RecordedRouteViewModel.stopPins`.
+  - **Summary picture:** `TripSummaryMap.image(for:stops:)` frames the snapshot on the route and the stops. It draws each stop with Core Graphics, using a `Sendable` `StopMark` copy, because the drawing runs off the main actor. `TripExportService` builds the pins from the planned and added stops and their visits.
 

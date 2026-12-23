@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 ## 2026-12-23 — Stops on the maps
 
 - Trip stops, planned and added, are now drawn on the Trip Only live map, the route card on the summary and in History, and the full route map. Each is a numbered marker like those in the Stops list: filled once reached, outlined while still ahead, grey if skipped. Before, no map drew stops after planning.
-- Still not drawn: the summary picture's map.
+- The summary picture's map draws them too, in the same style, and its framing widens so every stop fits.
 
 ## 2026-12-23 — Adding stops during a trip
 
