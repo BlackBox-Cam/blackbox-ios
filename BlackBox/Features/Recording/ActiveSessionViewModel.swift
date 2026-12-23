@@ -22,6 +22,12 @@ final class ActiveSessionViewModel {
     private(set) var elapsedSeconds: Int = 0
     private(set) var completedSessionID: String?
     private(set) var bookmarkMessage: String?
+    private(set) var isRecoveredPause = false
+    private(set) var recoveryError: String?
+    private(set) var saveError: String?
+    private var pendingCompletion: Session?
+    var needsSaveRetry: Bool { pendingCompletion != nil }
+    @ObservationIgnored private var recoveredRecording: RecoveredStopTrip?
     private(set) var showsIncidentPilot = false
     @ObservationIgnored private var incidentPilot: IncidentPilot?
     @ObservationIgnored private var isCaptureInterrupted = false
@@ -245,6 +251,24 @@ final class ActiveSessionViewModel {
         return "\(formattedFactor)×"
     }
 
+    func restorePausedTrip(_ trip: RecoveredStopTrip) {
+        let session = trip.session
+        currentSessionID = session.id
+        recordedDuration = .seconds(session.activeDurationSeconds ?? 0)
+        elapsedSeconds = Int(recordedDuration.components.seconds)
+        pauseBoundaries = [session.lastRecordedAt ?? session.startTime]
+        finalizedChunkURLs = MediaPathResolver.resolveChunkURLs(for: trip.chunks)
+        lastSegmentSavedAt = trip.chunks.map(\.endTime).max()
+        traceRecorder = TripTraceRecorder(recovering: trip, database: database)
+        recoveredRecording = trip
+        isRecoveredPause = true
+        sessionState = .paused
+        retainWhileRecording(self)
+    }
+
+    func dismissRecoveryError() { recoveryError = nil }
+    func dismissSaveError() { saveError = nil }
+
     func onAppear(planID: String? = nil, reason: TripStartReason = .manual) async -> String? {
         guard sessionState == .idle, !Task.isCancelled else { return nil }
         let session: Session
@@ -377,7 +401,7 @@ final class ActiveSessionViewModel {
     }
 
     func markMoment() async {
-        guard !isStopping, !isMarkingMoment, let id = currentSessionID,
+        guard !isStopping, pendingCompletion == nil, !isMarkingMoment, let id = currentSessionID,
               sessionState == .recording || sessionState == .paused else { return }
         let timestamp = Date.now
         let fix = traceRecorder?.latestAcceptedFix
@@ -437,7 +461,7 @@ final class ActiveSessionViewModel {
     }
 
     func togglePause() {
-        guard !isStopping else { return }
+        guard !isStopping, pendingCompletion == nil else { return }
         switch sessionState {
         case .recording:
             let pausedAt = Date.now
@@ -484,13 +508,32 @@ final class ActiveSessionViewModel {
         await pendingRotation?.value
         pauseTask = nil
         guard !Task.isCancelled, !isStopping else { return }
+        let recovered = recoveredRecording
+        if recovered != nil { await refreshStorageWarningState() }
+        guard !Task.isCancelled, !isStopping else { return }
         if case .critical = storageWarningState {
             isPausedForStorage = true
             return
         }
 
+        if let recovered {
+            do {
+                try await prepareRecoveredRecording(recovered)
+            } catch is CancellationError {
+                if recordsAudio { await audioSessionService.deactivate() }
+                return
+            } catch {
+                if recordsAudio { await audioSessionService.deactivate() }
+                recoveryError = error.localizedDescription
+                return
+            }
+        }
+
         let dimensions = await captureVideoDimensions()
-        guard !Task.isCancelled, !isStopping else { return }
+        guard !Task.isCancelled, !isStopping else {
+            if recovered != nil, recordsAudio { await audioSessionService.deactivate() }
+            return
+        }
         let nextChunkIndex = chunkIndex + 1
         let outputURL = makeChunkOutputURL(index: nextChunkIndex)
         videoLocationOverlay?.resume(at: .now)
@@ -498,6 +541,10 @@ final class ActiveSessionViewModel {
             outputURL: outputURL, width: dimensions.width, height: dimensions.height
         ) else {
             logger.error("Failed to resume writing.")
+            if recovered != nil {
+                if recordsAudio { await audioSessionService.deactivate() }
+                recoveryError = "The video recorder could not resume. You can still save the drive."
+            }
             return
         }
 
@@ -515,7 +562,24 @@ final class ActiveSessionViewModel {
         setIdleTimerDisabled(true, reason: "resume recording")
         startTimerIfNeeded()
         startChunkRotationIfNeeded()
+        if let recovered {
+            recoveredRecording = nil
+            isRecoveredPause = false
+            startRecoveredRecording(recovered)
+        }
         await saveRecordingPause(false, at: now)
+        if let recovered {
+            await plannedAutomation?.didStart(
+                planID: recovered.plan.id, sessionID: recovered.session.id, startedAt: recovered.session.startTime,
+                isActive: { [weak self] in
+                    self?.currentSessionID == recovered.session.id && self?.sessionState == .recording && self?.isStopping == false
+                },
+                stop: { [weak self] in
+                    guard let self else { return }
+                    self.completedSessionID = await self.stopSession(reason: .arrival)
+                }
+            )
+        }
     }
 
     private func saveRecordingPause(_ paused: Bool, at date: Date) async {
@@ -533,16 +597,52 @@ final class ActiveSessionViewModel {
         await stopSession(reason: .manual)
     }
 
+    private func prepareRecoveredRecording(_ trip: RecoveredStopTrip) async throws {
+        try checkRecordingStartup()
+        recordsAudio = try await cameraService.prepareForRecording(withAudio: requestsAudio)
+        try checkRecordingStartup()
+        guard !isStopping else { throw CancellationError() }
+        let directories = try await storageService.createSessionDirectories(sessionId: trip.session.id)
+        try checkRecordingStartup()
+        guard !isStopping else { throw CancellationError() }
+        sessionDirectories = directories
+        if recordsAudio { await audioSessionService.activateForRecording() }
+        try checkRecordingStartup()
+        guard !isStopping else { throw CancellationError() }
+        recordingBaseTimestamp = "resume-\(UUID().uuidString)"
+        userMuted = !recordsAudio
+        cameraService.engine.setPreferredBackCameraRotation(UIDevice.current.orientation == .landscapeRight ? 180 : 0)
+        let showsLocation = trip.session.videoLocationEnabled ?? true
+        cameraService.engine.resetHUD(showsLocation: showsLocation)
+        videoLocationOverlay = showsLocation ? VideoLocationOverlay(engine: cameraService.engine) : nil
+    }
+
+    private func startRecoveredRecording(_ trip: RecoveredStopTrip) {
+        let sessionID = trip.session.id
+        traceRecorder?.start(updates: locationService.traceLocations()) { [weak plannedAutomation] fix in
+            await plannedAutomation?.receiveStopFix(fix, sessionID: sessionID)
+        }
+        locationService.requestPermission()
+        locationService.startUpdating()
+        cameraService.start()
+        thermalMonitor.startMonitoring()
+        startThermalMonitoringIfNeeded()
+        startLocationLoggingIfNeeded()
+        startSpeedMonitoringIfNeeded()
+    }
+
     private func stopSession(reason: TripStopReason) async -> String? {
-        guard !isStopping, let id = currentSessionID,
-              let session = tripController.claimStop(id: id) else { return nil }
+        guard !isStopping else { return nil }
+        isStopping = true
+        defer { isStopping = false }
+        if let pendingCompletion { return await persistCompletedSession(pendingCompletion) }
+        guard let id = currentSessionID, let session = tripController.claimStop(id: id) else { return nil }
 
         let stoppedAt = Date.now
-        isStopping = true
         stopIncidentPilot()
-        defer { isStopping = false }
         closeRecordingSpan()
         traceRecorder?.pause(at: stoppedAt)
+        await plannedAutomation?.willStop(sessionID: session.id)
         taskBag.cancelAutoStopTask()
         taskBag.cancelChunkRotationTask()
         taskBag.cancelLocationLogTask()
@@ -563,8 +663,9 @@ final class ActiveSessionViewModel {
         await logCurrentLocation()
 
         cameraService.stop()
-        let overlayIncomplete = cameraService.engine.videoOverlayIncomplete
-        let videoLocationEnabled = videoLocationOverlay != nil
+        let overlayIncomplete = cameraService.engine.videoOverlayIncomplete || session.videoOverlayIncomplete == true
+        let videoLocationEnabled = videoLocationOverlay != nil || session.videoLocationEnabled == true
+            || (recoveredRecording != nil && session.videoLocationEnabled == nil)
         videoLocationOverlay = nil
         cameraService.engine.resetHUD()
         locationService.stopUpdating()
@@ -592,7 +693,7 @@ final class ActiveSessionViewModel {
         completed.videoLocationEnabled = videoLocationEnabled
         completed.activeDurationSeconds = activeDurationSeconds
         completed.lastRecordedAt = sessionState == .paused ? pauseBoundaries.last : stoppedAt
-        completed.topSpeedKmh = speedService.topSpeedKmh
+        completed.topSpeedKmh = max(session.topSpeedKmh, speedService.topSpeedKmh)
         completed.averageSpeedKmh = await calculateAverageSpeed(sessionId: session.id)
         let distance = traceResult?.distance ?? .unavailable
         completed.totalDistanceMetres = distance.metres
@@ -600,9 +701,14 @@ final class ActiveSessionViewModel {
         completed.totalFileSizeBytes = finalizedChunkURLs.reduce(into: Int64(0)) { total, url in
             total += Int64((try? url.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0)
         }
+        pendingCompletion = completed
+        return await persistCompletedSession(completed)
+    }
+
+    private func persistCompletedSession(_ completed: Session) async -> String? {
         do {
             try await tripController.finish(completed)
-            if reason == .arrival { await plannedAutomation?.deliverScheduleEvents() }
+            if completed.stopReason == .arrival { await plannedAutomation?.deliverScheduleEvents() }
             if completed.usesDualCamera == true {
                 let completedID = completed.id
                 Task { [database, storageService, logger] in
@@ -617,12 +723,18 @@ final class ActiveSessionViewModel {
             }
         } catch {
             logger.error("Failed to finalize Session: \(String(describing: error), privacy: .public)")
-            tripController.releaseFailedStop(id: completed.id)
+            sessionState = .paused
+            saveError = "The recording files are still on this phone. Try saving the drive again."
+            return nil
         }
+        pendingCompletion = nil
+        saveError = nil
         sessionState = .completed(completed)
-        await plannedAutomation?.didStop(sessionID: session.id, at: stoppedAt)
+        await plannedAutomation?.didStop(sessionID: completed.id)
 
         currentSessionID = nil
+        recoveredRecording = nil
+        isRecoveredPause = false
         retainWhileRecording(nil)
         sessionDirectories = nil
         recordingBaseTimestamp = nil
@@ -640,7 +752,7 @@ final class ActiveSessionViewModel {
         currentSpeed = speedService.currentSpeedFormatted
         updateHUDSpeedText()
         isThermallyThrottled = false
-        return session.id
+        return completed.id
     }
 
     private func startRecording(session: Session) async -> Bool {
@@ -687,6 +799,11 @@ final class ActiveSessionViewModel {
         videoLocationOverlay = showsLocation ? VideoLocationOverlay(engine: cameraService.engine) : nil
 
         tripController.activate(id: session.id)
+        do {
+            try await tripController.recordVideoLocationPreference(showsLocation, id: session.id)
+        } catch {
+            logger.error("Could not checkpoint video location preference.")
+        }
         let traceRecorder = TripTraceRecorder(sessionID: session.id, startedAt: .now, database: database)
         self.traceRecorder = traceRecorder
         traceRecorder.start(updates: locationService.traceLocations()) { [weak plannedAutomation] fix in

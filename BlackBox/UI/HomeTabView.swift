@@ -3,6 +3,7 @@ import CoreLocation
 import SwiftUI
 
 struct HomeTabView: View {
+    @Environment(\.scenePhase) private var scenePhase
     @State private var coordinator = RecordingCoordinator()
     @State private var shareErrorMessage: String?
     @State private var confirmsVideoLocation = false
@@ -142,6 +143,10 @@ struct HomeTabView: View {
                         )
                     }
                 }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active, let recovered = container.recoveredVideoTrip else { return }
+            coordinator.startSession(dualCamera: recovered.session.usesDualCamera == true)
         }
         .task(id: routeToReuse?.id) {
             guard let plan = routeToReuse else { return }
@@ -284,7 +289,11 @@ private extension HomeTabView {
     }
 
     func startTripOnly() {
-        beginTrip(nil)
+        if container.trackingTrip.ownsDrive {
+            coordinator.showTrackingTrip()
+        } else {
+            beginTrip(nil)
+        }
     }
 
     /// Every way into a trip without video. With location off it can't record anything, so say

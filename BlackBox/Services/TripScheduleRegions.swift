@@ -15,9 +15,9 @@ final class TripScheduleRegions {
         let current = revision
         let monitor = await openMonitor()
         guard current == revision, !Task.isCancelled else { return }
-        // Reserve one of Core Location's 20 conditions for ordinary plan automation.
-        let eligible = schedules.filter { $0.status == .scheduled || $0.status == .waitingForArrival }.prefix(19)
-        let expected = Dictionary(uniqueKeysWithValues: eligible.map { (identifier($0), $0.plan.start) })
+        let expected = Dictionary(uniqueKeysWithValues: Self.monitoredSchedules(schedules).map {
+            (identifier($0), $0.plan.start)
+        })
         let installed = await monitor.identifiers
         for id in installed where expected[id] == nil {
             guard current == revision, !Task.isCancelled else { return }
@@ -29,6 +29,24 @@ final class TripScheduleRegions {
             let condition = CLMonitor.CircularGeographicCondition(center: center, radius: PlannedTripDwell.radius)
             await monitor.add(condition, identifier: id)
         }
+    }
+
+    nonisolated static func monitoredSchedules(_ schedules: [TripSchedule]) -> [TripSchedule] {
+        struct Origin: Hashable {
+            let latitude: Double
+            let longitude: Double
+        }
+
+        var origins: Set<Origin> = []
+        var monitored: [TripSchedule] = []
+        // Core Location allows 20 conditions. Reserve one for the ordinary armed plan.
+        for schedule in schedules where schedule.status == .scheduled || schedule.status == .waitingForArrival {
+            let endpoint = schedule.plan.start
+            let origin = Origin(latitude: endpoint.latitude, longitude: endpoint.longitude)
+            if origins.insert(origin).inserted { monitored.append(schedule) }
+            if monitored.count == 19 { break }
+        }
+        return monitored
     }
 
     func watch(onRegionEvent: @MainActor () async -> Void) async {

@@ -169,8 +169,7 @@ final class ShareService {
     private func shareExportURL(for session: Session, role: TripVideoRole) -> URL {
         let safeStem = session.startTime.formatted(.iso8601.year().month().day().time(includingFractionalSeconds: false))
             .replacing(":", with: "-")
-        let directory = URL.temporaryDirectory
-            .appending(path: "BlackBoxShares", directoryHint: .isDirectory)
+        let directory = TemporaryShareFiles.directory()
 
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         return directory.appending(path: "Session-\(safeStem)-\(role.rawValue)-\(UUID().uuidString).mp4")
@@ -230,9 +229,7 @@ final class ShareService {
     }
 
     private func cleanupURLs(for fileURL: URL) -> [URL] {
-        let shareDirectory = URL.temporaryDirectory
-            .appending(path: "BlackBoxShares", directoryHint: .isDirectory)
-            .standardizedFileURL
+        let shareDirectory = TemporaryShareFiles.directory()
         let standardizedURL = fileURL.standardizedFileURL
 
         guard standardizedURL.deletingLastPathComponent() == shareDirectory else {

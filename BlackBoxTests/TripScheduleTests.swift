@@ -6,6 +6,25 @@ import Testing
 
 @MainActor
 struct TripScheduleTests {
+    @Test func schedulesAtTheSameOriginShareAMonitorCondition() {
+        let now = Date.now
+        func schedule(_ index: Int, longitude: Double, status: TripSchedule.Status = .scheduled) -> TripSchedule {
+            let point = PlannedTrip.Endpoint(latitude: 5.6, longitude: longitude, name: "Origin \(index)")
+            let plan = PlannedTrip(start: point, end: point, requestedMode: .noMedia)
+            return TripSchedule(
+                id: "schedule-\(index)", revision: 1, confirmationOrder: Int64(index), confirmedAt: now,
+                scheduledAt: now.addingTimeInterval(Double(index)), timeZoneID: "GMT",
+                plan: plan, status: status, actualStart: nil, observedOutside: false
+            )
+        }
+
+        let duplicates = (0..<20).map { schedule($0, longitude: -0.2) }
+        let conflict = schedule(20, longitude: -0.1, status: .conflict)
+        let distinct = (21...42).map { schedule($0, longitude: Double($0)) }
+        let monitored = TripScheduleRegions.monitoredSchedules(duplicates + [conflict] + distinct)
+        #expect(monitored.map(\.id) == [duplicates[0].id] + distinct.prefix(18).map(\.id))
+    }
+
     @Test func revisionedSchedulesShareTripClaimWithoutConsumingTheOrdinaryPlan() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
@@ -104,5 +123,48 @@ struct TripScheduleTests {
         await observe(start.longitude + 0.01, seconds: 9)
         for seconds in [10, 14, 18] { await observe(start.longitude, seconds: seconds) }
         #expect(offered == [early.plan.id])
+        #expect(try await database.cancelTripSchedule(early))
+
+        let lateTime = due.addingTimeInterval(180)
+        let late = try #require(await database.confirmTripSchedule(plan: plan, at: lateTime, timeZone: zone, replacing: nil))
+        await evaluator.evaluate(fix: nil, now: lateTime, clock: clock) { _ in
+            Issue.record("A due trip with no verified fix must wait.")
+            return false
+        }
+        let waiting = try await database.fetchTripSchedules().first { $0.id == late.id }
+        #expect(waiting?.status == .waitingForArrival)
+
+        var lateOffers: [String] = []
+        func verifyLate(at seconds: TimeInterval, ownerAvailable: Bool) async {
+            let time = lateTime.addingTimeInterval(seconds)
+            let fix = CLLocation(
+                coordinate: .init(latitude: start.latitude, longitude: start.longitude),
+                altitude: 0, horizontalAccuracy: 5, verticalAccuracy: 5, timestamp: time
+            )
+            await evaluator.evaluate(fix: fix, now: time, clock: clock.advanced(by: .seconds(seconds))) { plan in
+                if ownerAvailable { lateOffers.append(plan.id) }
+                return ownerAvailable
+            }
+        }
+
+        for seconds in [1.0, 5, 9] { await verifyLate(at: seconds, ownerAvailable: false) }
+        await verifyLate(at: 20, ownerAvailable: true)
+        #expect(lateOffers.isEmpty)
+        for seconds in [24.0, 28] { await verifyLate(at: seconds, ownerAvailable: true) }
+        #expect(lateOffers == [late.plan.id])
+        #expect(try await database.cancelTripSchedule(late))
+
+        let overlapTime = lateTime.addingTimeInterval(60)
+        let overlap = try #require(await database.confirmTripSchedule(
+            plan: plan, at: overlapTime, timeZone: zone, replacing: nil
+        ))
+        let paused = Session(startTime: overlapTime.addingTimeInterval(-10), status: "paused", recordingMode: .noMedia)
+        try await database.saveSession(paused)
+        await evaluator.evaluate(fix: nil, now: overlapTime, clock: clock) { _ in
+            Issue.record("A paused recording owns the trip slot.")
+            return false
+        }
+        let missed = try await database.fetchTripSchedules().first { $0.id == overlap.id }
+        #expect(missed?.status == .conflict)
     }
 }

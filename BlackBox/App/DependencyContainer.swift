@@ -28,6 +28,7 @@ final class DependencyContainer {
     let tripController: TripController
     let trackingTrip: TrackingTripController
     let plannedAutomation: PlannedTripAutomation
+    private(set) var recoveredVideoTrip: RecoveredStopTrip?
     private var activeVideoTrip: ActiveSessionViewModel?
     let cameraService: CameraService
     let locationService: LocationServiceProtocol
@@ -131,13 +132,24 @@ final class DependencyContainer {
         )
     }
 
+    func restorePausedTrip(_ trip: RecoveredStopTrip) {
+        tripController.restorePausedTrip(trip.session)
+        plannedAutomation.restoreStopTracker(trip)
+        switch trip.session.recordingMode {
+        case .noMedia:
+            trackingTrip.restorePausedTrip(trip)
+        case .video:
+            recoveredVideoTrip = trip
+        }
+    }
+
     func makeActiveSessionViewModel(dualCamera: Bool = false) -> ActiveSessionViewModel {
         if let activeVideoTrip { return activeVideoTrip }
         applySettings()
         let recordingCamera = dualCamera
             ? CameraService(engine: CaptureEngine(dualCamera: true), recordingPreset: .compact)
             : cameraService
-        return ActiveSessionViewModel(
+        let viewModel = ActiveSessionViewModel(
             cameraService: recordingCamera,
             locationService: locationService,
             speedService: speedService,
@@ -152,6 +164,11 @@ final class DependencyContainer {
             recordsAudio: appSettings.recordAudio,
             appSettings: appSettings
         )
+        if let recoveredVideoTrip {
+            viewModel.restorePausedTrip(recoveredVideoTrip)
+            self.recoveredVideoTrip = nil
+        }
+        return viewModel
     }
 
     func makeSessionSummaryViewModel(sessionId: String) -> SessionSummaryViewModel {

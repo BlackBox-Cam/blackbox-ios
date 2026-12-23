@@ -61,7 +61,7 @@ struct TripExportService {
         (plan?.stops ?? []).enumerated().compactMap { index, stop in
             guard let visit = visits.first(where: { $0.id == stop.id }),
                   let finish = visit.dwellEnd ?? end else { return nil }
-            let duration = Duration.seconds(max(0, finish.timeIntervalSince(visit.arrival.timestamp)))
+            let duration = Duration.seconds(max(0, finish.timeIntervalSince(visit.arrivalTime)))
                 .formatted(.time(pattern: .hourMinuteSecond))
             return "Stop \(index + 1) · \(duration)"
         }
@@ -69,7 +69,7 @@ struct TripExportService {
 
     @concurrent
     private static func write(_ data: Data, format: TripExportRequest.Format) async throws -> URL {
-        let directory = URL.temporaryDirectory.appending(path: "BlackBoxShares", directoryHint: .isDirectory)
+        let directory = TemporaryShareFiles.directory()
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         let url = directory.appending(path: "\(format.fileStem)-\(UUID().uuidString).\(format.rawValue)")
         do {

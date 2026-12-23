@@ -31,7 +31,9 @@ final class PlannedTripAutomation {
     private let scheduleRegions = TripScheduleRegions()
     @ObservationIgnored private var scheduleWake: CLBackgroundActivitySession?
     @ObservationIgnored private var scheduleWakeTimeout: Task<Void, Never>?
-    private let scheduleEvaluator: ScheduledTripEvaluator
+    @ObservationIgnored private lazy var scheduleEvaluator = ScheduledTripEvaluator(database: database) { [weak self] in
+        await self?.reconcileScheduleRegions()
+    }
     private let scheduleReminders = TripScheduleReminders()
     private var offeredSchedule: (id: String, until: Date)?
 
@@ -56,7 +58,6 @@ final class PlannedTripAutomation {
         self.database = database
         self.tracking = tracking
         self.trips = trips
-        scheduleEvaluator = ScheduledTripEvaluator(database: database)
     }
 
     isolated deinit {
@@ -71,6 +72,7 @@ final class PlannedTripAutomation {
 
     func restore() async {
         if case .arrival = target { return }
+        if stopTracker != nil { return }
         let revision = configurationRevision
         guard let plan = try? await database.fetchArmedPlan(), revision == configurationRevision else {
             if revision == configurationRevision { await configure(nil) }
@@ -163,13 +165,19 @@ final class PlannedTripAutomation {
             await deliverScheduleEvents()
         }
         guard isActive() else { return }
-        if !plan.stops.isEmpty {
+        if !plan.stops.isEmpty, stopTracker?.sessionID != sessionID {
             stopTracker = TripStopTracker(sessionID: sessionID, stops: plan.stops, database: database)
         }
         guard plan.automatic == true else { return }
         stopAtArrival = stop
         hasLeftDestination = false
         await configure(.arrival(plan, sessionID: sessionID, startedAt: startedAt))
+    }
+
+    func restoreStopTracker(_ trip: RecoveredStopTrip) {
+        stopTracker = TripStopTracker(
+            sessionID: trip.session.id, stops: trip.plan.stops, database: database, visits: trip.visits
+        )
     }
 
     func receiveStopFix(_ fix: TripTraceFix, sessionID: String) async {
@@ -181,15 +189,22 @@ final class PlannedTripAutomation {
         await scheduleReminders.deliverEvents(database: database)
     }
 
-    func didStop(sessionID: String, at date: Date) async {
+    func willStop(sessionID: String) async {
         if let stopTracker, stopTracker.sessionID == sessionID {
-            await stopTracker.finish(at: date)
-            if self.stopTracker === stopTracker { self.stopTracker = nil }
+            await stopTracker.prepareToFinish()
         }
-        guard case .arrival(_, let activeID, _) = target, activeID == sessionID else { return }
-        stopAtArrival = nil
-        await configure(nil)
-        await restore()
+    }
+
+    func didStop(sessionID: String) async {
+        let ownsStopTracker = stopTracker?.sessionID == sessionID
+        if ownsStopTracker { stopTracker = nil }
+        if case .arrival(_, let activeID, _) = target, activeID == sessionID {
+            stopAtArrival = nil
+            await configure(nil)
+            await restore()
+        } else if ownsStopTracker, target == nil {
+            await restore()
+        }
     }
 
     func takeVideoRequest() async -> PlannedTrip? {

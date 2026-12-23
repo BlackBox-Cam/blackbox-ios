@@ -18,8 +18,12 @@ nonisolated struct TripTraceSampler: Sendable {
     private var nextBoundary: TripTraceFix.Boundary?
     private(set) var isPaused = false
 
-    init(startingAt start: Date) {
+    init(startingAt start: Date, recoveringFrom interruption: Bool = false) {
         earliestTimestamp = start
+        if interruption {
+            isPaused = true
+            nextBoundary = .gpsGap
+        }
     }
 
     mutating func noteGap() {

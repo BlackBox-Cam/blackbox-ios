@@ -43,7 +43,13 @@ struct TrackingTripView: View {
                         }
                     }
                 }
-                if let tracker = controller.stopTracker, controller.state == .recording {
+                if controller.isRecoveredPause {
+                    Text("Recording paused after interruption")
+                        .textStyle(.caption)
+                    Button("Resume GPS recording") { Task { await controller.resumeRecoveredTrip() } }
+                        .buttonStyle(.blackBox(.primary))
+                }
+                if let tracker = controller.stopTracker, controller.state == .recording || controller.isRecoveredPause {
                     TripStopControls(tracker: tracker)
                 }
                 TripControlPanel(

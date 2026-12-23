@@ -38,6 +38,24 @@ final class TripTraceRecorder {
         sampler = TripTraceSampler(startingAt: startedAt)
     }
 
+    init(recovering trip: RecoveredStopTrip, database: DatabaseManagerProtocol, showsLiveRoute: Bool = false) {
+        self.sessionID = trip.session.id
+        self.database = database
+        let start = trip.session.lastRecordedAt ?? trip.session.startTime
+        sampler = TripTraceSampler(startingAt: start, recoveringFrom: true)
+        incompleteCoverage = true
+        for batch in trip.batches {
+            for fix in batch.fixes {
+                committedDistance.append(fix)
+            }
+        }
+        liveDistance = committedDistance
+        sequence = (trip.batches.map(\.sequence).max() ?? -1) + 1
+        if showsLiveRoute {
+            displayFixes = Array(trip.batches.suffix(8).flatMap(\.fixes).suffix(240))
+        }
+    }
+
     isolated deinit {
         updateTask?.cancel()
         timerTask?.cancel()

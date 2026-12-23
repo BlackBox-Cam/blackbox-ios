@@ -924,3 +924,7 @@ Schedule revisions own encrypted itinerary payloads. The existing trip controlle
 ### Incident suggestion pilot
 
 `IncidentPilot` runs only in explicitly enabled Debug sessions. The active video lifecycle starts and stops motion sampling, and `IncidentSignalDetector` evaluates bounded samples without writing raw sensor streams. Pending candidates use per-trip storage with encrypted coordinates. Keep and dismiss resolve a pending candidate in a transaction, with keep inserting a bookmark under the candidate’s stable ID. Trip review checks available footage against the same excerpt window as bookmark trimming.
+
+### Recovering a trip stopped at a waypoint
+
+Startup recovery adopts the newest interrupted planned trip with an open visit as the paused trip owner. It reconstructs the stop tracker from saved visit snapshots. The recorder continues the same trace sequence after an explicit resume and records a boundary at the interruption. The session completion transaction closes any outstanding visits.

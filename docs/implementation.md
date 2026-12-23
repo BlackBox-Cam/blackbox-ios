@@ -413,7 +413,7 @@ Saved trip templates can be created from the planner and opened, edited, renamed
 
 Scheduled trips can be created from a confirmed itinerary and edited or cancelled in the planner. Each schedule keeps its chosen time zone, revision, requested mode, and separate actual start time. A fresh fix gates automatic starts. Early starts require a verified entrance, and missed starts distinguish an overlapping trip from waiting for arrival. Background starts require Always location access and fall back to Trip Only. Local reminders and recording notifications use the saved schedule and durable trip transitions.
 
-Hardware verification remains for locked and background wakes, notifications, and stop detection during real drives. The schedule region monitor registers the earliest 19 eligible origins and reserves a condition for ordinary plan automation. Foreground evaluation considers the full schedule list.
+Hardware verification remains for locked and background wakes, notifications, and stop detection during real drives. The schedule region monitor shares one condition for schedules with the same origin. It registers the earliest 19 distinct eligible origins and reserves a condition for ordinary plan automation. Foreground evaluation considers the full schedule list.
 
 ## Phase 3 M6 — GPS-only trip exports
 
@@ -442,3 +442,11 @@ Keep suggestions disabled for general release. The repository contains synthetic
 - A synthetic file produced by the production GPX encoder passed the [GPX 1.1 schema](https://www.topografix.com/GPX/1/1/) with `xmllint`. GDAL 3.8.5 independently imported six timestamped fixes in three separate segments. The fixture covers the antimeridian, where exported longitudes use −180°.
 - The synthetic Phase 2 fixture drops the Phase 3 schedules, templates, visits, and incident tables before reopening. It checks rollback of a deliberately interrupted migration and preservation of sessions, planned routes, clip provenance, and encrypted trace data.
 - Device evidence remains open for share-sheet export and cancellation, a Phase 2 app upgrade, dual-camera synchronisation and resource budgets, Trip Only capture and permission changes, stop visits, locked schedules and notification delivery, and on-device deletion and recovery. The approved Ghana routing deployment and TestFlight install and upgrade also remain open. The incident-suggestion pilot remains disabled for general release pending reviewed road data.
+
+### Stop visit and export recovery
+
+Manual check-in stores the tap time and the observed fix separately. Arrival, departure and itinerary resume retain their manual or detected source. Previous visits remain readable with unspecified provenance. Finishing a trip closes open visits in the same database write as the completed session. A failed video save can be retried with the same completed snapshot after writers stop.
+
+On cold launch, an unfinished planned drive with an open visit reopens paused under its original trip ID. The saved stop timer and itinerary are available immediately. The driver explicitly resumes the prior recording mode or saves the drive. The recorder retains existing trace batches and begins the next recorded section with a GPS gap. Saved footage stays associated with the original trip, and its previous camera mode remains selected. An interruption without an open stop visit follows the existing completed-trip recovery.
+
+Startup removes abandoned files from the temporary share directory before allowing a new share. Xcode reported 51 passing test runs on the iPhone 18 Pro simulator (iOS 27.0), including stop recovery in both recording modes, trace continuation without a bridged gap, stop provenance, shared schedule regions, late-arrival and conflict checks, and temporary share cleanup. Physical-device recording and sharing checks, the separate historical-build upgrade, Ghana routing, and TestFlight acceptance remain pending.

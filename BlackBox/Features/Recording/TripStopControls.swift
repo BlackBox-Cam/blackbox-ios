@@ -8,7 +8,7 @@ struct TripStopControls: View {
             VStack(alignment: .leading, spacing: Spacing.s6) {
                 if let visit = tracker.activeVisit, let stop = tracker.activeStop {
                     let end = visit.dwellEnd ?? context.date
-                    let duration = max(0, end.timeIntervalSince(visit.arrival.timestamp))
+                    let duration = max(0, end.timeIntervalSince(visit.arrivalTime))
                     Text(stop.endpoint.name)
                         .textStyle(.bodyStrong)
                     Text(Duration.seconds(duration), format: .time(pattern: .hourMinuteSecond))

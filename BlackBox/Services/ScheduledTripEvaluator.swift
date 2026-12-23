@@ -5,14 +5,16 @@ import Foundation
 @MainActor
 final class ScheduledTripEvaluator {
     private let database: DatabaseManagerProtocol
+    private let regionsChanged: @MainActor () async -> Void
     private let reminders = TripScheduleReminders()
     private var dwells: [String: PlannedTripDwell] = [:]
     private var lastFixes: [String: Date] = [:]
     private var verifiedArrivals: Set<String> = []
     private var isEvaluating = false
 
-    init(database: DatabaseManagerProtocol) {
+    init(database: DatabaseManagerProtocol, regionsChanged: @escaping @MainActor () async -> Void = {}) {
         self.database = database
+        self.regionsChanged = regionsChanged
     }
 
     func evaluate(
@@ -76,9 +78,10 @@ final class ScheduledTripEvaluator {
         now: Date, clock: ContinuousClock.Instant
     ) {
         let id = schedule.plan.id
-        guard lastFixes[id].map({ fix.timestamp > $0 }) ?? true else { return }
+        let previous = lastFixes[id]
+        guard previous.map({ fix.timestamp > $0 }) ?? true else { return }
         lastFixes[id] = fix.timestamp
-        if !inside {
+        if !inside || previous.map({ fix.timestamp.timeIntervalSince($0) > 5 }) == true {
             verifiedArrivals.remove(id)
         }
         var dwell = dwells[id] ?? PlannedTripDwell()
@@ -92,6 +95,7 @@ final class ScheduledTripEvaluator {
     private func markMissed(_ schedule: TripSchedule, conflict: Bool) async {
         if (try? await database.markTripScheduleMissed(schedule, conflict: conflict)) == true {
             reminders.cancel(scheduleID: schedule.id)
+            if conflict { await regionsChanged() }
         }
     }
 }

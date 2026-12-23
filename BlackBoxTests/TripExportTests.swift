@@ -7,6 +7,22 @@ import Testing
 
 @MainActor
 struct TripExportTests {
+    @Test func launchCleanupRemovesAbandonedSharesWithoutTouchingOtherFiles() async throws {
+        let root = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let shares = TemporaryShareFiles.directory(in: root)
+        try FileManager.default.createDirectory(at: shares, withIntermediateDirectories: true)
+        let source = root.appending(path: "source.mp4")
+        let abandoned = shares.appending(path: "Trip-Route.gpx")
+        try Data([1]).write(to: source)
+        try Data([2]).write(to: abandoned)
+
+        try await TemporaryShareFiles.recover(in: root)
+        try await TemporaryShareFiles.recover(in: root)
+        #expect(FileManager.default.fileExists(atPath: source.path))
+        #expect(!FileManager.default.fileExists(atPath: abandoned.path))
+    }
+
     @Test func encodesAntimeridianUsingTheGPXLongitudeRange() throws {
         let longitudes = [179.99999, 179.9999999999, 180.0, -180.0]
         let fixes = longitudes.enumerated().map { index, longitude in

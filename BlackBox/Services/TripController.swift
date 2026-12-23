@@ -75,9 +75,21 @@ final class TripController {
         }
     }
 
+    func restorePausedTrip(_ session: Session) {
+        guard case .idle = state, session.status == "paused", session.endTime == nil else { return }
+        state = .active(session)
+    }
+
     func activate(id: String) {
         guard case .starting(let session) = state, session.id == id else { return }
         state = .active(session)
+    }
+
+    func recordVideoLocationPreference(_ enabled: Bool, id: String) async throws {
+        guard case .active(var session) = state, session.id == id else { return }
+        session.videoLocationEnabled = enabled
+        state = .active(session)
+        try await persist(session)
     }
 
     func discardUnstartedTrip(id: String) async throws {
@@ -116,7 +128,7 @@ final class TripController {
     ) async throws {
         guard case .active(var session) = state, session.id == id,
               session.status == "active" else { return }
-        session.topSpeedKmh = topSpeed
+        session.topSpeedKmh = max(session.topSpeedKmh, topSpeed)
         session.activeDurationSeconds = activeDuration
         session.lastRecordedAt = recordedAt
         state = .active(session)
@@ -133,11 +145,6 @@ final class TripController {
             state = .stopping(session)
             throw error
         }
-    }
-
-    func releaseFailedStop(id: String) {
-        guard case .stopping(let session) = state, session.id == id else { return }
-        state = .idle
     }
 
     private func persist(_ session: Session) async throws {

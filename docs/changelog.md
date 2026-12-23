@@ -468,3 +468,8 @@ All notable changes to this project will be documented in this file.
 
 - Made antimeridian exports conform to GPX 1.1 and verified a synthetic export with the official schema and GDAL.
 - Extended the synthetic Phase 2 upgrade fixture to cover the schedule, template, visit, and incident tables.
+
+## 2026-12-23 — Phase 3 recovery and schedule coverage
+
+- Persisted manual and detected stop transitions and restored open stop visits after interruption.
+- Added retry for video finalization, removed abandoned share exports at launch, and shared schedule regions for matching origins.

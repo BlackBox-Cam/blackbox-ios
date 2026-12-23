@@ -93,3 +93,7 @@ Schedule confirmations keep an independent ID and revision. A recording claim bi
 ## 2026-12-22 — Keep incident suggestions in the Debug pilot
 
 The pilot uses provisional signal thresholds and synthetic replay. General release stays disabled until independently reviewed drives establish false-positive rates, missed events, and usable coverage. The manual bookmark and protected-clip workflows remain available in the release build.
+
+## 2026-12-23 — Restore open stop visits as paused recordings
+
+A planned trip with a durable open visit retains its original identity during cold-start recovery. The driver controls when recording resumes. The resumed trace marks the interruption as a gap. Session completion and closing an open visit use one transaction.

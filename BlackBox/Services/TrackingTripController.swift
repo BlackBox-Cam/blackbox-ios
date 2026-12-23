@@ -20,6 +20,7 @@ final class TrackingTripController {
     }
 
     private(set) var startFailureMessage: String?
+    private(set) var isRecoveredPause = false
     private(set) var state: State = .idle
     private(set) var elapsedSeconds = 0
     private(set) var gpsStatus: GPSStatus = .notSetUp
@@ -52,6 +53,7 @@ final class TrackingTripController {
     @ObservationIgnored private var lastSavedFix: Date?
     @ObservationIgnored private var attemptedFirstCheckpoint = false
     @ObservationIgnored private var nextCheckpoint: ContinuousClock.Instant?
+    @ObservationIgnored private var recoveredTopSpeed = 0.0
     @ObservationIgnored private var movingSpeedSum = 0.0
     @ObservationIgnored private var movingSpeedCount = 0
 
@@ -92,7 +94,7 @@ final class TrackingTripController {
     /// Current speed without its unit; `nil` until GPS reports one.
     var speedValue: String? { speedKmh.map { settings.formatSpeedValue($0) } }
     var speedUnitLabel: String { settings.speedUnitLabel }
-    var formattedTopSpeed: String { settings.formatSpeedValue(speed.topSpeedKmh) }
+    var formattedTopSpeed: String { settings.formatSpeedValue(max(recoveredTopSpeed, speed.topSpeedKmh)) }
     /// Distance driven so far, for figures that split number and unit. `nil` while unmeasured.
     var drivenMetres: Double? {
         guard let driven = trace?.distance, driven.coverage != .unavailable else { return nil }
@@ -117,6 +119,58 @@ final class TrackingTripController {
     }
 
     var stopTracker: TripStopTracker? { automation?.stopTracker }
+
+    func restorePausedTrip(_ trip: RecoveredStopTrip) {
+        guard state == .idle else { return }
+        let session = trip.session
+        sessionID = session.id
+        startedAt = session.startTime
+        startReason = session.startReason ?? .manual
+        plan = trip.plan
+        activeDuration = .seconds(session.activeDurationSeconds ?? 0)
+        elapsedSeconds = Int(durationSeconds)
+        lastPauseAt = session.lastRecordedAt
+        speed.reset()
+        recoveredTopSpeed = session.topSpeedKmh
+        for batch in trip.batches {
+            for fix in batch.fixes {
+                guard let speed = fix.speedMetresPerSecond.map({ $0 * 3.6 }), speed.isFinite else { continue }
+                recoveredTopSpeed = max(speed, recoveredTopSpeed)
+                if speed >= 2 {
+                    movingSpeedSum += speed
+                    movingSpeedCount += 1
+                }
+            }
+        }
+        trace = TripTraceRecorder(recovering: trip, database: database, showsLiveRoute: true)
+        isRecoveredPause = true
+        state = .paused
+    }
+
+    func resumeRecoveredTrip() async {
+        guard isRecoveredPause, state == .paused, let sessionID, let startedAt else { return }
+        let status = GPSStatus.permission(authorizationStatus)
+        gpsStatus = status
+        guard status == .ready else {
+            if status == .notSetUp { location.requestPermission() }
+            return
+        }
+        trace?.start(updates: location.traceLocations()) { [weak automation] fix in
+            await automation?.receiveStopFix(fix, sessionID: sessionID)
+        }
+        location.startUpdating()
+        isRecoveredPause = false
+        await togglePause()
+        guard state == .recording else { return }
+        startUpdates()
+        if let plan {
+            await automation?.didStart(
+                planID: plan.id, sessionID: sessionID, startedAt: startedAt,
+                isActive: { [weak self] in self?.state == .recording && self?.sessionID == sessionID },
+                stop: { [weak self] in await self?.stop(reason: .arrival) }
+            )
+        }
+    }
 
     func prepareNewDrive() {
         if case .completed = state { state = .idle }
@@ -159,6 +213,7 @@ final class TrackingTripController {
             startedAt = session.startTime
             endedDistance = nil
             plan = nil
+            recoveredTopSpeed = 0
             speed.reset()
             elapsedSeconds = 0
             speedKmh = nil
@@ -236,9 +291,11 @@ final class TrackingTripController {
 
         attachmentFixesAtStop = attachmentFixes
         state = .stopping
+        isRecoveredPause = false
         speedKmh = nil
         closeSpan()
         trace?.pause(at: stoppedAt)
+        await automation?.willStop(sessionID: sessionID)
         updateTask?.cancel()
         location.stopUpdating()
         await updateTask?.value
@@ -257,11 +314,10 @@ final class TrackingTripController {
         completed.traceIncomplete = route?.incomplete
         completed.totalDistanceMetres = route?.distance.metres ?? 0
         completed.distanceCoverage = route?.distance.coverage ?? .unavailable
-        completed.topSpeedKmh = speed.topSpeedKmh
+        completed.topSpeedKmh = max(recoveredTopSpeed, speed.topSpeedKmh)
         completed.averageSpeedKmh = movingSpeedCount == 0 ? 0 : movingSpeedSum / Double(movingSpeedCount)
         speed.reset()
         unsavedSession = completed
-        await automation?.didStop(sessionID: sessionID, at: stoppedAt)
         await saveCompletion()
     }
 
@@ -275,6 +331,7 @@ final class TrackingTripController {
         guard let completed = unsavedSession else { return }
         do {
             try await trips.finish(completed)
+            await automation?.didStop(sessionID: completed.id)
             if completed.stopReason == .arrival { await automation?.deliverScheduleEvents() }
             unsavedSession = nil
             sessionID = nil

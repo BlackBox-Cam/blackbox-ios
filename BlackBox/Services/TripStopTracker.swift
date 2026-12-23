@@ -15,15 +15,19 @@ final class TripStopTracker {
     private var isFinishing = false
     private(set) var saveFailed = false
 
-    init(sessionID: String, stops: [PlannedTrip.Stop], database: DatabaseManagerProtocol) {
+    init(
+        sessionID: String, stops: [PlannedTrip.Stop], database: DatabaseManagerProtocol,
+        visits: [TripStopVisit] = []
+    ) {
         self.sessionID = sessionID
         self.stops = stops
         self.database = database
+        self.visits = visits.sorted { $0.arrivalTime < $1.arrivalTime }
     }
 
     isolated deinit { pendingWrite?.cancel() }
 
-    var activeVisit: TripStopVisit? { visits.last { !$0.resumed && $0.endedAt == nil } }
+    var activeVisit: TripStopVisit? { visits.last(where: \.isOpen) }
     var activeStop: PlannedTrip.Stop? { stops.first { $0.id == activeVisit?.id } }
     var nextStop: PlannedTrip.Stop? { stops.first { stop in !visits.contains { $0.id == stop.id } } }
 
@@ -43,37 +47,47 @@ final class TripStopTracker {
         if var visit = activeVisit {
             let metres = distance(from: fix, latitude: visit.arrival.latitude, longitude: visit.arrival.longitude)
             guard metres >= 500, visit.departure == nil || metres >= 1_500 else { return }
-            visit.departure = visit.departure ?? fix.timestamp
-            visit.resumed = metres >= 1_500
+            if visit.departure == nil {
+                visit.departure = max(visit.arrivalTime, fix.timestamp)
+                visit.departureSource = .detected
+            }
+            if metres >= 1_500 {
+                visit.resumed = true
+                visit.resumedAt = max(visit.departure ?? visit.arrivalTime, fix.timestamp)
+                visit.resumeSource = .detected
+            }
             await save(visit)
         } else if let stop = nextStop, dwell.accepts(
             distance: distance(from: fix, latitude: stop.endpoint.latitude, longitude: stop.endpoint.longitude),
             accuracy: fix.accuracyMetres, speed: stationarySpeed(fix),
             fixTime: fix.timestamp, now: now, clock: clock, arrival: true
         ) {
-            await save(TripStopVisit(id: stop.id, arrival: fix))
+            await save(TripStopVisit(id: stop.id, arrival: fix, arrivalSource: .detected))
         }
     }
 
     func arrive(id: UUID, at now: Date = .now) async {
         guard !isFinishing, pendingWrite == nil, let fix = latestFix,
               availableStops(at: now).contains(where: { $0.id == id }) else { return }
-        await save(TripStopVisit(id: id, arrival: fix))
+        await save(TripStopVisit(id: id, arrival: fix, manualArrivalAt: now, arrivalSource: .manual))
     }
 
     func resume(at now: Date = .now) async {
         guard !isFinishing, pendingWrite == nil, var visit = activeVisit else { return }
-        visit.departure = visit.departure ?? max(visit.arrival.timestamp, now)
+        let timestamp = max(visit.arrivalTime, now)
+        if visit.departure == nil {
+            visit.departure = timestamp
+            visit.departureSource = .manual
+        }
         visit.resumed = true
+        visit.resumedAt = max(visit.departure ?? timestamp, timestamp)
+        visit.resumeSource = .manual
         await save(visit)
     }
 
-    func finish(at date: Date) async {
+    func prepareToFinish() async {
         isFinishing = true
         await pendingWrite?.value
-        guard var visit = activeVisit else { return }
-        visit.endedAt = max(visit.arrival.timestamp, date)
-        await save(visit)
     }
 
     private func save(_ visit: TripStopVisit) async {

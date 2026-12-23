@@ -252,9 +252,12 @@ nonisolated final class DatabaseManager: DatabaseManagerProtocol, Sendable {
     // MARK: - Session
 
     func saveSession(_ session: Session) async throws {
-        try await Task.detached { [dbQueue] in
+        try await Task.detached { [dbQueue, locationCipher] in
             try dbQueue.write { db in
                 try session.save(db)
+                if session.status == "completed", let end = session.endTime {
+                    try Self.closeStopVisits(sessionID: session.id, at: end, using: locationCipher, in: db)
+                }
                 if session.status == "completed", session.stopReason == .arrival {
                     try db.execute(sql: """
                         INSERT OR IGNORE INTO tripScheduleEvent (sessionId, kind)

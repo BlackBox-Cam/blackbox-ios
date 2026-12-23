@@ -15,14 +15,16 @@ struct TripStopReview: View {
                     Text(stop.endpoint.name)
                         .textStyle(.bodyStrong)
                     if let visit = visits.first(where: { $0.id == stop.id }) {
-                        Text("Arrived \(visit.arrival.timestamp.formatted(date: .omitted, time: .shortened))")
+                        let arrivalLabel = visit.arrivalSource == .manual ? "Checked in" : "Arrived"
+                        Text("\(arrivalLabel) \(visit.arrivalTime.formatted(date: .omitted, time: .shortened))")
                         if let departure = visit.departure {
-                            Text("Departed \(departure.formatted(date: .omitted, time: .shortened))")
+                            let departureLabel = visit.departureSource == .manual ? "Resumed manually" : "Departed"
+                            Text("\(departureLabel) \(departure.formatted(date: .omitted, time: .shortened))")
                         } else if let end = visit.endedAt ?? tripEnd {
                             Text("Trip ended \(end.formatted(date: .omitted, time: .shortened))")
                         }
                         if let end = visit.dwellEnd ?? tripEnd {
-                            Text(Duration.seconds(max(0, end.timeIntervalSince(visit.arrival.timestamp))),
+                            Text(Duration.seconds(max(0, end.timeIntervalSince(visit.arrivalTime))),
                                  format: .time(pattern: .hourMinuteSecond))
                                 .accessibilityLabel("Time at stop")
                         }

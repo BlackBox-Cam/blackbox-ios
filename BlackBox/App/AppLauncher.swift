@@ -56,6 +56,11 @@ final class AppLauncher {
         failure = .general
 
         do {
+            do {
+                try await TemporaryShareFiles.recover()
+            } catch {
+                logger.error("Temporary share cleanup failed: \(String(describing: error), privacy: .public)")
+            }
             let database = try await DatabaseManager.openForLaunch()
             let storageService = StorageService(database: database)
             // Best effort: a failed recovery never blocks launch.
@@ -65,7 +70,7 @@ final class AppLauncher {
             } catch {
                 logger.error("Trip media recovery failed: \(String(describing: error), privacy: .public)")
             }
-            await CrashRecoveryService(database: database).recoverIfNeeded()
+            let recoveredTrip = await CrashRecoveryService(database: database).recoverIfNeeded()
             try? await database.recoverScheduleClaims()
 
             state = .loading(.checkingStorage)
@@ -73,6 +78,7 @@ final class AppLauncher {
 
             state = .loading(.loadingSettings)
             let container = DependencyContainer(database: database)
+            if let recoveredTrip { container.restorePausedTrip(recoveredTrip) }
 
             await container.plannedAutomation.restore()
 

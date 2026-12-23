@@ -107,6 +107,23 @@ struct ActiveSessionView: View {
         } message: { error in
             Text(error)
         }
+        .alert("Couldn’t resume recording", isPresented: Binding(
+            get: { viewModel.recoveryError != nil },
+            set: { if !$0 { viewModel.dismissRecoveryError() } }
+        )) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(viewModel.recoveryError ?? "")
+        }
+        .alert("Couldn’t save the drive", isPresented: Binding(
+            get: { viewModel.saveError != nil },
+            set: { if !$0 { viewModel.dismissSaveError() } }
+        )) {
+            Button("Retry", action: stopAndSave)
+            Button("Close", role: .cancel) {}
+        } message: {
+            Text(viewModel.saveError ?? "")
+        }
         .onChange(of: viewModel.completedSessionID) { _, sessionId in
             guard let sessionId else { return }
             onStopSession(sessionId)
@@ -169,6 +186,16 @@ struct ActiveSessionView: View {
                 .frame(maxWidth: 380)
                 .padding(.top, Spacing.s16)
 
+                if viewModel.needsSaveRetry {
+                    Button("Retry saving drive", action: stopAndSave)
+                        .buttonStyle(.blackBox(.secondary))
+                } else if viewModel.isRecoveredPause {
+                    Text("Recording paused after interruption")
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.onHud)
+                        .padding(Spacing.s8)
+                        .background(Palette.hud, in: .capsule)
+                }
                 if viewModel.showsIncidentPilot {
                     Text("Incident suggestion pilot is on")
                         .textStyle(.label)
@@ -179,7 +206,8 @@ struct ActiveSessionView: View {
 
                 Spacer(minLength: Spacing.s12)
 
-                if viewModel.sessionState == .recording || viewModel.sessionState == .paused {
+                if !viewModel.needsSaveRetry,
+                   viewModel.sessionState == .recording || viewModel.sessionState == .paused {
                     HStack {
                         if let tracker = viewModel.stopTracker {
                             TripStopControls(tracker: tracker)
