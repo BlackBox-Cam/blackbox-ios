@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Trip media review, viewer and placing a capture
+
+- "Trip media" is now a Captures card: the route with a camera pin for each placed capture, a strip of 70pt thumbnails in the order they were taken (clip lengths, a no-location badge, Draft), and a line for the chosen capture with Open, Play, Place or Review. Tapping a pin chooses its capture.
+- Opening a capture shows it full screen. You can swipe between captures under a "1 of 4" pill. Below are the time taken, where it is (from GPS, placed by you, or no location), a small map, and Share and Delete, with "Deleting a capture keeps the trip and its other captures." A draft offers Save to trip or Discard.
+- Place shows the route full screen, highlights the stretch you drove within two minutes of the capture, and starts the pin at the nearest point in time. Tap the route to move it, then Place here or Leave without a place.
+
 ## 2026-12-23 — Phase 3 design: Capture a moment on a Trip Only drive
 
 - The trip panel's bottom row is now a Capture moment bar with "2 captured". A draft waiting to be finished shows Review draft beside it.

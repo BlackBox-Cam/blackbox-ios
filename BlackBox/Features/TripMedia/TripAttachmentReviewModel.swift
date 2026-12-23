@@ -21,7 +21,9 @@ final class TripAttachmentReviewModel {
         do {
             let results = try await store.database.fetchAttachments(sessionID: sessionID)
             try Task.checkCancellation()
-            attachments = results.filter { $0.state != .capturing }
+            attachments = results
+                .filter { $0.state != .capturing }
+                .sorted { ($0.capturedAt ?? .distantFuture) < ($1.capturedAt ?? .distantFuture) }
             error = nil
         } catch is CancellationError {
             return
