@@ -2,6 +2,16 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Dual-camera startup
+
+- Started the feed stall timeout when a writer accepts video, so camera warmup does not prematurely disable the other feed.
+- Routed frames by their configured camera output and logged when a feed is disabled.
+
+## 2026-12-23 — Dual-camera front orientation
+
+- Applied the front camera’s horizon-level capture rotation and supported 16:9 framing in Both mode.
+- Refreshed dual-camera preview orientation after its connection is attached.
+
 ## 2026-12-23 — Phase 3 design: the Trip saved page
 
 - A Trip Only drive's summary now follows the Trip saved design:
