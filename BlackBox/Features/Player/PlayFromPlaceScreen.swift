@@ -192,7 +192,7 @@ struct PlayFromPlaceScreen: View {
     }
 
     private func speed(at time: Date) -> Double? {
-        route.fixes.last { $0.timestamp <= time }?.speedKmh ?? route.fixes.first?.speedKmh
+        route.fixes.last { time.timeIntervalSince($0.timestamp) >= 0 }?.speedKmh ?? route.fixes.first?.speedKmh
     }
 
     // MARK: Overlays

@@ -8,6 +8,10 @@ All notable changes to this project will be documented in this file.
 - Home now lists every scheduled trip that hasn't started, earliest first; trips at the same time appear in the order they were scheduled. Before, it showed only the next one.
 - Fix: Home hid **Plan a trip** once any trip was armed or scheduled, so there was no way to schedule another. The link now always shows. It reads **Plan another trip** when one is armed or scheduled, and always opens a fresh plan, so it never changes an existing one.
 
+## 2026-12-23 — GPS update crash
+
+- Avoided the Foundation date-comparison entry point that crashed when a GPS fix arrived. Compare numeric timestamps or intervals in the affected location, recording, scheduling, playback, and export checks. Older GPS batches still reach the trace stream without replacing the current fix.
+
 ## 2026-12-23 — Sharing a trip: design sheets, map in the picture, video drives
 
 - The Share trip sheet now follows the design's three steps without leaving the sheet:

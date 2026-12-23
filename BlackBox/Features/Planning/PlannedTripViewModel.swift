@@ -266,7 +266,7 @@ final class PlannedTripViewModel {
             guard let schedule = try await database.confirmTripSchedule(
                 plan: plan, at: date, timeZone: timeZone, replacing: editingSchedule
             ) else {
-                message = date <= .now ? "Choose a future start time." : "This schedule has changed. Reopen it to edit."
+                message = date.timeIntervalSinceNow <= 0 ? "Choose a future start time." : "This schedule has changed. Reopen it to edit."
                 return false
             }
             location?.requestPermission()

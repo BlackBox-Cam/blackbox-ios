@@ -20,7 +20,7 @@ nonisolated enum TripGPXEncoder {
                 try Task.checkCancellation()
                 guard (-90...90).contains(fix.latitude), (-180...180).contains(fix.longitude),
                       fix.timestamp.timeIntervalSince1970.isFinite,
-                      lastTimestamp.map({ fix.timestamp >= $0 }) ?? true else {
+                      lastTimestamp.map({ fix.timestamp.timeIntervalSince($0) >= 0 }) ?? true else {
                     if inSegment {
                         xml += "    </trkseg>\n"
                         inSegment = false

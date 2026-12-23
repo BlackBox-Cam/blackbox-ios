@@ -119,9 +119,9 @@ struct TripScheduleTimeView: View {
                 // should start at 07:30:00, not 07:30:52.
                 Button("Schedule for \(time)") { onConfirm(Self.wholeMinute(date), timeZone) }
                     .buttonStyle(.blackBox(.primary))
-                    .disabled(date <= .now)
+                    .disabled(date.timeIntervalSinceNow <= 0)
                     .padding(.top, Spacing.s4)
-                if date <= .now {
+                if date.timeIntervalSinceNow <= 0 {
                     Text("Choose a time later than now.")
                         .textStyle(.label)
                         .foregroundStyle(Palette.inkMuted)

@@ -79,7 +79,7 @@ struct PlaybackTimeline: Equatable {
 
     /// Returns nil in a pause, missing chunk, or uncovered camera interval.
     func playbackSeconds(atRecordedDate date: Date, playbackDuration: Double) -> Double? {
-        let matching = segments.last { $0.recordedStart <= date && date < $0.recordedEnd }
+        let matching = segments.last { date.timeIntervalSince($0.recordedStart) >= 0 && date < $0.recordedEnd }
         guard let segment = matching ?? segments.last.flatMap({ $0.recordedEnd == date ? $0 : nil })
         else { return nil }
         let fraction = date.timeIntervalSince(segment.recordedStart) / segment.recordedDuration

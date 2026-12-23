@@ -32,7 +32,7 @@ nonisolated struct VideoHUDSnapshot: Sendable {
 
     func location(at captureTime: Date?) -> Location? {
         guard showsLocation else { return nil }
-        guard let captureTime, let fix = fixes.last(where: { $0.timestamp <= captureTime }) else {
+        guard let captureTime, let fix = fixes.last(where: { captureTime.timeIntervalSince($0.timestamp) >= 0 }) else {
             return .unavailable(lastFixSecondsAgo: nil)
         }
         let age = captureTime.timeIntervalSince(fix.timestamp)

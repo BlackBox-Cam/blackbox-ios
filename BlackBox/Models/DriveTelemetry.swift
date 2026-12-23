@@ -48,7 +48,7 @@ struct DriveTelemetry {
 
         while low <= high {
             let middle = (low + high) / 2
-            if timestamps[middle] <= date {
+            if date.timeIntervalSince(timestamps[middle]) >= 0 {
                 match = middle
                 low = middle + 1
             } else {
