@@ -1,16 +1,32 @@
 import SwiftUI
 
+/// Which camera a video drive records: the road (Rear), the cabin (Front) or both at once.
+enum VideoCameraChoice: CaseIterable, Hashable {
+    case rear
+    case front
+    case both
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .rear: "Rear"
+        case .front: "Front"
+        case .both: "Both"
+        }
+    }
+}
+
 struct StartRecordingCard: View {
     @Binding var mode: TripRecordingMode
-    @Binding var dualCamera: Bool
+    @Binding var camera: VideoCameraChoice
+    /// False on iPhones that can't record both cameras: Both is shown but disabled.
+    var bothCamerasSupported = DualCameraDevices.isSupported
     let onStart: () -> Void
 
     var body: some View {
-        VStack(spacing: Spacing.s14) {
+        VStack(spacing: Spacing.s12) {
             RecordingModeControl(mode: $mode)
-            if mode == .video, DualCameraDevices.isSupported {
-                Toggle("Dual Camera", isOn: $dualCamera)
-                    .frame(minHeight: Metrics.touch)
+            if mode == .video {
+                CameraChoiceRow(camera: $camera, bothCamerasSupported: bothCamerasSupported)
             }
             StartButton(label: mode == .video ? "Start recording video" : "Start trip without video", action: onStart)
 
@@ -18,15 +34,80 @@ struct StartRecordingCard: View {
                 Text(mode == .video ? "Tap to start recording" : "Tap to start a trip")
                     .font(Typography.navTitle.font(weight: .semibold))
                     .foregroundStyle(Palette.ink)
-                Text(mode == .video
-                     ? "Video with speed, place name and coordinates"
-                     : "Route, speed and distance. No camera or microphone.")
+                Text(modeText)
                     .textStyle(.caption)
                     .foregroundStyle(Palette.inkMuted)
+                    .lineSpacing(2)
+                    .padding(.horizontal, Spacing.s6)
+                    .fixedSize(horizontal: false, vertical: true)
             }
             .multilineTextAlignment(.center)
         }
-        .cardStyle(.hero)
+        .padding(.top, Spacing.s16)
+        .padding(.bottom, 18)
+        .padding(.horizontal, Spacing.s20)
+        .frame(maxWidth: .infinity)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xxl))
+    }
+
+    private var modeText: LocalizedStringKey {
+        guard mode == .video else { return "Route, speed and distance. Add photos or short clips as you go." }
+        switch camera {
+        case .both: return "Road and cabin together. Saved as Rear only, Front only and Combined."
+        case .front: return "Front camera only, facing the cabin."
+        case .rear:
+            return bothCamerasSupported
+                ? "Video with speed, place name and coordinates"
+                : "Both cameras at once isn’t available on this iPhone."
+        }
+    }
+}
+
+/// "Camera  [Rear | Front | Both]": a compact segmented row under Video, 34pt segments in a
+/// 3pt-padded `surfaceControl` track.
+private struct CameraChoiceRow: View {
+    @Binding var camera: VideoCameraChoice
+    let bothCamerasSupported: Bool
+
+    var body: some View {
+        HStack(spacing: Spacing.s10) {
+            Text("Camera")
+                .textStyle(.label, weight: .medium)
+                .foregroundStyle(Palette.inkMuted)
+                .frame(width: 52, alignment: .leading)
+                .accessibilityHidden(true)
+
+            HStack(spacing: 3) {
+                ForEach(VideoCameraChoice.allCases, id: \.self) { choice in
+                    segment(choice)
+                }
+            }
+            .padding(3)
+            .background(Palette.surfaceControl, in: .rect(cornerRadius: 13))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Camera")
+        }
+    }
+
+    private func segment(_ choice: VideoCameraChoice) -> some View {
+        let isSelected = camera == choice
+        let isDisabled = choice == .both && !bothCamerasSupported
+        let hint: String = isDisabled ? "Not available on this iPhone" : ""
+        return Button {
+            camera = choice
+        } label: {
+            Text(choice.title)
+                .textStyle(.caption, weight: .semibold)
+                .foregroundStyle(isSelected ? Palette.ink : Palette.inkMuted)
+                .frame(maxWidth: .infinity, minHeight: 34)
+                .background(isSelected ? Palette.surfaceRaised : Color.clear, in: .rect(cornerRadius: Radius.sm))
+                .contentShape(.rect)
+        }
+        .buttonStyle(.plain)
+        .disabled(isDisabled)
+        .opacity(isDisabled ? 0.4 : 1)
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityHint(hint)
     }
 }
 
@@ -79,8 +160,8 @@ private struct SegmentLabelStyle: LabelStyle {
     }
 }
 
-/// `size-start` (168pt): a `recordSoft` ring around a 128pt `recordFill` core with a white dot
-/// and "Start". There is exactly one in the app; never shrink it.
+/// `size-start` (156pt): a `recordSoft` ring around a 120pt `recordFill` core with a white dot
+/// and "Start". There is exactly one in the app.
 private struct StartButton: View {
     let label: LocalizedStringKey
     let action: () -> Void
@@ -94,14 +175,14 @@ private struct StartButton: View {
                     VStack(spacing: Spacing.s4) {
                         Circle()
                             .fill(Palette.onRecord)
-                            .frame(width: 22, height: 22)
+                            .frame(width: 20, height: 20)
 
                         Text("Start")
                             .font(.custom(FontName.sansBold, size: 20, relativeTo: .title3))
                             .tracking(0.2)
                     }
                     .foregroundStyle(Palette.onRecord)
-                    .frame(width: 128, height: 128)
+                    .frame(width: 120, height: 120)
                     .background(Palette.recordFill, in: .circle)
                 }
                 .contentShape(.circle)
@@ -112,7 +193,7 @@ private struct StartButton: View {
 }
 
 #Preview {
-    StartRecordingCard(mode: .constant(.video), dualCamera: .constant(false), onStart: {})
+    StartRecordingCard(mode: .constant(.video), camera: .constant(.both), onStart: {})
         .padding()
         .background(Palette.surface)
 }

@@ -43,6 +43,10 @@ struct HomeTabView: View {
                 onEditPlan: { plan in
                     if planner.beginEditing(plan) { coordinator.showPlanner() }
                 },
+                onEditSchedule: { schedule in
+                    planner.editSchedule(schedule)
+                    coordinator.showPlanner()
+                },
                 onOpenLastSession: { sessionId in
                     coordinator.showSessionDetail(sessionId: sessionId)
                 }

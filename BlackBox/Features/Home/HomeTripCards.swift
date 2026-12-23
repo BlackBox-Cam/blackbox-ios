@@ -16,7 +16,7 @@ struct HomePlanLink: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text("Plan a trip").textStyle(.bodyStrong).foregroundStyle(Palette.ink)
-                    Text("Pick a start and end. BlackBox starts and stops for you.")
+                    Text("Start, stops and end, or a saved route")
                         .textStyle(.label, weight: .medium)
                         .foregroundStyle(Palette.inkMuted)
                 }
@@ -93,6 +93,154 @@ struct HomeArmedTripCard: View {
                 .strokeBorder(Palette.accent, lineWidth: 2)
                 .allowsHitTesting(false)
         }
+    }
+
+    private func cardButton(_ title: LocalizedStringKey, isPrimary: Bool = false, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Text(title)
+                .textStyle(.bodyStrong, weight: isPrimary ? .bold : .semibold)
+                .foregroundStyle(isPrimary ? Palette.onAccent : Palette.ink)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+                .frame(maxWidth: .infinity, minHeight: Metrics.touch)
+                .background(isPrimary ? Palette.accent : Palette.surfaceControl, in: .rect(cornerRadius: Radius.md))
+                .contentShape(.rect(cornerRadius: Radius.md))
+        }
+        .buttonStyle(.plain)
+    }
+}
+
+/// The next scheduled trip on Home: Scheduled, Checking your location (it's time, waiting for a
+/// fix at the saved start) or Missed start. A 2pt ring in the state's colour marks it.
+struct HomeScheduledTripCard: View {
+    enum Phase: Equatable {
+        case waiting
+        case checking
+        case missed(TripSchedule.Status)
+    }
+
+    let schedule: TripSchedule
+    let now: Date
+    let canStart: Bool
+    let onStart: () -> Void
+    let onEdit: () -> Void
+    let onCancel: () -> Void
+
+    static func phase(of schedule: TripSchedule, at now: Date) -> Phase {
+        switch schedule.status {
+        case .waitingForArrival, .conflict: .missed(schedule.status)
+        case .starting: .checking
+        case .scheduled, .started: schedule.scheduledAt <= now ? .checking : .waiting
+        }
+    }
+
+    private var phase: Phase { Self.phase(of: schedule, at: now) }
+    private var isWaiting: Bool { phase == .waiting }
+    private var ring: Color { isWaiting ? Palette.accent : Palette.warning }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: Spacing.s10) {
+            HStack(spacing: Spacing.s8) {
+                InfoChip(text: chipText, icon: .calendar, tone: isWaiting ? .positive : .warning)
+                Spacer(minLength: 0)
+                Text(Self.when(schedule, now: now))
+                    .textStyle(.numericLabel)
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineLimit(1)
+            }
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(Self.title(for: schedule.plan))
+                    .font(.custom(FontName.sansBold, size: 16, relativeTo: .callout))
+                    .foregroundStyle(Palette.ink)
+                Text(message)
+                    .textStyle(.label, weight: .medium)
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineSpacing(2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+
+            ProportionalRow(weights: [1.4, 1, 1], spacing: Spacing.s8) {
+                cardButton("Start now", isPrimary: true, action: onStart)
+                    .disabled(!canStart)
+                cardButton(isMissed ? "Reschedule" : "Edit", action: onEdit)
+                cardButton("Cancel", action: onCancel)
+                    .accessibilityLabel("Cancel scheduled trip")
+            }
+        }
+        .padding(.vertical, Spacing.s14)
+        .padding(.horizontal, Spacing.s16)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xl))
+        .overlay {
+            RoundedRectangle(cornerRadius: Radius.xl)
+                .strokeBorder(ring, lineWidth: 2)
+                .allowsHitTesting(false)
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Scheduled trip")
+    }
+
+    private var isMissed: Bool {
+        if case .missed = phase { return true }
+        return false
+    }
+
+    private var chipText: String {
+        switch phase {
+        case .waiting: "Scheduled"
+        case .checking: "Checking your location"
+        case .missed: "Missed start"
+        }
+    }
+
+    private var time: String {
+        schedule.scheduledAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: schedule.displayTimeZone))
+    }
+
+    private var message: String {
+        switch phase {
+        case .waiting:
+            let start = "Starts at \(time) if you’re still near your saved start."
+            return schedule.plan.requestedMode == .video
+                ? start + " If your phone is locked then, it records the trip without video."
+                : start
+        case .checking:
+            return "It’s time. BlackBox starts recording once it confirms you’re near your saved start. Nothing is recording yet."
+        case .missed(.conflict):
+            return "Another trip was active at \(time), so nothing new was recorded. Start now once it ends, or pick a new time."
+        case .missed:
+            return "Nothing was recorded yet. BlackBox starts once it confirms you’re near your saved start. Start now, or pick a new time."
+        }
+    }
+
+    /// "Osu → 2 stops → East Legon", or "Osu → East Legon" without stops.
+    static func title(for plan: PlannedTrip) -> String {
+        switch plan.stops.count {
+        case 0: "\(plan.start.name) → \(plan.end.name)"
+        case 1: "\(plan.start.name) → 1 stop → \(plan.end.name)"
+        default: "\(plan.start.name) → \(plan.stops.count) stops → \(plan.end.name)"
+        }
+    }
+
+    /// "Tomorrow 07:30 GMT", in the time zone the schedule was made in.
+    static func when(_ schedule: TripSchedule, now: Date) -> String {
+        let zone = schedule.displayTimeZone
+        var calendar = Calendar.current
+        calendar.timeZone = zone
+        let time = schedule.scheduledAt.formatted(Date.FormatStyle(date: .omitted, time: .shortened, timeZone: zone))
+        let day: String
+        if calendar.isDate(schedule.scheduledAt, inSameDayAs: now) {
+            day = String(localized: "Today")
+        } else if let tomorrow = calendar.date(byAdding: .day, value: 1, to: now),
+                  calendar.isDate(schedule.scheduledAt, inSameDayAs: tomorrow) {
+            day = String(localized: "Tomorrow")
+        } else {
+            day = schedule.scheduledAt.formatted(
+                Date.FormatStyle(timeZone: zone).weekday(.abbreviated).day().month(.abbreviated)
+            )
+        }
+        let abbreviation = zone.abbreviation(for: schedule.scheduledAt) ?? zone.identifier
+        return "\(day) \(time) \(abbreviation)"
     }
 
     private func cardButton(_ title: LocalizedStringKey, isPrimary: Bool = false, action: @escaping () -> Void) -> some View {

@@ -48,6 +48,9 @@ enum Icon: String {
     case dragHandle = "line.3.horizontal"
     case warning = "exclamationmark.triangle"
     case alert = "exclamationmark.circle"
+    /// Stacked layers: the "3 views" chip on a both-cameras drive.
+    case views = "square.3.layers.3d"
+    case calendar = "calendar"
 
     var systemName: String { rawValue }
 }
