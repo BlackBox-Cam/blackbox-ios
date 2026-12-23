@@ -18,6 +18,7 @@ struct RouteMapScreen: View {
     let onClose: () -> Void
     var bookmarks: [TripBookmark] = []
     var onBookmark: ((TripBookmark) -> Void)?
+    var stops: [TripStopPin] = []
 
     @State private var style: Style = .map
     @State private var showsPlanned = false
@@ -115,6 +116,8 @@ struct RouteMapScreen: View {
                         }
                     }
                 }
+
+                TripStopAnnotations(pins: stops)
 
                 if let first = route.fixes.first {
                     Annotation("Route start", coordinate: first.coordinate) {

@@ -6,6 +6,8 @@ import SwiftUI
 struct LiveTrackingMap: View {
     let fixes: [TripTraceFix]
     var plan: PlannedTrip? = nil
+    /// The trip's stops, planned and added, numbered in the trip's order.
+    var stops: [TripStopPin] = []
 
     @State private var position: MapCameraPosition = .automatic
 
@@ -40,6 +42,8 @@ struct LiveTrackingMap: View {
                         .opacity(0.5)
                 }
             }
+
+            TripStopAnnotations(pins: stops)
 
             if let last = fixes.last {
                 Annotation("You are here", coordinate: coordinate(last)) {

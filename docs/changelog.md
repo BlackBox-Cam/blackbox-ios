@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Stops on the maps
+
+- Trip stops, planned and added, are now drawn on the Trip Only live map, the route card on the summary and in History, and the full route map. Each is a numbered marker like those in the Stops list: filled once reached, outlined while still ahead, grey if skipped. Before, no map drew stops after planning.
+- Still not drawn: the summary picture's map.
+
 ## 2026-12-23 — Adding stops during a trip
 
 - Both recording screens can add a stop during any trip, planned or not. Trip Only has a **Stop** button beside Capture moment; video has **Add stop** above Mark moment. Each opens **Add a stop** with two choices:
@@ -11,7 +16,6 @@ All notable changes to this project will be documented in this file.
 - The Trip Only screen shows the stop card for a trip without a plan while it has a stop to show.
 - **Stops** in the summary and History now include added stops, marked "Added". A trip without a plan shows them between Trip start and Trip end. The summary picture's stop count includes them.
 - If the app closes while you're at an added stop on a planned trip, it reopens the trip paused, as it already did for planned stops. A trip without a plan is saved as interrupted, as before.
-- Not yet: added stops aren't drawn on the live map or the route map.
 
 ## 2026-12-23 — Scheduling several trips
 

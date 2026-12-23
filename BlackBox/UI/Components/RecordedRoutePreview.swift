@@ -7,6 +7,7 @@ struct RecordedRoutePreview: View {
     /// Trip Only captures to pin on the route; the chosen one is drawn larger.
     var captures: [TripAttachment] = []
     var selectedCaptureID: UUID?
+    var stops: [TripStopPin] = []
 
     var body: some View {
         Map(interactionModes: []) {
@@ -32,6 +33,8 @@ struct RecordedRoutePreview: View {
             if let last = route.fixes.last, last.id != route.fixes.first?.id {
                 Annotation("End", coordinate: last.coordinate) { RouteEndMarker() }
             }
+
+            TripStopAnnotations(pins: stops, size: 22)
 
             ForEach(captures.filter { $0.state == .saved && $0.placement != nil }) { capture in
                 if let placement = capture.placement {

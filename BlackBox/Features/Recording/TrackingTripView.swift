@@ -27,7 +27,7 @@ struct TrackingTripView: View {
 
     var body: some View {
         ZStack {
-            LiveTrackingMap(fixes: controller.displayFixes, plan: controller.plan)
+            LiveTrackingMap(fixes: controller.displayFixes, plan: controller.plan, stops: stopPins)
                 .safeAreaPadding(.top, Self.overlayHeight)
                 .safeAreaPadding(.bottom, Self.panelHeight)
                 .ignoresSafeArea()
@@ -199,6 +199,11 @@ struct TrackingTripView: View {
         .padding(.horizontal, Spacing.s16)
         .padding(.top, Spacing.s8)
         .animation(.easeInOut(duration: 0.2), value: dismissedAutoStartBanner)
+    }
+
+    private var stopPins: [TripStopPin] {
+        guard let tracker = controller.stopTracker else { return [] }
+        return TripStopPin.pins(stops: tracker.stops, visit: tracker.visit(for:))
     }
 
     private var tripPill: some View {

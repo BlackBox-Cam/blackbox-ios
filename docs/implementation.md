@@ -495,4 +495,7 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
   - **Automation:** `PlannedTripAutomation.stopTracker(forAddingTo:)` makes a tracker for a trip that had no planned stops, seeded with the latest fix from `receiveStopFix`. If `didStart` then finds one for the same session, it adopts the plan's stops rather than replacing the tracker.
   - **Screens:** both recording controllers expose `stopTrackerForAdding()`. `.addStopFlow(tracker:)` presents `AddStopSheet`, then the place picker once the sheet has gone.
   - **Review:** `RecordedRouteViewModel.reviewStops` feeds `TripStopReview`, which now takes an optional plan. Crash recovery passes added stops through `RecoveredStopTrip.addedStops`.
+- **Stops on maps.** `TripStopPin.pins(stops:visit:)` (in `UI/Components/TripStopPins.swift`) numbers the trip's stops and gives each a state (planned, reached or skipped) from its visit. `TripStopAnnotations` draws them as `ItineraryMarker`s.
+  - **Live map:** `LiveTrackingMap` takes the pins from the trip's `TripStopTracker`.
+  - **After the trip:** `RecordedRoutePreview` and `RouteMapScreen` take `RecordedRouteViewModel.stopPins`.
 

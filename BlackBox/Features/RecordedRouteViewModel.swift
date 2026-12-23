@@ -11,6 +11,9 @@ final class RecordedRouteViewModel {
     var reviewStops: [PlannedTrip.Stop] {
         TripAddedStop.itinerary(planned: plan?.stops ?? [], added: addedStops)
     }
+    var stopPins: [TripStopPin] {
+        TripStopPin.pins(stops: reviewStops) { stop in stopVisits.first { $0.id == stop.id } }
+    }
     var plannedRoute: PlannedRoute? { plan?.route }
     private(set) var route: Loadable<RecordedRoute?> = .idle
 

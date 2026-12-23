@@ -39,7 +39,8 @@ struct RecordedRouteCard: View {
             case .loaded(.some(let route)):
                 RecordedRoutePreview(
                     route: route, plannedRoute: viewModel.plannedRoute,
-                    captures: captures, selectedCaptureID: selectedCaptureID
+                    captures: captures, selectedCaptureID: selectedCaptureID,
+                    stops: viewModel.stopPins
                 )
                     .onTapGesture {
                         if onPlayFromPlace != nil {
@@ -104,7 +105,8 @@ struct RecordedRouteCard: View {
                             bookmarks: bookmarks, onBookmark: { bookmark in
                                 pendingBookmark = bookmark
                                 isShowingRoute.wrappedValue = false
-                            }
+                            },
+                            stops: viewModel.stopPins
                         )
                     }
             case .loaded(.none):
