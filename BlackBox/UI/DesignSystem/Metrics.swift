@@ -8,7 +8,7 @@ enum Metrics {
     static let buttonSecondary: CGFloat = 52
     static let control: CGFloat = 64
     static let stop: CGFloat = 92
-    static let start: CGFloat = 168
+    static let start: CGFloat = 156
     static let row: CGFloat = 68
     static let thumbnailWidth: CGFloat = 72
     static let thumbnailHeight: CGFloat = 48

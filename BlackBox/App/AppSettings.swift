@@ -81,6 +81,13 @@ final class AppSettings {
         }
     }
 
+    /// Saves the single camera a video drive starts with (Settings' "Start with camera" and
+    /// Home's Rear/Front choice). Applied at once, so a drive started right after uses it.
+    func setDefaultCamera(_ selection: CameraSelection) {
+        defaults.set(selection.rawValue, forKey: "blackbox.defaultCameraPosition")
+        reloadFromDefaults()
+    }
+
     deinit {
         observerTask?.cancel()
     }
