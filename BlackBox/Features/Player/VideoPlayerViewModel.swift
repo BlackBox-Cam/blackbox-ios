@@ -38,6 +38,15 @@ final class VideoPlayerViewModel {
     private(set) var bookmarkMessage: String?
     private(set) var isMarking = false
     private(set) var selectedBookmark: TripBookmark?
+    /// A clip that automatic cleanup skips.
+    private(set) var isKept = false
+    private(set) var isUpdatingKept = false
+    private(set) var keptError: String?
+    /// "Today, 08:12" for the drive a clip was cut from; `nil` when it came from several drives
+    /// or the drive has been deleted.
+    private(set) var sourceDriveTitle: String?
+    /// The clip came from one drive (deleted or not), so the screen can say where it came from.
+    private(set) var hasSingleSourceDrive = false
     static let noFootageNotice = "This view has no footage at that moment."
 
     /// True when the chosen view has nothing at the requested time, so the footage area says so.
@@ -92,6 +101,30 @@ final class VideoPlayerViewModel {
         self.appSettings = appSettings
         self.storageService = storageService
         self.clipsLibraryRefreshController = clipsLibraryRefreshController
+    }
+
+    /// Keeps the clip from automatic cleanup, or lets cleanup remove it again.
+    func setKept(_ kept: Bool) async {
+        guard case .clip(let clipId) = source, !isUpdatingKept, kept != isKept else { return }
+        isUpdatingKept = true
+        keptError = nil
+        defer { isUpdatingKept = false }
+        do {
+            try await database.setClipProtection(id: clipId, protected: kept)
+            isKept = kept
+            clipsLibraryRefreshController?.invalidate()
+        } catch {
+            keptError = kept ? "Couldn’t keep this clip. Try again." : "Couldn’t change this clip. Try again."
+        }
+    }
+
+    /// "0:45 · Rear only · 46 MB" under a clip's title.
+    var clipSubtitle: String? {
+        guard case .loaded(let loadedClip) = clip else { return nil }
+        var parts = [DisplayFormatting.playbackTime(loadedClip.durationSeconds)]
+        if let role = loadedClip.sourceRole, role != .single { parts.append(role.title) }
+        parts.append(DisplayFormatting.fileSize(loadedClip.fileSizeBytes))
+        return parts.joined(separator: " · ")
     }
 
     var canDeleteClip: Bool {
@@ -191,6 +224,13 @@ final class VideoPlayerViewModel {
                     }
                     try Task.checkCancellation()
 
+                    if let sourceSessionId = Self.singleSourceSessionId(of: loadedClip) {
+                        hasSingleSourceDrive = true
+                        if let source = try? await database.fetchSession(id: sourceSessionId) {
+                            sourceDriveTitle = DisplayFormatting.dayAndTime(source.startTime)
+                        }
+                    }
+                    isKept = loadedClip.isProtected == true
                     segmentCount = 1
                     clip = .loaded(loadedClip)
                     session = .idle

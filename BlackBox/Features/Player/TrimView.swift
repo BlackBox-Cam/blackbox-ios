@@ -16,21 +16,48 @@ struct TrimView: View {
 
     var body: some View {
         NavigationStack {
-            VStack(spacing: Spacing.s20) {
+            VStack(spacing: viewModel.isBookmarkClip ? Spacing.s12 : Spacing.s20) {
                 TrimPreview(
                     player: viewModel.previewPlayer,
                     isPlaying: viewModel.isPreviewPlaying,
                     onTogglePlayback: viewModel.togglePreviewPlayback
                 )
 
-                TrimTimelineView(
-                    startFraction: $viewModel.startFraction,
-                    endFraction: $viewModel.endFraction,
-                    frames: viewModel.filmstripFrames,
-                    minimumSelectionFraction: minimumSelectionFraction,
-                    formattedStartTime: viewModel.formattedStartTime,
-                    formattedEndTime: viewModel.formattedEndTime
-                )
+                if viewModel.isBookmarkClip, viewModel.usesDualCamera {
+                    ChoiceSegmentedControl(
+                        accessibilityLabel: "Camera view",
+                        options: [TripVideoRole.rear, .front, .combined],
+                        selection: Binding(get: { viewModel.role }, set: { viewModel.selectRole($0) })
+                    ) { $0.title }
+                    .disabled(viewModel.isExporting)
+                }
+
+                VStack(spacing: Spacing.s6) {
+                    TrimTimelineView(
+                        startFraction: $viewModel.startFraction,
+                        endFraction: $viewModel.endFraction,
+                        frames: viewModel.filmstripFrames,
+                        minimumSelectionFraction: minimumSelectionFraction,
+                        formattedStartTime: viewModel.isBookmarkClip ? viewModel.startClock : viewModel.formattedStartTime,
+                        formattedEndTime: viewModel.isBookmarkClip ? viewModel.endClock : viewModel.formattedEndTime,
+                        hint: viewModel.isBookmarkClip ? nil : "Drag the handles to choose the part you want to keep",
+                        markerFraction: viewModel.bookmarkFraction
+                    )
+                    if viewModel.isBookmarkClip, let bookmarkTime = viewModel.bookmarkTime {
+                        HStack {
+                            Text(viewModel.startClock)
+                            Spacer()
+                            Text(DisplayFormatting.timeWithSeconds(bookmarkTime))
+                                .foregroundStyle(Palette.ink)
+                                .fontWeight(.semibold)
+                            Spacer()
+                            Text(viewModel.endClock)
+                        }
+                        .textStyle(.numericLabel)
+                        .foregroundStyle(Palette.inkMuted)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
                 .onChange(of: viewModel.startFraction) { _, fraction in
                     viewModel.showPreviewFrame(atFraction: fraction)
                 }
@@ -40,29 +67,31 @@ struct TrimView: View {
 
                 Grid(horizontalSpacing: Spacing.s10) {
                     GridRow {
-                        StatTile(label: "Start", value: viewModel.formattedStartTime, size: .regular)
-                        StatTile(label: "End", value: viewModel.formattedEndTime, size: .regular)
-                        StatTile(label: "Length", value: viewModel.formattedSelectedDuration, size: .regular, isAccented: true)
+                        if viewModel.isBookmarkClip {
+                            StatTile(label: "Before", value: viewModel.formattedBefore, size: .regular)
+                            StatTile(label: "After", value: viewModel.formattedAfter, size: .regular)
+                            StatTile(label: "Length", value: viewModel.formattedLength, size: .regular, isAccented: true)
+                        } else {
+                            StatTile(label: "Start", value: viewModel.formattedStartTime, size: .regular)
+                            StatTile(label: "End", value: viewModel.formattedEndTime, size: .regular)
+                            StatTile(label: "Length", value: viewModel.formattedSelectedDuration, size: .regular, isAccented: true)
+                        }
                     }
                 }
-
-                Label {
-                    Text("Saves as a new clip in Clips. Your full recording is never changed.")
-                } icon: {
-                    Image(systemName: Icon.info.systemName)
-                        .foregroundStyle(Palette.inkMuted)
-                }
-                .textStyle(.caption)
-                .foregroundStyle(Palette.inkMuted)
-                .lineSpacing(2)
-                .frame(maxWidth: .infinity, alignment: .leading)
 
                 if viewModel.isBookmarkClip {
-                    if viewModel.hasBookmarkCoverageGap {
-                        Text("The excerpt skips intervals without footage.").font(.caption)
+                    keepClipOptions
+                } else {
+                    Label {
+                        Text("Saves as a new clip in Clips. Your full recording is never changed.")
+                    } icon: {
+                        Image(systemName: Icon.info.systemName)
+                            .foregroundStyle(Palette.inkMuted)
                     }
-                    Toggle("Protect from automatic cleanup", isOn: $viewModel.protectClip)
-                        .frame(minHeight: Metrics.touch)
+                    .textStyle(.caption)
+                    .foregroundStyle(Palette.inkMuted)
+                    .lineSpacing(2)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                 }
 
                 Spacer(minLength: 0)
@@ -84,9 +113,23 @@ struct TrimView: View {
             .padding(.top, Spacing.s8)
             .padding(.bottom, Spacing.s16)
             .screenBackground()
-            .navigationTitle("Trim clip")
+            .navigationTitle(viewModel.isBookmarkClip ? "Keep a clip" : "Trim clip")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                if viewModel.isBookmarkClip, let bookmarkTime = viewModel.bookmarkTime {
+                    ToolbarItem(placement: .principal) {
+                        VStack(spacing: 0) {
+                            Text("Keep a clip")
+                                .textStyle(.navTitle)
+                                .foregroundStyle(Palette.ink)
+                            Text("Moment at \(DisplayFormatting.timeWithSeconds(bookmarkTime))")
+                                .textStyle(.numericLabel)
+                                .foregroundStyle(Palette.inkMuted)
+                        }
+                        .accessibilityElement(children: .combine)
+                        .accessibilityAddTraits(.isHeader)
+                    }
+                }
                 ToolbarItem(placement: .cancellationAction) {
                     Button("Cancel") { dismiss() }
                         .buttonStyle(.blackBox(.ghost, fullWidth: false))
@@ -122,6 +165,55 @@ struct TrimView: View {
                 }
             }
         }
+    }
+
+    /// The gap warning, when this camera skips part of the moment, and Keep this clip.
+    @ViewBuilder
+    private var keepClipOptions: some View {
+        if viewModel.missingFootageSeconds > 0 {
+            Label {
+                Text("The \(viewModel.role == .front ? "front" : "rear") camera has no footage for \(viewModel.formattedMissingFootage) of this moment. The clip skips that part.")
+            } icon: {
+                Image(systemName: Icon.warning.systemName)
+            }
+            .textStyle(.caption)
+            .foregroundStyle(Palette.warning)
+            .lineSpacing(2)
+            .padding(.vertical, Spacing.s10)
+            .padding(.horizontal, Spacing.s14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(Palette.warningSoft, in: .rect(cornerRadius: Radius.md))
+        } else if viewModel.hasBookmarkCoverageGap {
+            Text("The clip skips stretches without footage.")
+                .textStyle(.caption)
+                .foregroundStyle(Palette.inkMuted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+
+        HStack(spacing: Spacing.s12) {
+            Image(systemName: "lock.fill")
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(Palette.accent)
+                .frame(width: 36, height: 36)
+                .background(Palette.accentSoft, in: .rect(cornerRadius: Radius.sm))
+                .accessibilityHidden(true)
+            Toggle(isOn: $viewModel.protectClip) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("Keep this clip")
+                        .textStyle(.bodyStrong)
+                        .foregroundStyle(Palette.ink)
+                    Text("Automatic cleanup won’t delete it, even if the drive is deleted.")
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.inkMuted)
+                        .lineSpacing(2)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            .tint(Palette.accent)
+        }
+        .padding(.vertical, Spacing.s14)
+        .padding(.horizontal, Spacing.s16)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xl))
     }
 
     private var errorIsPresented: Binding<Bool> {

@@ -50,7 +50,7 @@ final class RecordingCoordinator {
     /// Closes the merge flow and opens the clip it made on top of where the flow began.
     func showSavedBookmarkClip(id: String) {
         sheet = nil
-        path.append(.clipPlayer(clipId: id, mergeSummary: nil))
+        path.append(.clipPlayer(clipId: id, mergeSummary: nil, justSaved: true))
     }
 
     func showMergedClip(clipId: String, summary: MergedClipSummary) {

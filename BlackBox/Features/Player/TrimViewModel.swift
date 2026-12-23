@@ -34,7 +34,11 @@ final class TrimViewModel {
     }
 
     private let source: TrimSource
-    private let role: TripVideoRole
+    private(set) var role: TripVideoRole
+    /// The drive was recorded with both cameras, so Keep a clip offers a choice of view.
+    private(set) var usesDualCamera = false
+    /// Where the marked moment falls in this view's footage.
+    private(set) var bookmarkSeconds: Double?
     private let database: DatabaseManagerProtocol
     private let videoEditorService: VideoEditorService
     private let clipsLibraryRefreshController: ClipsLibraryRefreshController
@@ -136,7 +140,7 @@ final class TrimViewModel {
             guard let self else { return }
 
             do {
-                if isBookmarkClip, let storageService {
+                if isBookmarkClip, let storageService, sourcePin == nil {
                     let token = try await storageService.pinTripForClip(sessionID: sessionId)
                     if Task.isCancelled {
                         await storageService.unpinTripForClip(sessionID: sessionId, token: token)
@@ -188,6 +192,7 @@ final class TrimViewModel {
                 }
 
                 self.session = session
+                self.usesDualCamera = session.usesDualCamera == true
                 self.composition = composition
                 self.totalDurationSeconds = max(CMTimeGetSeconds(duration), 0)
                 if let bookmarkTime {
@@ -199,6 +204,7 @@ final class TrimViewModel {
                     }
                     startFraction = range.lowerBound / totalDurationSeconds
                     endFraction = range.upperBound / totalDurationSeconds
+                    bookmarkSeconds = timeline?.playbackSeconds(atRecordedDate: bookmarkTime, playbackDuration: totalDurationSeconds)
                 }
                 // The preview gets its own copy so it never shares a mutable asset with export.
                 if let previewAsset = composition.copy() as? AVComposition {
@@ -393,6 +399,76 @@ final class TrimViewModel {
             resolution: metadata?.resolution ?? touched.first?.resolution ?? "unknown",
             isProtected: isProtected ? true : nil, sourceRole: role
         )
+    }
+
+    /// Keep a clip on a both-cameras drive: loads another view around the same moment.
+    func selectRole(_ newRole: TripVideoRole) {
+        guard isBookmarkClip, usesDualCamera, newRole != role, !isExporting, case .session = source else { return }
+        stopPreview()
+        loadTask?.cancel()
+        filmstripTask?.cancel()
+        loadTask = nil
+        role = newRole
+        composition = nil
+        previewPlayer = nil
+        filmstripFrames = []
+        timeline = nil
+        combinedSpans = nil
+        chunks = []
+        bookmarkSeconds = nil
+        totalDurationSeconds = 0
+        originalFileSizeBytes = 0
+        errorMessage = nil
+        startFraction = 0
+        endFraction = 1
+        onAppear()
+    }
+
+    /// "0:30" of the clip before the moment, and "0:15" after it.
+    var formattedBefore: String {
+        formatClipLength(max(0, (bookmarkSeconds ?? selectedStartSeconds) - selectedStartSeconds))
+    }
+
+    var formattedAfter: String {
+        formatClipLength(max(0, selectedEndSeconds - (bookmarkSeconds ?? selectedEndSeconds)))
+    }
+
+    var formattedLength: String {
+        formatClipLength(selectedDurationSeconds)
+    }
+
+    /// Where the moment sits on the strip.
+    var bookmarkFraction: Double? {
+        guard let bookmarkSeconds, totalDurationSeconds > 0 else { return nil }
+        return min(max(bookmarkSeconds / totalDurationSeconds, 0), 1)
+    }
+
+    /// Clock times of the start and end handles: "08:24:10".
+    var startClock: String { clock(atSeconds: selectedStartSeconds) }
+    var endClock: String { clock(atSeconds: selectedEndSeconds) }
+
+    /// Seconds inside the chosen stretch this camera didn't record, which the clip skips.
+    var missingFootageSeconds: Double {
+        guard isBookmarkClip, role == .rear || role == .front, let timeline, totalDurationSeconds > 0,
+              let start = timeline.recordedDate(atPlaybackSeconds: selectedStartSeconds, playbackDuration: totalDurationSeconds),
+              let end = timeline.recordedDate(atPlaybackSeconds: selectedEndSeconds, playbackDuration: totalDurationSeconds, preferPreviousAtBoundary: true)
+        else { return 0 }
+        let missing = end.timeIntervalSince(start) - selectedDurationSeconds
+        return missing > 1 ? missing : 0
+    }
+
+    var formattedMissingFootage: String { formatClipLength(missingFootageSeconds) }
+
+    private func clock(atSeconds seconds: Double) -> String {
+        guard let date = timeline?.recordedDate(atPlaybackSeconds: seconds, playbackDuration: totalDurationSeconds) else {
+            return formatTime(seconds)
+        }
+        return DisplayFormatting.timeWithSeconds(date)
+    }
+
+    /// "0:45", or "1:02:05" past an hour.
+    private func formatClipLength(_ seconds: Double) -> String {
+        DisplayFormatting.playbackTime(seconds)
     }
 
     func close() {

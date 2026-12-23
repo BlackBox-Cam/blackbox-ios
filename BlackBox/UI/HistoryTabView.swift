@@ -65,7 +65,7 @@ struct HistoryTabView: View {
                             shareConfirmationItem = item
                         }
                     )
-                case .clipPlayer(let clipId, let mergeSummary):
+                case .clipPlayer(let clipId, let mergeSummary, let justSaved):
                     VideoPlayerView(
                         viewModel: container.makeVideoPlayerViewModel(clipId: clipId),
                         onTrim: {
@@ -75,6 +75,7 @@ struct HistoryTabView: View {
                             shareConfirmationItem = item
                         },
                         mergeSummary: mergeSummary,
+                        justSaved: justSaved,
                         onDeleted: {
                             coordinator.closeDeletedClip()
                         }

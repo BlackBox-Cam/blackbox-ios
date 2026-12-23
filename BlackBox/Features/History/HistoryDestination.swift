@@ -5,7 +5,8 @@ enum HistoryDestination: Hashable {
     /// `role` opens a both-cameras drive on that view.
     case videoPlayer(sessionId: String, bookmarkTime: Date?, role: TripVideoRole? = nil)
     /// `mergeSummary` is set when the clip was just merged.
-    case clipPlayer(clipId: String, mergeSummary: MergedClipSummary?)
+    /// `justSaved` shows "Saved to Clips" after Keep a clip.
+    case clipPlayer(clipId: String, mergeSummary: MergedClipSummary?, justSaved: Bool = false)
 }
 
 enum HistorySheet: Identifiable {

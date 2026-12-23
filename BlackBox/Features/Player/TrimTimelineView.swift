@@ -11,7 +11,9 @@ struct TrimTimelineView: View {
     let minimumSelectionFraction: Double
     let formattedStartTime: String
     let formattedEndTime: String
-    var hint = "Drag the handles to choose the part you want to keep"
+    var hint: String? = "Drag the handles to choose the part you want to keep"
+    /// A marked moment's place on the strip: a white line with a flag above it.
+    var markerFraction: Double?
 
     private let handleWidth: CGFloat = 16
     private let accessibilityStep = 0.01
@@ -64,6 +66,23 @@ struct TrimTimelineView: View {
                             startFraction = min(max(startFraction + delta, 0), endFraction - minimumSelectionFraction)
                         }
 
+                    if let markerFraction {
+                        let x = CGFloat(markerFraction) * width
+                        Rectangle()
+                            .fill(.white)
+                            .frame(width: 2, height: 72)
+                            .offset(x: x - 1)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                        Image(systemName: Icon.moment.systemName)
+                            .font(.system(size: 12, weight: .bold))
+                            .foregroundStyle(Palette.ink)
+                            .frame(width: 16)
+                            .offset(x: x - 8, y: -46)
+                            .allowsHitTesting(false)
+                            .accessibilityHidden(true)
+                    }
+
                     TrimHandle(edge: .trailing, width: handleWidth)
                         .offset(x: endX - handleWidth)
                         .gesture(
@@ -82,11 +101,14 @@ struct TrimTimelineView: View {
                 }
             }
             .frame(height: 60)
+            .padding(.top, markerFraction == nil ? 0 : 22)
 
-            Text(hint)
-                .textStyle(.label, weight: .medium)
-                .foregroundStyle(Palette.inkMuted)
-                .multilineTextAlignment(.center)
+            if let hint {
+                Text(hint)
+                    .textStyle(.label, weight: .medium)
+                    .foregroundStyle(Palette.inkMuted)
+                    .multilineTextAlignment(.center)
+            }
         }
     }
 

@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Keep a clip and the saved clip
+
+- Saving a clip of a moment opens "Keep a clip". It shows the moment's time, Rear only / Front only / Combined on a both-cameras drive, a strip with the moment marked and clock times under it, and Before / After / Length. A warning appears when the chosen camera skips part of the moment. "Keep this clip" is a switch, and Save clip shows the size.
+- The saved clip opens with "Saved to Clips and kept", its length, view and size, a Kept switch, and the drive it came from (or "From a deleted drive"). Any clip can be kept or released from its player.
+- Keep a clip and Trim now start on the view being watched, Combined included.
+
 ## 2026-12-23 — Phase 3 design: Player and Play from a place
 
 - The drive player puts Rear only / Front only / Combined under the video. Moment flags sit above the playback bar (suggested ones in orange) and play from that moment when tapped. Hatched marks show where the chosen camera stopped. Mark sits beside the controls and reads "Marked" at a marked moment.

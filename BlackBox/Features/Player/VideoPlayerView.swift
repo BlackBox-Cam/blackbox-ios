@@ -13,6 +13,8 @@ struct VideoPlayerView: View {
     /// Set when the clip was just merged: confirms it was saved. Its parts are also read
     /// from the clip itself, so they show whenever a merged clip opens.
     let mergeSummary: MergedClipSummary?
+    /// Set when the clip was just kept from a moment: says it was saved.
+    let justSaved: Bool
     /// Called once the clip has been deleted, to leave the screen. Clips only.
     let onDeleted: (() -> Void)?
 
@@ -23,6 +25,7 @@ struct VideoPlayerView: View {
         onMerge: (() -> Void)? = nil,
         onShare: ((ShareConfirmationItem) -> Void)? = nil,
         mergeSummary: MergedClipSummary? = nil,
+        justSaved: Bool = false,
         onDeleted: (() -> Void)? = nil
     ) {
         _viewModel = State(wrappedValue: viewModel)
@@ -31,6 +34,7 @@ struct VideoPlayerView: View {
         self.onMerge = onMerge
         self.onShare = onShare
         self.mergeSummary = mergeSummary
+        self.justSaved = justSaved
         self.onDeleted = onDeleted
     }
 
@@ -46,13 +50,13 @@ struct VideoPlayerView: View {
             PlayerHeader(
                 title: partsSummary == nil ? viewModel.formattedSessionDate : "Merged clip",
                 subtitle: partsSummary == nil
-                    ? viewModel.formattedSubtitle
+                    ? (viewModel.clipSubtitle ?? viewModel.formattedSubtitle)
                     : "\(viewModel.formattedSessionDate) · \(viewModel.formattedSubtitle)"
             )
             .padding(.horizontal, Spacing.s20)
 
-            if mergeSummary != nil {
-                Label("Merged and saved to Clips", systemImage: Icon.check.systemName)
+            if mergeSummary != nil || justSaved {
+                Label(savedBannerText, systemImage: Icon.check.systemName)
                     .textStyle(.body, weight: .semibold)
                     .foregroundStyle(Palette.accent)
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -136,6 +140,10 @@ struct VideoPlayerView: View {
 
                     if let partsSummary {
                         MergedClipPartsCard(summary: partsSummary)
+                    }
+
+                    if canDelete {
+                        KeptClipCard(viewModel: viewModel)
                     }
                 }
                 .padding(.horizontal, Spacing.s20)
@@ -256,6 +264,11 @@ struct VideoPlayerView: View {
         }
     }
 
+    private var savedBannerText: String {
+        if mergeSummary != nil { return "Merged and saved to Clips" }
+        return viewModel.isKept ? "Saved to Clips and kept" : "Saved to Clips"
+    }
+
     /// Mark at the end of the transport row, on a drive only.
     private var markControl: PlayerTransportControls.Mark? {
         guard viewModel.isTripPlayback else { return nil }
@@ -271,10 +284,10 @@ struct VideoPlayerView: View {
         return "\(viewModel.formattedSpeedValue(speed)) \(viewModel.speedUnitLabel)"
     }
 
-    /// A clip is cut from one camera: the one showing, or Rear when Combined is showing.
+    /// Trim and Keep a clip start on the view showing.
     private var clipRole: TripVideoRole {
         guard viewModel.usesDualCamera else { return .single }
-        return viewModel.selectedCameraRole == .front ? .front : .rear
+        return viewModel.selectedCameraRole ?? .rear
     }
 
     /// A note under the video that isn't shown on the footage itself: a failed mark, or no GPS
@@ -406,5 +419,72 @@ private struct MissingFootageNotice: View {
         case .rear: "The rear camera stopped at this moment."
         default: "This view has nothing recorded at this moment."
         }
+    }
+}
+
+/// Under a clip: "Kept" with a switch, and the drive it came from, which it outlives.
+private struct KeptClipCard: View {
+    let viewModel: VideoPlayerViewModel
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: Spacing.s12) {
+                Image(systemName: "lock.fill")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.accent)
+                    .frame(width: 36, height: 36)
+                    .background(Palette.accentSoft, in: .rect(cornerRadius: Radius.sm))
+                    .accessibilityHidden(true)
+                Toggle(isOn: Binding(
+                    get: { viewModel.isKept },
+                    set: { kept in Task { await viewModel.setKept(kept) } }
+                )) {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Kept")
+                            .textStyle(.bodyStrong)
+                            .foregroundStyle(Palette.ink)
+                        Text(viewModel.keptError ?? (viewModel.isKept
+                             ? "Automatic cleanup skips this clip. Turn this off and it follows your cleanup settings."
+                             : "Automatic cleanup can delete this clip when space runs low."))
+                            .textStyle(.label)
+                            .foregroundStyle(viewModel.keptError == nil ? Palette.inkMuted : Palette.warning)
+                            .lineSpacing(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }
+                .tint(Palette.accent)
+                .disabled(viewModel.isUpdatingKept)
+            }
+            .padding(.vertical, Spacing.s12)
+            .padding(.horizontal, Spacing.s16)
+
+            if viewModel.hasSingleSourceDrive {
+                Divider().overlay(Palette.line)
+                HStack(spacing: Spacing.s12) {
+                    Image(systemName: Icon.history.systemName)
+                        .font(.system(size: 15, weight: .semibold))
+                        .foregroundStyle(Palette.inkMuted)
+                        .frame(width: 36, height: 36)
+                        .background(Palette.surfaceControl, in: .rect(cornerRadius: Radius.sm))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(viewModel.sourceDriveTitle.map { "From \($0) drive" } ?? "From a deleted drive")
+                            .textStyle(.body, weight: .semibold)
+                            .foregroundStyle(Palette.ink)
+                        Text(viewModel.sourceDriveTitle == nil
+                             ? "The clip stayed when the drive was deleted."
+                             : "Stays here even if you delete that drive.")
+                            .textStyle(.label)
+                            .foregroundStyle(Palette.inkMuted)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .padding(.vertical, Spacing.s12)
+                .padding(.horizontal, Spacing.s16)
+                .accessibilityElement(children: .combine)
+            }
+        }
+        .padding(.vertical, Spacing.s4)
+        .background(Palette.surfaceRaised, in: .rect(cornerRadius: Radius.xl))
     }
 }

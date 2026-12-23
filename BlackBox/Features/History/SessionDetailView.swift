@@ -308,10 +308,9 @@ private extension SessionDetailView {
         }
     }
 
-    /// A clip is cut from one camera: the chosen one, or Rear when Combined is showing.
+    /// Keep a clip starts on the chosen view; the clip screen can switch it.
     func clipRole(_ session: Session) -> TripVideoRole {
-        guard session.usesDualCamera == true else { return .single }
-        return videoRole == .front ? .front : .rear
+        session.usesDualCamera == true ? videoRole : .single
     }
 }
 
