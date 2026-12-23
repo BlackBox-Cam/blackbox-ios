@@ -13,8 +13,11 @@ struct TrackingTripView: View {
     @State private var dismissedAutoStartBanner = false
     @State private var dismissedLocationDialog = false
     @State private var showsCaptureOptions = false
+    @State private var pendingCapture: (TripAttachment.Kind, Bool)?
+    @State private var captureSheetHeight: CGFloat = 420
     @State private var capture: TripAttachmentCaptureViewModel?
     @State private var availableDraft: TripAttachment?
+    @State private var savedCaptureCount = 0
 
     /// Room the bottom panel takes, so the map keeps your position above it.
     private static let panelHeight: CGFloat = 262
@@ -31,18 +34,6 @@ struct TrackingTripView: View {
             VStack(spacing: Spacing.s10) {
                 topOverlays
                 Spacer(minLength: 0)
-                if controller.attachmentSessionID != nil {
-                    HStack {
-                        Button("Capture moment", systemImage: "camera") { showsCaptureOptions = true }
-                            .buttonStyle(.blackBox(.secondary))
-                            .frame(minHeight: Metrics.touch)
-                        if let draft = availableDraft {
-                            Button("Review draft") { showDraft(draft) }
-                                .buttonStyle(.blackBox(.secondary))
-                                .frame(minHeight: Metrics.touch)
-                        }
-                    }
-                }
                 if controller.isRecoveredPause {
                     Text("Recording paused after interruption")
                         .textStyle(.caption)
@@ -60,6 +51,12 @@ struct TrackingTripView: View {
                     distance: controller.formattedDistance,
                     duration: controller.formattedDuration,
                     startFailureMessage: controller.startFailureMessage,
+                    capture: controller.attachmentSessionID == nil ? nil : TripControlPanel.Capture(
+                        savedCount: savedCaptureCount,
+                        hasDraft: availableDraft != nil,
+                        onCapture: { showsCaptureOptions = true },
+                        onReviewDraft: { if let availableDraft { showDraft(availableDraft) } }
+                    ),
                     onStop: { Task { await controller.stop() } },
                     onRetry: retry,
                     onLeave: { dismiss() }
@@ -85,6 +82,7 @@ struct TrackingTripView: View {
         .task(id: controller.attachmentSessionID) {
             guard let id = controller.attachmentSessionID else {
                 availableDraft = nil
+                savedCaptureCount = 0
                 return
             }
             await refreshDraft(sessionID: id)
@@ -93,12 +91,24 @@ struct TrackingTripView: View {
                 await refreshDraft(sessionID: id)
             }
         }
-        .confirmationDialog("Capture moment", isPresented: $showsCaptureOptions, titleVisibility: .visible) {
-            Button("Photo") { prepareCapture(.photo) }
-            Button("Short video") { prepareCapture(.video) }
+        .sheet(isPresented: $showsCaptureOptions, onDismiss: openPendingCapture) {
+            CaptureMomentSheet { kind, includesAudio in
+                pendingCapture = (kind, includesAudio)
+                showsCaptureOptions = false
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { captureSheetHeight = $0 }
+            .presentationDetents([.height(captureSheetHeight)])
+            .presentationDragIndicator(.visible)
+            .presentationCornerRadius(Radius.xxl)
+            .presentationBackground(Palette.surface)
         }
-        .sheet(item: $capture, onDismiss: finishNavigation) { model in
-            TripAttachmentCaptureView(model: model, canEndTrip: controller.attachmentSessionID == model.sessionID) {
+        .fullScreenCover(item: $capture, onDismiss: finishNavigation) { model in
+            TripAttachmentCaptureView(
+                model: model,
+                tripIsLive: controller.attachmentSessionID == model.sessionID && controller.state == .recording,
+                tripClock: controller.formattedDuration
+            ) {
                 Task { await controller.stop() }
             }
         }
@@ -113,9 +123,15 @@ struct TrackingTripView: View {
         }
     }
 
-    private func prepareCapture(_ kind: TripAttachment.Kind) {
+    /// Opens the camera once the chooser sheet has gone, so the two don't overlap.
+    private func openPendingCapture() {
+        guard let pending = pendingCapture else { return }
+        let (kind, includesAudio) = pending
+        pendingCapture = nil
         guard let id = controller.attachmentSessionID else { return }
-        capture = TripAttachmentCaptureViewModel(kind: kind, sessionID: id, store: attachmentStore) {
+        capture = TripAttachmentCaptureViewModel(
+            kind: kind, sessionID: id, store: attachmentStore, includesAudio: includesAudio
+        ) {
             controller.attachmentFixes
         }
     }
@@ -130,6 +146,7 @@ struct TrackingTripView: View {
         let items = try? await attachmentStore.database.fetchAttachments(sessionID: sessionID)
         guard !Task.isCancelled, controller.attachmentSessionID == sessionID else { return }
         availableDraft = items?.first { $0.state == .draft }
+        savedCaptureCount = items?.filter { $0.state == .saved }.count ?? 0
     }
 
     private func finishNavigation() {

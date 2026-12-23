@@ -12,6 +12,14 @@ struct TripControlPanel: View {
         case failed
     }
 
+    /// The panel's Capture moment bar: how many captures are saved, and a draft to finish.
+    struct Capture {
+        let savedCount: Int
+        let hasDraft: Bool
+        let onCapture: () -> Void
+        let onReviewDraft: () -> Void
+    }
+
     let phase: Phase
     /// `nil` until GPS reports a speed; shown as a muted "--".
     let speed: String?
@@ -20,6 +28,8 @@ struct TripControlPanel: View {
     let distance: String
     let duration: String
     var startFailureMessage: String? = nil
+    /// Offered while a trip with captures is live; replaces the "Trip only" note.
+    var capture: Capture? = nil
     let onStop: () -> Void
     /// Try saving again, or try starting again.
     let onRetry: () -> Void
@@ -38,7 +48,9 @@ struct TripControlPanel: View {
 
             Spacer(minLength: 0)
 
-            if phase != .failed && phase != .startFailed {
+            if let capture, phase == .live {
+                captureBar(capture)
+            } else if phase != .failed && phase != .startFailed {
                 Label {
                     Text("Trip only · no camera or microphone")
                 } icon: {
@@ -95,6 +107,48 @@ struct TripControlPanel: View {
             .accessibilityLabel("\(speed.map { "Speed \($0) \(unit)" } ?? "Speed not known yet"). Top speed \(topSpeed). Driven \(distance).")
 
             StopButton(accessibilityLabel: "Stop and save trip", action: onStop)
+        }
+    }
+
+    private func captureBar(_ capture: Capture) -> some View {
+        HStack(spacing: Spacing.s8) {
+            Button(action: capture.onCapture) {
+                HStack(spacing: Spacing.s10) {
+                    Image(systemName: "camera")
+                        .font(.system(size: 16, weight: .semibold))
+                        .foregroundStyle(Palette.accent)
+                        .accessibilityHidden(true)
+                    Text("Capture moment")
+                        .textStyle(.button)
+                        .foregroundStyle(Palette.ink)
+                    Spacer(minLength: 0)
+                    if capture.savedCount > 0 {
+                        Text("\(capture.savedCount) captured")
+                            .textStyle(.label, weight: .semibold)
+                            .foregroundStyle(Palette.inkMuted)
+                            .padding(.horizontal, Spacing.s10)
+                            .padding(.vertical, Spacing.s4)
+                            .background(Palette.surfaceControl, in: .capsule)
+                    }
+                }
+                .padding(.leading, Spacing.s16)
+                .padding(.trailing, Spacing.s8)
+                .frame(height: 52)
+                .background(Palette.surfaceRaised, in: .rect(cornerRadius: 16))
+                .contentShape(.rect(cornerRadius: 16))
+            }
+            .buttonStyle(.plain)
+            .accessibilityElement(children: .combine)
+
+            if capture.hasDraft {
+                Button("Review draft", action: capture.onReviewDraft)
+                    .textStyle(.caption, weight: .bold)
+                    .foregroundStyle(Palette.warning)
+                    .padding(.horizontal, Spacing.s14)
+                    .frame(height: 52)
+                    .background(Palette.warningSoft, in: .rect(cornerRadius: 16))
+                    .buttonStyle(.plain)
+            }
         }
     }
 

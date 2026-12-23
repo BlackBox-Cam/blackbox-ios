@@ -25,6 +25,8 @@ final class TripAttachmentCaptureViewModel: Identifiable {
     private(set) var actionError: String?
     private(set) var isResolvingDraft = false
     var includesAudio = true
+    /// False for a draft reopened from the trip screen: its camera was never opened here.
+    let canRetake: Bool
 
     private let fixes: @MainActor () -> [TripTraceFix]
     @ObservationIgnored private var ended = false
@@ -34,12 +36,15 @@ final class TripAttachmentCaptureViewModel: Identifiable {
     init(
         kind: TripAttachment.Kind, sessionID: String, store: TripAttachmentStore,
         existingDraft: TripAttachment? = nil,
+        includesAudio: Bool = true,
         fixes: @escaping @MainActor () -> [TripTraceFix]
     ) {
         self.kind = kind
         self.sessionID = sessionID
         self.store = store
         self.fixes = fixes
+        self.includesAudio = includesAudio
+        canRetake = existingDraft == nil
         if let existingDraft { state = .draft(existingDraft) }
     }
 
@@ -106,6 +111,24 @@ final class TripAttachmentCaptureViewModel: Identifiable {
             }
             Task { [camera] in await camera.shutdown() }
         }
+    }
+
+    /// Discards the draft and opens the camera again for the same kind.
+    func retake() async {
+        guard canRetake, case .draft(let attachment) = state, !isResolvingDraft else { return }
+        isResolvingDraft = true
+        do {
+            try await store.discard(attachment)
+        } catch {
+            actionError = error.localizedDescription
+            isResolvingDraft = false
+            return
+        }
+        isResolvingDraft = false
+        actionError = nil
+        ended = false
+        state = .opening
+        await open()
     }
 
     func draftURL(_ attachment: TripAttachment) -> URL { store.file(for: attachment) }

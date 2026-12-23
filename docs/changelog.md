@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Capture a moment on a Trip Only drive
+
+- The trip panel's bottom row is now a Capture moment bar with "2 captured". A draft waiting to be finished shows Review draft beside it.
+- Capture moment opens a sheet with Photo and Short video cards, a "Record sound in videos" switch (remembered) and a note that GPS keeps recording. With camera access off, the sheet says "Camera access is off" and offers Open Settings.
+- The camera is now full screen, with the trip clock and Sound on/Silent pills and an 84pt shutter. A clip shows "0:12 / 0:30" in red while it records. End trip stays at the bottom left.
+- After a capture, the review shows the photo or clip above a panel with the time taken, whether it's on the trip's map, and Save to trip, Retake and Discard. If the trip ended while a clip was recording, it asks "Your trip ended during a clip" with Keep clip and Discard.
+
 ## 2026-12-23 — Phase 3 design: Clips you keep and Settings storage
 
 - Clips has a Kept filter and a note under it, "3 kept clips · 1.1 GB. Automatic cleanup never deletes them." Cards show Kept with a lock, name camera-view clips by their view ("Rear only", "Today · 46 MB"), and keep Share, Keep and Delete on a long press.
