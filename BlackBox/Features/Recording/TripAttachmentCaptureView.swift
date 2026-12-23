@@ -179,10 +179,10 @@ struct TripAttachmentCaptureView: View {
                 Circle()
                     .strokeBorder(Palette.onFootage, lineWidth: 4)
                 switch model.state {
-                case .recording, .capturing where model.kind == .video:
-                    RoundedRectangle(cornerRadius: 7)
-                        .fill(Palette.record)
-                        .frame(width: 30, height: 30)
+                case .recording:
+                    stopSquare
+                case .capturing where model.kind == .video:
+                    stopSquare
                 case .capturing, .finishing:
                     ProgressView()
                         .tint(Palette.onFootage)
@@ -198,6 +198,12 @@ struct TripAttachmentCaptureView: View {
         .buttonStyle(.plain)
         .disabled(model.state.isFinishingOrPhoto(kind: model.kind))
         .accessibilityLabel(shutterLabel)
+    }
+
+    private var stopSquare: some View {
+        RoundedRectangle(cornerRadius: 7)
+            .fill(Palette.record)
+            .frame(width: 30, height: 30)
     }
 
     private var shutterLabel: String {
