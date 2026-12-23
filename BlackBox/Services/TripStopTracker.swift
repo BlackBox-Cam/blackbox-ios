@@ -87,19 +87,17 @@ final class TripStopTracker {
             latitude: fix.latitude, longitude: fix.longitude,
             name: "Stop at \(DisplayFormatting.timeOfDay(fallbackTime))"
         )
-        let latitude = fix.latitude, longitude = fix.longitude
-        let named = await withTaskGroup(of: PlannedTrip.Endpoint?.self) { group in
-            group.addTask { @MainActor in
-                await PlannedEndpointLookup.endpoint(at: CLLocation(latitude: latitude, longitude: longitude))
-            }
-            group.addTask {
-                try? await Task.sleep(for: .seconds(5))
-                return nil
-            }
-            let first = await group.next() ?? nil
-            group.cancelAll()
-            return first
+        // Whichever finishes first wins: the lookup, or five seconds passing.
+        let race = FirstResult<PlannedTrip.Endpoint>()
+        let location = CLLocation(latitude: fix.latitude, longitude: fix.longitude)
+        let lookup = Task { race.finish(await PlannedEndpointLookup.endpoint(at: location)) }
+        let timer = Task {
+            try? await Task.sleep(for: .seconds(5))
+            race.finish(nil)
         }
+        let named = await race.value()
+        lookup.cancel()
+        timer.cancel()
         guard let named, named.isValid else { return fallback }
         // The lookup falls back to coordinates; a time reads better in the trip's stops.
         let coordinates = DisplayFormatting.coordinate(latitude: fix.latitude, longitude: fix.longitude)
@@ -239,5 +237,25 @@ final class TripStopTracker {
     private func distance(from fix: TripTraceFix, latitude: Double, longitude: Double) -> Double {
         CLLocation(latitude: fix.latitude, longitude: fix.longitude)
             .distance(from: CLLocation(latitude: latitude, longitude: longitude))
+    }
+}
+
+/// The first value given to `finish`; later ones are ignored. Everything runs on the main
+/// actor, so no locking is needed.
+@MainActor
+private final class FirstResult<Value> {
+    private var continuation: CheckedContinuation<Value?, Never>?
+    private var result: Value??
+
+    func finish(_ value: Value?) {
+        guard result == nil else { return }
+        result = .some(value)
+        continuation?.resume(returning: value)
+        continuation = nil
+    }
+
+    func value() async -> Value? {
+        if let result { return result }
+        return await withCheckedContinuation { continuation = $0 }
     }
 }
