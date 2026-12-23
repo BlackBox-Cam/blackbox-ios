@@ -104,6 +104,14 @@ struct PlanPreviewView: View {
                 if viewModel.editingSchedule != nil {
                     Button("Save schedule changes", action: onSchedule)
                         .buttonStyle(.blackBox(.primary))
+                } else if viewModel.isPlanningAnother {
+                    // Only one trip can be armed at a time; this one can be scheduled.
+                    Text("Another trip is armed, so this one can be scheduled.")
+                        .textStyle(.label)
+                        .foregroundStyle(Palette.inkMuted)
+                        .frame(maxWidth: .infinity)
+                    Button("Schedule this trip", systemImage: Icon.calendar.systemName, action: onSchedule)
+                        .buttonStyle(.blackBox(.primary))
                 } else if viewModel.editingTemplate != nil {
                     Button("Save route changes", action: onSaveTemplate)
                         .buttonStyle(.blackBox(.primary))

@@ -55,6 +55,11 @@ struct PlannedTripView: View {
                         },
                         onCancel: { Task { await viewModel.disarm(plan) } }
                     )
+                    Button("Plan another trip") {
+                        viewModel.planAnother()
+                        step = .endpoints
+                    }
+                    .buttonStyle(.blackBox(.secondary))
                     Button("Save as a route") { nameTemplate(plan) }
                         .buttonStyle(.blackBox(.secondary))
                     Button("Scheduled trips") { showsSchedules = true }

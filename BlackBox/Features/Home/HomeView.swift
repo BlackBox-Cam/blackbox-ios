@@ -85,16 +85,20 @@ struct HomeView: View {
                         )
                     }
 
-                    if let planner, let schedule = nextSchedule {
+                    if let planner, !upcomingSchedules.isEmpty {
                         TimelineView(.periodic(from: .now, by: 15)) { context in
-                            HomeScheduledTripCard(
-                                schedule: schedule,
-                                now: context.date,
-                                canStart: planner.canStartScheduledTrip && !planner.isSaving,
-                                onStart: { onStartPlan(schedule.plan) },
-                                onEdit: { onEditSchedule(schedule) },
-                                onCancel: { cancelsSchedule = schedule }
-                            )
+                            VStack(spacing: Spacing.s12) {
+                                ForEach(upcomingSchedules, id: \.id) { schedule in
+                                    HomeScheduledTripCard(
+                                        schedule: schedule,
+                                        now: context.date,
+                                        canStart: planner.canStartScheduledTrip && !planner.isSaving,
+                                        onStart: { onStartPlan(schedule.plan) },
+                                        onEdit: { onEditSchedule(schedule) },
+                                        onCancel: { cancelsSchedule = schedule }
+                                    )
+                                }
+                            }
                         }
                     } else if !hasArmedPlan {
                         HomePlanLink(onOpen: onPlanDrive)
@@ -249,12 +253,16 @@ private extension HomeView {
         return true
     }
 
-    /// The earliest schedule that hasn't started yet.
-    var nextSchedule: TripSchedule? {
-        planner?.schedules
+    /// Every schedule that hasn't started yet, earliest first; same-time trips in the order
+    /// they were confirmed.
+    var upcomingSchedules: [TripSchedule] {
+        (planner?.schedules ?? [])
             .filter { $0.status != .started }
-            .min { $0.scheduledAt < $1.scheduledAt }
+            .sorted { ($0.scheduledAt, $0.confirmationOrder) < ($1.scheduledAt, $1.confirmationOrder) }
     }
+
+    /// The earliest schedule that hasn't started yet.
+    var nextSchedule: TripSchedule? { upcomingSchedules.first }
 
     /// "About 55 hours of recording left", from the space left under the storage limit.
     var recordingTimeLeft: String? {
