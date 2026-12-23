@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Fix: I've arrived flashing
+
+- **I've arrived** on the Trip Only stop card flashed on and off near a stop. The card refreshes once a second, and a GPS fix arriving just after a refresh looked slightly in the future, which failed the "fix at most 10 seconds old" check until the next refresh. A fix up to 2 seconds ahead now counts as fresh. The same applied to Near stop on the video screen.
+- When you're within 1 km but there's no fresh fix, the note now says "Waiting for a steady GPS fix to check in." instead of asking you to get within 1 km.
+
 ## 2026-12-23 — Stops on the maps
 
 - Trip stops, planned and added, are now drawn on the Trip Only live map, the route card on the summary and in History, and the full route map. Each is a numbered marker like those in the Stops list: filled once reached, outlined while still ahead, grey if skipped. Before, no map drew stops after planning.

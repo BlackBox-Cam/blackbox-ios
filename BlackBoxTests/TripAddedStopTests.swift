@@ -114,3 +114,41 @@ struct TripAddedStopTests {
         #expect(stored.isEmpty)
     }
 }
+
+@MainActor
+struct TripStopCheckInTimingTests {
+    /// The stop card asks with the time of its last once-a-second refresh, which can be just
+    /// before a fix that has arrived since. The check-in must not flicker off for that.
+    @Test func aFixJustAfterTheScreensRefreshStillAllowsCheckIn() async throws {
+        let url = URL.temporaryDirectory.appending(path: UUID().uuidString + ".sqlite")
+        let service = "blackbox-check-in-tests.\(UUID())"
+        defer {
+            for suffix in ["", "-wal", "-shm"] {
+                try? FileManager.default.removeItem(atPath: url.path + suffix)
+            }
+            SecItemDelete([
+                kSecClass as String: kSecClassGenericPassword,
+                kSecAttrService as String: service,
+                kSecAttrAccount as String: "location-encryption-v1",
+                kSecUseDataProtectionKeychain as String: true
+            ] as CFDictionary)
+        }
+        let database = try DatabaseManager(databaseURL: url, locationKeyStore: LocationEncryptionKeyStore(service: service))
+        let start = Date(timeIntervalSince1970: 1_770_000_000)
+        let session = Session(startTime: start, recordingMode: .noMedia)
+        try await database.saveSession(session)
+        let stop = PlannedTrip.Stop(id: UUID(), endpoint: .init(latitude: 0, longitude: 0.002, name: "Near"))
+        let tracker = TripStopTracker(sessionID: session.id, stops: [stop], database: database)
+        let fix = TripTraceFix(timestamp: start, latitude: 0, longitude: 0,
+                               accuracyMetres: 5, speedMetresPerSecond: 0, precedingBoundary: nil)
+        await tracker.receive(fix, now: start)
+
+        let refreshedJustBefore = tracker.availableStops(at: start.addingTimeInterval(-0.4)).map(\.id)
+        let refreshedAfter = tracker.availableStops(at: start.addingTimeInterval(0.6)).map(\.id)
+        let longStale = tracker.availableStops(at: start.addingTimeInterval(30)).map(\.id)
+
+        #expect(refreshedJustBefore == [stop.id])
+        #expect(refreshedAfter == [stop.id])
+        #expect(longStale.isEmpty)
+    }
+}

@@ -230,8 +230,11 @@ final class TripStopTracker {
         return speed
     }
 
+    /// Accurate to 40 m and at most 10 s old. Screens pass the time of their once-a-second
+    /// refresh, which can be up to a second before a fix that has just arrived, so a fix a little
+    /// ahead of `now` still counts as fresh.
     private func isReliable(_ fix: TripTraceFix, now: Date) -> Bool {
-        (0...40).contains(fix.accuracyMetres) && (0...10).contains(now.timeIntervalSince(fix.timestamp))
+        (0...40).contains(fix.accuracyMetres) && (-2...10).contains(now.timeIntervalSince(fix.timestamp))
     }
 
     private func distance(from fix: TripTraceFix, latitude: Double, longitude: Double) -> Double {

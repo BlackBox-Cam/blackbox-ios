@@ -96,7 +96,9 @@ struct TripStopControls: View {
                         .disabled(!tracker.canSkip)
                 }
                 if !canCheckIn {
-                    Text("You can check in when you’re within 1 km of the stop.")
+                    Text(distance.map { $0 <= Self.checkInMetres } == true
+                        ? "Waiting for a steady GPS fix to check in."
+                        : "You can check in when you’re within 1 km of the stop.")
                         .textStyle(.label)
                         .foregroundStyle(Palette.onHudMuted)
                 }

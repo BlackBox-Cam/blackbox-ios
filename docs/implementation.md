@@ -499,4 +499,5 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
   - **Live map:** `LiveTrackingMap` takes the pins from the trip's `TripStopTracker`.
   - **After the trip:** `RecordedRoutePreview` and `RouteMapScreen` take `RecordedRouteViewModel.stopPins`.
   - **Summary picture:** `TripSummaryMap.image(for:stops:)` frames the snapshot on the route and the stops. It draws each stop with Core Graphics, using a `Sendable` `StopMark` copy, because the drawing runs off the main actor. `TripExportService` builds the pins from the planned and added stops and their visits.
+- **Fix freshness at stops.** `TripStopTracker.isReliable` now accepts fixes from 2 s ahead of `now` to 10 s behind it. Before, it accepted only 0 to 10 s old. Screens pass their `TimelineView` tick date, which comes before a fix that arrived since. That made the check-in fail between ticks, so the button flashed.
 
