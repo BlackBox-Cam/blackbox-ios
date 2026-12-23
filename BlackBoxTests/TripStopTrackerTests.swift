@@ -157,11 +157,13 @@ struct TripStopTrackerTests {
         await observe(0.006, at: 2)
         await tracker.arrive(id: first.id, at: start.addingTimeInterval(2))
         #expect(tracker.activeVisit?.arrival.longitude == 0.006)
-        await observe(0.009, at: 3, speed: 10)
+        // About 110 m, 330 m and 610 m from where you arrived, driving at 36 km/h.
+        await observe(0.007, at: 3, speed: 10)
         #expect(tracker.activeVisit?.departure == nil)
-        await observe(0.011, at: 4, speed: 10)
+        await observe(0.009, at: 4, speed: 10)
         #expect(tracker.activeVisit?.departure == start.addingTimeInterval(4))
-        await observe(0.021, at: 5, speed: 10)
+        #expect(tracker.activeVisit?.resumed == false)
+        await observe(0.0115, at: 5, speed: 10)
         #expect(tracker.activeVisit == nil)
 
         await observe(0.05, at: 6, speed: 5)

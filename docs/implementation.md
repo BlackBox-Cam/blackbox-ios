@@ -500,4 +500,8 @@ The Phase 3 page of the design artifact is being implemented screen by screen. W
   - **After the trip:** `RecordedRoutePreview` and `RouteMapScreen` take `RecordedRouteViewModel.stopPins`.
   - **Summary picture:** `TripSummaryMap.image(for:stops:)` frames the snapshot on the route and the stops. It draws each stop with Core Graphics, using a `Sendable` `StopMark` copy, because the drawing runs off the main actor. `TripExportService` builds the pins from the planned and added stops and their visits.
 - **Fix freshness at stops.** `TripStopTracker.isReliable` now accepts fixes from 2 s ahead of `now` to 10 s behind it. Before, it accepted only 0 to 10 s old. Screens pass their `TimelineView` tick date, which comes before a fix that arrived since. That made the check-in fail between ticks, so the button flashed.
+- **Leaving and resuming stops.** `TripStopTracker` has three constants: `leftStopMetres` (200), `resumeMetres` (500) and `drivingSpeed` (15 km/h). The PRD's 500 m and 1.5 km were changed at the user's request.
+  - **Driving check:** a fix's distance counts only when `isDriving` holds. That uses the fix's speed, or when it has none, the distance and time from the previous reliable fix, 1 to 30 s earlier.
+  - **Next stop:** after a detected or manual departure, the next stop's parked check (`PlannedTripDwell`) still runs. When it passes, the open visit is saved as resumed (detected), then the next stop's arrival is saved.
+  - **Tests:** `TripStopDepartureTests`.
 

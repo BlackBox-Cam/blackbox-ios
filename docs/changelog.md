@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Leaving and resuming at stops
+
+- Distances from where you arrived, which you asked for instead of the PRD's (STOPS-01) 500 m and 1.5 km:
+  - **Left the stop:** 200 m.
+  - **Resumed by itself:** 500 m.
+- **Speed:** both only count while driving, at 15 km/h or faster, so walking away from the car with the phone never counts. When a fix has no speed, BlackBox works it out from the distance and time since the previous fix.
+- **Next stop:** once you've left a stop, parking at the next stop resumes the trip and checks you in there, even if it's under 500 m away. The usual parked check applies: about 8 seconds at walking speed or slower, within the stop's area.
+
 ## 2026-12-23 — Fix: I've arrived flashing
 
 - **I've arrived** on the Trip Only stop card flashed on and off near a stop. The card refreshes once a second, and a GPS fix arriving just after a refresh looked slightly in the future, which failed the "fix at most 10 seconds old" check until the next refresh. A fix up to 2 seconds ahead now counts as fresh. The same applied to Near stop on the video screen.

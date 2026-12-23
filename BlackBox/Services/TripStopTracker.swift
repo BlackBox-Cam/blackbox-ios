@@ -133,24 +133,53 @@ final class TripStopTracker {
         }
     }
 
+    /// Straight-line distance from where you arrived at which you've left the stop.
+    static let leftStopMetres: Double = 200
+    /// Straight-line distance from where you arrived at which the trip resumes by itself.
+    static let resumeMetres: Double = 500
+    /// 15 km/h: faster than walking or running, so carrying the phone away from a parked car
+    /// never counts as driving off.
+    static let drivingSpeed: Double = 15 / 3.6
+
     func receive(_ fix: TripTraceFix, now: Date = .now, clock: ContinuousClock.Instant = .now) async {
         guard !isFinishing, isReliable(fix, now: now),
               latestFix.map({ fix.timestamp > $0.timestamp }) ?? true else { return }
+        let previous = latestFix
         latestFix = fix
         guard pendingWrite == nil else { return }
         if var visit = activeVisit {
+            let original = visit
             let metres = distance(from: fix, latitude: visit.arrival.latitude, longitude: visit.arrival.longitude)
-            guard metres >= 500, visit.departure == nil || metres >= 1_500 else { return }
-            if visit.departure == nil {
-                visit.departure = max(visit.arrivalTime, fix.timestamp)
-                visit.departureSource = .detected
+            // Leaving and resuming count only while driving, 200 m and 500 m from where you arrived.
+            if metres >= Self.leftStopMetres, isDriving(fix, after: previous) {
+                if visit.departure == nil {
+                    visit.departure = max(visit.arrivalTime, fix.timestamp)
+                    visit.departureSource = .detected
+                }
+                if metres >= Self.resumeMetres {
+                    visit.resumed = true
+                    visit.resumedAt = max(visit.departure ?? visit.arrivalTime, fix.timestamp)
+                    visit.resumeSource = .detected
+                }
             }
-            if metres >= 1_500 {
+            if visit != original {
+                await save(visit)
+                return
+            }
+            // Once you've left, parking at the next stop resumes the trip and checks in there,
+            // even when it's closer than 500 m.
+            if visit.departure != nil, let stop = nextStop, dwell.accepts(
+                distance: distance(from: fix, latitude: stop.endpoint.latitude, longitude: stop.endpoint.longitude),
+                accuracy: fix.accuracyMetres, speed: stationarySpeed(fix),
+                fixTime: fix.timestamp, now: now, clock: clock, arrival: true
+            ) {
                 visit.resumed = true
                 visit.resumedAt = max(visit.departure ?? visit.arrivalTime, fix.timestamp)
                 visit.resumeSource = .detected
+                await save(visit)
+                guard !saveFailed else { return }
+                await save(TripStopVisit(id: stop.id, arrival: fix, arrivalSource: .detected))
             }
-            await save(visit)
         } else if let stop = nextStop, dwell.accepts(
             distance: distance(from: fix, latitude: stop.endpoint.latitude, longitude: stop.endpoint.longitude),
             accuracy: fix.accuracyMetres, speed: stationarySpeed(fix),
@@ -223,6 +252,17 @@ final class TripStopTracker {
         }
         pendingWrite = task
         await task.value
+    }
+
+    /// The fix's own speed, or when it has none, the distance from the previous fix over the
+    /// time between them.
+    private func isDriving(_ fix: TripTraceFix, after previous: TripTraceFix?) -> Bool {
+        if let speed = fix.speedMetresPerSecond, speed >= 0 { return speed >= Self.drivingSpeed }
+        guard let previous else { return false }
+        let seconds = fix.timestamp.timeIntervalSince(previous.timestamp)
+        guard (1...30).contains(seconds) else { return false }
+        let metres = distance(from: fix, latitude: previous.latitude, longitude: previous.longitude)
+        return metres / seconds >= Self.drivingSpeed
     }
 
     private func stationarySpeed(_ fix: TripTraceFix) -> Double {
