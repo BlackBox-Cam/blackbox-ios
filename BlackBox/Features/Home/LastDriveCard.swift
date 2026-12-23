@@ -15,9 +15,14 @@ struct LastDriveCard: View {
                     .frame(width: 84, height: 64)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text("Last drive")
-                        .textStyle(.bodyStrong)
-                        .foregroundStyle(Palette.ink)
+                    HStack(spacing: Spacing.s8) {
+                        Text("Last drive")
+                            .textStyle(.bodyStrong)
+                            .foregroundStyle(Palette.ink)
+                        if session.usesDualCamera == true {
+                            InfoChip(text: "3 views", icon: .views)
+                        }
+                    }
 
                     Text(DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime))
                         .textStyle(.label, weight: .medium)
@@ -46,7 +51,7 @@ struct LastDriveCard: View {
         }
         .buttonStyle(.plain)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Last drive, \(DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)). \(distance), \(duration), average \(settings.formatSpeed(session.averageSpeedKmh)).")
+        .accessibilityLabel("Last drive\(session.usesDualCamera == true ? ", 3 views" : ""), \(DisplayFormatting.driveTimeRange(start: session.startTime, end: session.endTime)). \(distance), \(duration), average \(settings.formatSpeed(session.averageSpeedKmh)).")
         .accessibilityHint("Opens the drive's details")
         .accessibilityAddTraits(.isButton)
     }

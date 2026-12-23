@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Phase 3 design: Home
+
+- Home's start card has a Rear, Front and Both camera row under Video. Both is disabled on iPhones that can't record both cameras. Rear and Front set the same "Start with camera" setting as Settings.
+- Home shows the next scheduled trip as Scheduled, Checking your location or Missed start, with Start now, Edit or Reschedule, and Cancel. It replaces the last-drive card while it is shown.
+- The last-drive card shows a "3 views" chip for both-camera drives. Added the shared `InfoChip`.
+
 ## 2026-12-23 — Phase 3 recovery and schedule coverage
 
 - Persisted manual and detected stop transitions and restored open stop visits after interruption.
