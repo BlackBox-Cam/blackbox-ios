@@ -206,6 +206,7 @@ struct TripPlaceCaptureScreen: View {
     @Environment(\.dismiss) private var dismiss
     @State private var candidate: RecordedRoute.Fix?
     @State private var isSaving = false
+    @State private var cameraRevision = 0
 
     /// Fixes within this many seconds of the capture count as "around that time".
     private static let window: TimeInterval = 120
@@ -228,9 +229,14 @@ struct TripPlaceCaptureScreen: View {
                     }
                 }
                 .mapControlVisibility(.hidden)
-                .onTapGesture { point in
-                    guard let coordinate = proxy.convert(point, from: .local) else { return }
-                    candidate = route.nearestFix(to: coordinate)
+                .onTapGesture { point in movePin(to: point, proxy: proxy) }
+                .onMapCameraChange(frequency: .continuous) { cameraRevision &+= 1 }
+                .overlay {
+                    RouteScrubOverlay(
+                        proxy: proxy, lines: route.sections.map(\.coordinates), cameraRevision: cameraRevision,
+                        onScrub: { movePin(to: $0, proxy: proxy) },
+                        onTap: { movePin(to: $0, proxy: proxy) }
+                    )
                 }
                 .accessibilityLabel("Your route")
             }
@@ -251,7 +257,7 @@ struct TripPlaceCaptureScreen: View {
                     Text("Place this \(item.kind == .video ? "video" : "photo")")
                         .textStyle(.bodyStrong, weight: .bold)
                         .foregroundStyle(Palette.onHud)
-                    Text("Tap your route to move the pin")
+                    Text("Drag along your route to move the pin")
                         .textStyle(.label)
                         .foregroundStyle(Palette.onHudMuted)
                 }
@@ -321,6 +327,12 @@ struct TripPlaceCaptureScreen: View {
                 .fill(Palette.surface)
                 .ignoresSafeArea(edges: .bottom)
         }
+    }
+
+    private func movePin(to point: CGPoint, proxy: MapProxy) {
+        guard let coordinate = proxy.convert(point, from: .local),
+              let fix = route.nearestFix(to: coordinate), fix.id != candidate?.id else { return }
+        candidate = fix
     }
 
     private var title: String {

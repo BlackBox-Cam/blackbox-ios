@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## 2026-12-23 — Route maps: tapping fixed, drag to scrub
+
+- Tapping the route on View route and Play from a place now lands anywhere on the line. Before, a tap only counted within 36 points of a recorded GPS point, so taps between far-apart points missed.
+- On View route, Play from a place and Place a capture, a drag that starts on the route now scrubs along it:
+  - View route moves the chosen GPS point.
+  - Play from a place moves the chosen moment.
+  - Place a capture slides the pin.
+- A drag that starts off the route still moves the map. Taps on marked moments still open them.
+
 ## 2026-12-23 — Phase 3 design: the Trip saved page
 
 - A Trip Only drive's summary now follows the Trip saved design:

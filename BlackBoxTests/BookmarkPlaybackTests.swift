@@ -42,6 +42,21 @@ struct BookmarkPlaybackTests {
         #expect(sparse.playbackCoordinate(at: time(10))?.longitude == 0.001)
     }
 
+    @Test func touchBetweenFarApartFixesLandsOnTheLine() throws {
+        // 0.009° of longitude at 5.6° N is about 1 km between the two fixes; the touch is 11 m off the line.
+        let fixes = [fix(0, second: 0, longitude: 0), fix(1, second: 100, longitude: 0.009)]
+        let section = RecordedRoute.Section(id: 0, coordinates: fixes.map(\.coordinate), lastFixID: 1)
+        let route = RecordedRoute(fixes: fixes, sections: [section], coverage: .recorded, region: MKCoordinateRegion())
+        let middle = CLLocationCoordinate2D(latitude: 5.6001, longitude: 0.0045)
+
+        let time = try #require(route.playbackAnchor(near: middle, preferredTime: nil, within: 40))
+        #expect(abs(time.timeIntervalSince(self.time(50))) < 1)
+        #expect(route.playbackAnchor(near: middle, preferredTime: nil, within: 5) == nil)
+        #expect(route.fix(closestTo: self.time(49))?.id == 0)
+        #expect(route.fix(closestTo: self.time(51))?.id == 1)
+        #expect(route.fix(closestTo: self.time(500))?.id == 1)
+    }
+
     @Test func recoversIndependentProtectedClipAndKeepsBookmarkWritesIdempotent() async throws {
         let directory = URL.temporaryDirectory.appending(path: UUID().uuidString, directoryHint: .isDirectory)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
